@@ -30,7 +30,7 @@ namespace Managers.UI.DevTools
             void Check(string label, bool passed, string actual = "") => YvCheck("과성장 " + label, "현행 사양", actual, passed);
             Check("5인·신규 팩토리·원소", AliveAllies().Count == 5 && gaudi.Element == "Dendro" &&
                 gaudi.ActivePassiveCodes.OfType<GaudiSagradaFamilia>().Any() && gaudi.ActiveNormalCode is GaudiNormalAttack &&
-                gaudi.ActiveUltimateCode is GaudiImmortalLegacy && sabah.ActiveNormalCode is SabahLightningSlash);
+                gaudi.ActiveUltimateCode is GaudiImmortalLegacy && sabah.ActiveNormalCode is Codes.Command.CommandStrike);
             Check("원화 리소스", SpriteResource.LoadPortrait("GAUDI_PORTRAIT") != null && SpriteResource.LoadStanding("GAUDI_STANDING") != null);
             var cues = new YamlDotNet.Serialization.DeserializerBuilder().IgnoreUnmatchedProperties().Build()
                 .Deserialize<SfxCueDataList>(Resources.Load<TextAsset>("Data/95_sfx_cues").text);
@@ -63,7 +63,7 @@ namespace Managers.UI.DevTools
             Check("실제 특방 감소·방어 유지", Mathf.Abs(enemy.SpDefCurr - specialDefense * (1 - cut)) <= 1f && enemy.DefCurr == defense);
             Check("기존 취약 배율 중복 없음", reaction != null && reaction.Effects.All(e => e.EffectObject is not MitigationVulnerabilityEffect));
             Check("양 원소 소모·아즈라엘 충전", !enemy.HasAttachedElement(BaseEnums.UnitElement.Dendro) &&
-                !enemy.HasAttachedElement(BaseEnums.UnitElement.Electro) && sabah.ManaCurr == 1);
+                !enemy.HasAttachedElement(BaseEnums.UnitElement.Electro) && sabah.ManaCurr == 0);
             enemy.RemoveAllNegativeStatuses(sabah);
             Check("정화 후 특방 원복", !enemy.HasStatusKey(ElementalReaction.ActivationStatusKey) && enemy.SpDefCurr == specialDefense);
             sabah.ClearUltimateResource();
@@ -71,7 +71,7 @@ namespace Managers.UI.DevTools
             {
                 yield return NordAction(sabah, Kind.Normal, s => s.AdvanceAction(sabah, 1));
                 var hit = log.Dealt.FirstOrDefault(h => h.Attacker == sabah && h.DamageContext.CodeType == BaseEnums.CodeType.Normal);
-                Check("검격 특공 계수·직접 특수피해", hit != null && hit.DamageContext.Damage == Mathf.RoundToInt(110 + sabah.SpAtkCurr) &&
+                Check("검격 특공 계수·직접 특수피해", hit != null && hit.DamageContext.Damage == Mathf.RoundToInt(sabah.CommandData(30003).flat + sabah.SpAtkCurr*sabah.CommandData(30003).ratio) &&
                     hit.DamageContext.HasTag(DamageTag.SpecialDamage) && DamageMitigation.TryGetDefenseStat(hit.DamageContext, out var stat) && stat == BaseEnums.StatType.SpecialDefense);
             }
             using (var log = new YvRecorder())
@@ -79,7 +79,7 @@ namespace Managers.UI.DevTools
                 yield return NordAction(sabah, Kind.Ultimate, _ => sabah.FillUltimateResource());
                 var hits = log.Dealt.Where(h => h.Attacker == sabah && h.DamageContext.CodeType == BaseEnums.CodeType.Ultimate).ToList();
                 Check("아즈라엘 전원1회·특공·특수", hits.Count == AliveEnemies().Count() && hits.All(h =>
-                    h.DamageContext.Damage == Mathf.RoundToInt(150 + sabah.SpAtkCurr) && h.DamageContext.HasTag(DamageTag.SpecialDamage)));
+                    h.DamageContext.Damage == Mathf.RoundToInt(sabah.CommandUltimate.flat + sabah.SpAtkCurr*sabah.CommandUltimate.ratio) && h.DamageContext.HasTag(DamageTag.SpecialDamage)));
                 Check("아즈라엘 고유 자원 소모", sabah.ManaCurr == 0);
             }
             foreach (Unit target in AliveEnemies()) target.ResetCombatElements();

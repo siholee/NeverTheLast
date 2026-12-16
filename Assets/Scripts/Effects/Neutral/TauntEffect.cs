@@ -1,6 +1,6 @@
 using BaseClasses;
 using Effects.Base;
-using UnityEngine;
+using Entities;
 
 namespace Effects.Neutral
 {
@@ -10,8 +10,6 @@ namespace Effects.Neutral
     /// </summary>
     public class TauntEffect : BaseEffect
     {
-        private int _originalPriority;
-        
         public TauntEffect(int effectId, float coefficient = 1f) : base(effectId, coefficient)
         {
             EffectName = "도발";
@@ -19,23 +17,6 @@ namespace Effects.Neutral
             Category = BaseEnums.EffectCategory.Neutral;
         }
         
-        public override void OnApply()
-        {
-            if (Target != null)
-            {
-                _originalPriority = Target.Priority;
-                Target.Priority += (int)Coefficient;
-                Debug.Log($"[도발] {Target.UnitName}의 우선도: {_originalPriority} → {Target.Priority}");
-            }
-        }
-        
-        public override void OnRemove()
-        {
-            if (Target != null)
-            {
-                Target.Priority -= (int)Coefficient;
-                Debug.Log($"[도발] {Target.UnitName}의 우선도 복구: {Target.Priority}");
-            }
-        }
+        public override int TargetPriorityAdditiveModifier(Unit unit) => unit == Target ? (int)Coefficient : 0;
     }
 }

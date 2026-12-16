@@ -22,8 +22,10 @@ namespace Entities.View
         private StageFigureData _profile;
         private float _height, _lowerHeight, _headImageHeight;
         private SdFrameRig _frames;
+        private Unit _unit;
         public SdFrameRig Frames => _frames != null && _frames.Ready ? _frames : null;
         public Sprite StandingSource => _source;
+        public SpriteRenderer ActionRing => _ring;
         public SpriteRenderer Lower => _lower;
         public SpriteRenderer Head => _head;
         public bool Deform => Frames == null && (_profile == null || _profile.deform);
@@ -111,6 +113,7 @@ namespace Entities.View
 
         public void Configure(Sprite source, Unit unit, Transform ground)
         {
+            _unit = unit;
             if (_lower == null)
             {
                 Shader shader = Resources.Load<Shader>("Shaders/StageFigureSlice");
@@ -251,9 +254,12 @@ namespace Entities.View
         public void ApplyAppearance(Color color, float lift, bool acting, Color element, bool focused = false)
         {
             if (_lower == null) return;
+            bool hidden = GameManager.Instance?.gameState == BaseClasses.BaseEnums.GameState.Preparation &&
+                _unit != null && (!_unit.isActive || _unit.HpCurr <= 0);
+            if (hidden) color.a = 0f;
             _head.color = color;
             Color lowerColor = color;
-            if (Frames?.Profile.downFade == true) lowerColor.a = Frames.DownOpacity;
+            if (!hidden && Frames?.Profile.downFade == true) lowerColor.a = Frames.DownOpacity;
             _lower.color = lowerColor;
             _lower.sharedMaterial.SetFloat("_Brightness", focused ? 1.12f : 1f);
             _head.sharedMaterial.SetFloat("_Brightness", focused ? 1.12f : 1f);

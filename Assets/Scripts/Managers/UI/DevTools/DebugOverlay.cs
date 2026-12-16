@@ -721,6 +721,13 @@ namespace Managers.UI.DevTools
             if (DebugMode.ForcedThemeId > 0) parts.Add($"테마 {DebugMode.ForcedThemeId} 고정");
             if (vfxOverride) parts.Add($"VFX {VfxStyleSettings.DisplayName}");
             if (!Mathf.Approximately(speed, 1f)) parts.Add($"{speed:0.##}배속");
+            // 개발 배너는 전투 상단 행동서열·상태 바를 피한 왼쪽 하단 여백을 쓴다.
+            bool battle = GameManager.Instance?.gameState == BaseEnums.GameState.RoundInProgress;
+            var rect = _banner.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = battle ? Vector2.zero : new Vector2(.5f, 1f);
+            rect.sizeDelta = battle ? new Vector2(280f, 64f) : new Vector2(720f, 22f);
+            rect.anchoredPosition = battle ? new Vector2(UITheme.ScreenEdgeInset, 12f) : new Vector2(0f, -12f);
+            _banner.alignment = battle ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.Top;
             _banner.text = "디버그 — " + string.Join("  ·  ", parts) + "   (F1 패널)";
         }
 

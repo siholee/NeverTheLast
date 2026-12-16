@@ -12,6 +12,9 @@ namespace Effects.Vfx
         private static readonly Dictionary<Unit, bool> PendingSouls = new();
         private static readonly Color Gold = new(.92f, .72f, .24f, .9f);
         public static IEnumerator HeartScale(Unit caster, Unit target, bool empowered, Action onImpact)
+            => CardMotion.ContactSequence(caster, new[] { target }, HeartScaleCore(caster, target, empowered, onImpact), area: false, enabled: true);
+
+        private static IEnumerator HeartScaleCore(Unit caster, Unit target, bool empowered, Action onImpact)
         {
             string key = empowered ? "anubis.heart_scale.empowered" : "anubis.heart_scale";
             VfxComposer.PlayScreen(key, caster, caster);

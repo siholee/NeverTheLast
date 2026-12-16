@@ -91,7 +91,8 @@ namespace Codes.Passive.Reward
             // 처형 자신의 피해가 다시 처형을 부르지 않게 막는다.
             if (_executing || resolved == null || !HolderWorking || resolved.Attacker != Caster) return;
             DamageContext damage = resolved.DamageContext;
-            if (damage == null || damage.CodeType == BaseEnums.CodeType.Effect) return;
+            if (damage == null || damage.CodeType == BaseEnums.CodeType.Effect || damage.IsExecution ||
+                damage.LifeLost || damage.ToughnessBroken) return;
 
             Unit target = resolved.Target;
             if (target == null || target.IsEnemy == Caster.IsEnemy || !target.isActive || target.HpCurr <= 0) return;
@@ -110,20 +111,30 @@ namespace Codes.Passive.Reward
         private void Execute(Unit target)
         {
             _executing = true;
+            bool lifeEnded = false;
+            void Defeated(CombatDefeatContext defeat) { if (defeat.Grantor == target) lifeEnded = true; }
+            void Died(Unit dead, Unit attacker) { if (dead == target) lifeEnded = true; }
+            Combat.Toughness.EnemyDefeated += Defeated;
+            Unit.AnyUnitDied += Died;
             try
             {
                 // 받는 피해 경감 효과가 처형을 깎을 수 있어, 살아 있으면 남은 만큼 한두 번 더 확정 피해를 준다.
                 for (int attempt = 0; attempt < 3 && target != null && target.isActive && target.HpCurr > 0; attempt++)
                 {
-                    target.TakeDamage(new DamageContext(Caster, target.HpCurr + target.ShieldCurr,
+                    var execution = new DamageContext(Caster, target.HpCurr + target.ShieldCurr,
                         BaseEnums.CodeType.Passive, new List<int>
                         {
                             DamageTag.SingleTarget, DamageTag.PassiveAttack, DamageTag.TrueDamage, DamageTag.ShieldPenetration,
-                        }) { IsExecution = true });
+                        }) { IsExecution = true };
+                    target.TakeDamage(execution);
+                    // 즉시 부활해 활성 상태여도 현재 목숨의 처형은 끝났다. 격파 뒤에도 재시도하지 않는다.
+                    if (lifeEnded || execution.LifeLost || execution.ToughnessBroken) break;
                 }
             }
             finally
             {
+                Combat.Toughness.EnemyDefeated -= Defeated;
+                Unit.AnyUnitDied -= Died;
                 _executing = false;
             }
         }

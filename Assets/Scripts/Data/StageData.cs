@@ -4,6 +4,21 @@ using System.Collections.Generic;
 namespace Managers
 {
     [Serializable]
+    public class ThemeIntroDataList { public List<ThemeIntroData> themeIntros; }
+
+    [Serializable]
+    public class ThemeIntroData
+    {
+        public int themeId;
+        /// <summary>첫 진입 이야기의 대기석 합류 유닛. 0이면 합류 없음.</summary>
+        public int recruitUnitId;
+        public string title;
+        public string subtitle;
+        public string backgroundKey;
+        public List<StageEventDialogueData> dialogue;
+    }
+
+    [Serializable]
     public class StageThemeData
     {
         public int id;
@@ -16,6 +31,7 @@ namespace Managers
         /// 그 테마를 참조하는 사건·적·보상 데이터가 함께 죽어 되살리기 번거롭다.
         /// </summary>
         public bool enabled = true;
+        public int rotationOrder;
 
         /// <summary>서사 없는 범용 테마. 첫 두 스테이지의 추첨 풀.</summary>
         public bool isGeneric;
@@ -83,6 +99,10 @@ namespace Managers
     [Serializable]
     public class StageEventDialogueData
     {
+        public bool narration;
+        public string branch; // join / companion / 비움: 공통
+        public bool recruit; // 이 줄을 다 읽은 뒤 합류
+        public string declinedText;
         public string speaker;
         public string text;
 
@@ -123,6 +143,8 @@ namespace Managers
         {
             return new StageEventDialogueData
             {
+                narration = narration, branch = branch, recruit = recruit,
+                declinedText = declinedText?.Replace(token, value),
                 speaker = speaker?.Replace(token, value),
                 text = text?.Replace(token, value),
                 portrait = portrait?.Replace(token, value),
@@ -145,6 +167,7 @@ namespace Managers
         public int goldCostPerStage;
         public int battleEnemyId;
         public int grantUnitId;
+        public bool grantToBench; // 대기석 전용 합류. 필드 빈칸으로 우회하지 않는다.
         public int grantItemId;
         public int grantPassiveCodeId;
         public bool grantPassiveToAll;
@@ -159,6 +182,7 @@ namespace Managers
         /// 비워 두면 범용 기본 문구를 쓴다.
         /// </summary>
         public string rosterFullText;
+        public string recruitDeclineText; // 비우면 기존 포기 문구를 유지한다.
     }
 
     [Serializable]

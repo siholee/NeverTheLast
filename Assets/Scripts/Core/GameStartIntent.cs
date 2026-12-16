@@ -16,6 +16,9 @@ namespace Core
             Continue,
         }
 
+        // 도전과제 버튼으로 요청한 한 명만 다음 편성 진입에서 소비한다.
+        public static int SelectionUnitId { get; set; }
+        public static int ConsumeSelectionUnit() { int id=SelectionUnitId;SelectionUnitId=0;return id; }
         public static Intent Current { get; set; } = Intent.DirectStart;
     }
 }

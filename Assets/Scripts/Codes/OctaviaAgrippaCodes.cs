@@ -160,7 +160,7 @@ namespace Codes.Normal
         private int _version;
         public override int AttackForm => DamageTag.Spell;
         public OctaviaRisingTide(NormalCodeContext context) : base(context) => CodeName = "밀려드는 파도";
-        protected override int BaseDamage(Unit target) => StatDamage(0, BaseEnums.StatType.Attack, .70f);
+        protected override int BaseDamage(Unit target) => StatDamage(0, BaseEnums.StatType.Attack, .85f);
         protected override List<Unit> SelectTarget() => GetAvailableEnemies();
         protected override List<int> GetDamageTags() => new() { DamageTag.AllTarget, DamageTag.NormalAttack, DamageTag.NonContactAttack, DamageTag.Spell };
         protected override IEnumerator Deliver(Unit target)
@@ -231,7 +231,7 @@ namespace Codes.Ultimate
             yield return VfxComposer.PlayMultiTargetHits("octavia.ultimate", Caster, routing.Targets, target =>
             {
                 if (version != _version || !DirectAttack.CasterCanContinue(Caster, true) || target == null || !target.isActive) return;
-                float ratio = 1.8f * (1f + .08f * (passive?.Marks(target) ?? 0));
+                float ratio = 2.6f * (1f + .14f * (passive?.Marks(target) ?? 0));
                 var hit = BuildContext(StatDamage(0, BaseEnums.StatType.Attack, ratio), tags, target);
                 target.TakeDamage(hit);
                 if (hit.IsCancelled || hit.ResolvedDamage <= 0) return;
@@ -258,7 +258,7 @@ namespace Codes.Ultimate
             yield return VfxComposer.PlayMultiTargetHits("agrippa.ultimate", Caster, allies, ally =>
             {
                 if (version != _version || !DirectAttack.CasterCanContinue(Caster, true) || !ally.IsOnField) return;
-                ally.AddShield(BaseShieldAmount, Caster); MarkEffectApplied();
+                ally.AddShield(BaseShieldAmount, Caster, ultimateCoefficient: true); MarkEffectApplied();
                 AudioManager.PlayAction(Caster, SfxActionSlot.Ultimate, SfxCuePhase.Hit, CodeName);
             }, .04f);
             if (version != _version || !DirectAttack.CasterCanContinue(Caster, true)) yield break;

@@ -65,6 +65,9 @@ namespace Managers.UI.DevTools
                         PartyTreasury.BeginBattle();
                         grid.OnRoundStart();
                         game.ActionScheduler.BeginRound();
+                        if (experiment.EnforceCycleLimit)
+                            result.CycleLimitActionValue = game.ActionScheduler.ActionValueLimit =
+                                ActionScheduler.SimulationCycleActionValueLimit(game.RoundManager.CurrentCombatKind);
                         int ticks = 0;
                         while (true)
                         {
@@ -75,6 +78,8 @@ namespace Managers.UI.DevTools
                                 result.Outcome = allies ? "win" : enemies ? "loss" : "draw";
                                 result.Reason = "annihilation"; break;
                             }
+                            if (game.ActionScheduler.ActionValueLimitReached)
+                            { result.Outcome = "loss"; result.Reason = "cycle_limit"; break; }
                             if (game.ActionScheduler.ActionCount >= experiment.MaxActions ||
                                 game.ActionScheduler.ReferenceCyclesElapsed >= experiment.MaxCycles)
                             { result.Outcome = "draw"; result.Reason = "limit"; break; }

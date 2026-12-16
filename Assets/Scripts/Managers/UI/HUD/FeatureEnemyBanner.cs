@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Linq;
 using Entities;
 using Entities.Status;
 using Managers.UI.Core;
@@ -49,6 +50,10 @@ namespace Managers.UI.HUD
         /// <summary>매 프레임 갱신한다. 조건이 어긋나면 통째로 숨는다.</summary>
         public void Refresh()
         {
+            bool stage = Managers.Stage.VisualModeState.Current == Managers.Stage.VisualMode.Stage;
+            float scale = stage ? Managers.Stage.StageBattleHud.UiScale(_root) : 1f;
+            _root.localScale = Vector3.one * scale;
+            _root.anchoredPosition = new Vector2(0f, stage ? -220f * scale : -UITheme.BelowTopBar);
             List<Unit> featured = Combat.FeatureEnemies.BannerTargets();
             if (featured.Count == 0)
             {
@@ -88,6 +93,8 @@ namespace Managers.UI.HUD
             private readonly Image _hpFill;
             private readonly Image _shieldFill;
             private readonly List<Image> _dots = new();
+            private readonly List<Image> _counts = new();
+            private readonly List<Image> _legionTicks = new();
             private Unit _unit;
 
             public Slot(Transform parent, int index)
@@ -127,9 +134,18 @@ namespace Managers.UI.HUD
                     dotRect.sizeDelta = new Vector2(DotSize, DotSize);
                     dotRect.anchorMin = dotRect.anchorMax = new Vector2(1f, 1f);
                     dotRect.pivot = new Vector2(1f, 1f);
-                    dotRect.anchoredPosition = new Vector2(-10f - i * (DotSize + 3f), -2f);
+                    dotRect.anchoredPosition = new Vector2(-10f - (MaxDots - 1 - i) * (DotSize + 16f), -2f);
                     go.SetActive(false);
                     _dots.Add(dot);
+                    Image countBack = UIBuild.Solid("StackBack", go.transform, Color.white);
+                    countBack.sprite = UIShapes.RoundedRect(3, new Color(.075f,.125f,.20f,.96f), new Color(.75f,.85f,.98f), 1);
+                    countBack.type = Image.Type.Sliced;
+                    UIBuild.Pin(countBack.rectTransform,new Vector2(1f,0f),new Vector2(11f,11f),new Vector2(4f,-2f));
+                    countBack.rectTransform.pivot = new Vector2(1f,0f);
+                    Image count = UIBuild.Solid("StackCount",countBack.transform,Color.white);
+                    count.preserveAspect = true;
+                    UIBuild.Stretch(count.rectTransform,2f,2f);
+                    _counts.Add(count);
                 }
             }
 
@@ -150,6 +166,27 @@ namespace Managers.UI.HUD
                 float ratio = unit.HpMax > 0 ? Mathf.Clamp01((float)unit.HpCurr / unit.HpMax) : 0f;
                 _hpFill.fillAmount = ratio;
                 _hpFill.color = UITheme.HpColor(ratio);
+                int segments = unit.IsLegionCommander ? Codes.Restored.CaesarLegion.RequiredKills(unit) : 1;
+                while (_legionTicks.Count < segments - 1)
+                {
+                    var go = new GameObject("LegionTick", typeof(RectTransform), typeof(Image));
+                    go.transform.SetParent(_hpFill.transform.parent, false);
+                    var tick = go.GetComponent<Image>();
+                    tick.raycastTarget = false;
+                    tick.color = new Color(.035f, .067f, .098f, .9f);
+                    _legionTicks.Add(tick);
+                }
+                for (int i = 0; i < _legionTicks.Count; i++)
+                {
+                    Image tick = _legionTicks[i];
+                    tick.gameObject.SetActive(i < segments - 1);
+                    if (i >= segments - 1) continue;
+                    float position = (i + 1f) / segments;
+                    tick.rectTransform.anchorMin = new Vector2(position, 0f);
+                    tick.rectTransform.anchorMax = new Vector2(position, 1f);
+                    tick.rectTransform.offsetMin = new Vector2(-.5f, 0f);
+                    tick.rectTransform.offsetMax = new Vector2(.5f, 0f);
+                }
                 // 준비 화면에서는 체력 배수 패시브가 아직 걸리지 않았다. 전투에서 마주할 값으로 보여 준다.
                 int shownMax = unit.HpMax;
                 int shownCurr = shownMax == unit.HpMax || unit.HpMax <= 0
@@ -168,17 +205,39 @@ namespace Managers.UI.HUD
 
             private void RefreshDots(Unit unit)
             {
-                IReadOnlyList<UnitStatus> statuses = unit.ActiveStatuses;
+                var groups = unit.ActiveStatuses.Where(s => s != null).GroupBy(s => s.Key).OrderBy(g => StatusIcons.SortPriority(g.First())).ThenBy(g => g.Key, System.StringComparer.Ordinal).ToList();
+                var statuses = groups.Select(g => g.First()).ToList();
                 int shown = 0;
 
                 for (int i = 0; i < statuses.Count && shown < _dots.Count; i++)
                 {
                     UnitStatus status = statuses[i];
                     if (status == null) continue;
+                    if (StatusIcons.DisplayCount(status) == 0) continue;
 
                     Image dot = _dots[shown];
                     dot.sprite = StatusIcons.For(status);
                     dot.color = StatusIcons.Tint(status);
+                    int odyssey = StatusIcons.DisplayCount(status);
+                    int count = odyssey >= 0 ? odyssey : groups[i].Sum(s => Mathf.Max(1, Codes.Passive.Reward.NewRewardCode.TachyonCount(s)));
+                    _counts[shown].transform.parent.gameObject.SetActive(count > 1 || odyssey > 0);
+                    _counts[shown].sprite = UIShapes.Digit(count, Color.white);
+                    if (odyssey > 0)
+                    {
+                        var backing=_counts[shown].transform.parent.GetComponent<Image>();
+                        backing.sprite=UIShapes.RoundedRect(5,new Color(.075f,.125f,.20f,.96f),new Color(.75f,.85f,.98f),1);
+                        backing.rectTransform.sizeDelta=new Vector2(13f,13f);
+                        _counts[shown].sprite = StatusIcons.PixelStackDigit(count, status.IsBattleRule);
+                        if (status.IsBattleRule) backing.rectTransform.sizeDelta = new Vector2(Mathf.Max(13f, _counts[shown].sprite.rect.width + 4f), 13f);
+                        var rect = _counts[shown].rectTransform;
+                        rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,.5f);
+                        rect.sizeDelta=new Vector2(_counts[shown].sprite.rect.width,7f);
+                        rect.anchoredPosition=Vector2.zero;
+                        Vector3 pixel=rect.position;
+                        pixel.x=Mathf.Round(pixel.x-rect.sizeDelta.x*.5f)+rect.sizeDelta.x*.5f;
+                        pixel.y=Mathf.Round(pixel.y-3.5f)+3.5f;
+                        rect.position=pixel;
+                    }
                     if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
                     shown++;
                 }

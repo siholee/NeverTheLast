@@ -1,7 +1,7 @@
 # NeverTheLast — 네버 더 라스트
 
-신화 속 인물로 파티와 코드 빌드를 구성하는 서브컬처 로그라이트 자동전투 RPG입니다.
-편성·배치·보상·골드·회복 운영을 선택하고 턴제 자동 전투로 결과를 확인합니다.
+신화 속 인물로 파티와 코드 빌드를 구성하는 서브컬처 로그라이트 턴제 RPG입니다.
+전투에서 직접 행동과 대상을 고르거나 자동 전투를 켤 수 있습니다.
 
 ## 개발 기준
 
@@ -24,26 +24,31 @@
 | --- | --- |
 | 마우스 | 선택·배치·코드 Drag & Drop·용어/유닛 툴팁 |
 | TAB | 파티·코드·보급 확인 |
-| ESC | 메뉴 |
-| 화면 배속/정지 버튼 | 1·2·4배속 및 별도 일시정지 |
+| 1~6 | 아군 차례에 행동 선택 |
+| ← / → · Enter | 대상 이동 · 확정 |
+| Esc | 대상 선택 취소 또는 메뉴 |
+| 화면 우측 상단 | 자동 전투 전환 · 1~5배속 · 일시정지 |
 
 ## 다운로드
 
-배포된 Windows 데모는 [GitHub Releases](https://github.com/siholee/NeverTheLast/releases/latest)에서 받습니다.
-현재 Windows 데모는 **0.5.6**입니다. SD 3~6차 전용 아군 39명·소환수 7종, 소환술사별 배치와 Stage HUD를 반영했습니다. 전체 최종 QA·상용 미술 승인 전 데모입니다.
-압축을 폴더째 풀고 실행 파일과 Data 폴더를 함께 유지해 주세요. 기존 macOS 배포는 legacy 버전입니다.
+[GitHub Releases](https://github.com/siholee/NeverTheLast/releases/tag/demo-0.5.7)에서 **데모 0.5.7**을 받습니다. 전체 최종 QA·상용 미술 승인 전 데모입니다.
+
+- Windows x64는 Win64 ZIP을 새 폴더에 풀고 `NeverTheLast.exe`를 실행하세요. Data와 런타임 폴더를 함께 유지하세요.
+- macOS는 Mac ZIP을 풀고 `NeverTheLast.app`을 응용 프로그램 폴더로 옮기세요. Intel과 Apple Silicon을 지원합니다. Apple 공증을 받지 않아 첫 실행이 제한될 수 있습니다.
+
 [패치노트](PATCH_NOTES.md)는 배포 이력입니다.
 
 ## 개발·검증
 
-엔진은 Unity 6000.4.9f1이며 정확한 버전은 ProjectSettings/ProjectVersion.txt를 따릅니다.
+엔진은 Unity 6000.7.0f1이며 정확한 버전은 ProjectSettings/ProjectVersion.txt를 따릅니다.
 시작 씬은 MainMenu → Game, 실제 빌드 씬은 EditorBuildSettings를 확인합니다.
 작업 지침은 [AGENTS.md](AGENTS.md), Claude 안내는 [CLAUDE.md](CLAUDE.md)입니다.
 
-빌드는 Editor 메뉴 `Tools/NeverTheLast/Build Windows Demo` 또는 다음 진입점을 사용합니다.
+빌드는 Editor 메뉴 `Tools/NeverTheLast`의 `Build Windows Demo` 또는 `Build Mac Demo`를 사용합니다.
 
 ```text
 Unity.exe -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod DemoBuild.BuildWindows -logFile Logs/DemoBuild.log
+Unity -batchmode -quit -projectPath . -buildTarget OSXUniversal -executeMethod DemoBuild.BuildMac -logFile Logs/DemoBuildMac.log
 ```
 
 해당 Unity 버전과 Build Support가 필요합니다. 출력은 Builds에 생성되며 저장소에 올리지 않습니다.

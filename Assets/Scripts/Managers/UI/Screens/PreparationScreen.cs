@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Core;
 using Entities;
 using Managers.UI.Core;
+using Managers.Stage;
 using Managers.UI.Theme;
 using TMPro;
 using UnityEngine;
@@ -27,6 +28,7 @@ namespace Managers.UI.Screens
         private Image _infoBand;
         private TextMeshProUGUI _info;
         private TextMeshProUGUI _resources;
+        private TextMeshProUGUI _benchLabel;
 
         private Button _rest;
         private Button _shop;
@@ -55,6 +57,7 @@ namespace Managers.UI.Screens
         {
             if (_root != null) _root.SetActive(false);
             if (_shadow != null) _shadow.SetActive(false);
+            if (_infoBand != null) _infoBand.gameObject.SetActive(false);
         }
 
         private void EnsureBuilt()
@@ -62,6 +65,9 @@ namespace Managers.UI.Screens
             if (_root != null) return;
             Canvas canvas = UIBuild.Canvas("PreparationCanvas", 40);
             _visibility = canvas.gameObject.AddComponent<CanvasGroup>();
+            _benchLabel = UIBuild.Text("BenchLabel", canvas.transform, "", 19f, UITheme.TextPrimary);
+            _benchLabel.fontStyle = FontStyles.Bold;
+            UIBuild.Pin(_benchLabel.rectTransform, new Vector2(.5f,0f), new Vector2(740f,28f), new Vector2(0f,330f));
             Image panel = UIBuild.ChromePanel("PreparationPanel", UIBuild.SafeArea(canvas));
             _root = panel.gameObject;
             UIBuild.Anchor(panel.rectTransform, new Vector2(.14f, 0f), new Vector2(.86f, 0f));
@@ -160,6 +166,45 @@ namespace Managers.UI.Screens
 
         private void Refresh(bool restUsed, string message)
         {
+            _benchLabel.gameObject.SetActive(Cell.PlacementModeActive);
+            int benchCount = GridManager.Instance?.heroList.FindAll(u => u != null && u.isActive && u.IsBench).Count ?? 0;
+            _benchLabel.text = $"대기석 {benchCount}/5";
+            bool stageBench = VisualModeState.Current == VisualMode.Stage;
+            _benchLabel.enableAutoSizing=!stageBench;
+            _benchLabel.fontSize=stageBench?16f:19f;
+            var panelRect = (RectTransform)_root.transform;
+            if (stageBench)
+            {
+                UIBuild.Pin(panelRect, new Vector2(.5f,0f), new Vector2(980f,PanelHeight), new Vector2(0f,PanelBottom));
+                panelRect.pivot = new Vector2(.5f,0f);
+            }
+            else
+            {
+                UIBuild.Anchor(panelRect, new Vector2(.14f,0f),new Vector2(.86f,0f));
+                panelRect.offsetMin=new Vector2(UITheme.ScreenEdgeInset,PanelBottom);
+                panelRect.offsetMax=new Vector2(-UITheme.ScreenEdgeInset,PanelBottom+PanelHeight);
+            }
+            foreach(var button in new[]{_rest,_shop,_inventory,_deck})
+            {
+                if(stageBench)UIBuild.Pin(button.transform.Find("CommandIcon").GetComponent<RectTransform>(),new Vector2(0f,.5f),new Vector2(button==_rest?28f:button==_deck?26f:24f,button==_rest?28f:button==_deck?26f:24f),new Vector2(3f,button==_deck?1.625f:0f));
+                else UIBuild.Anchor(button.transform.Find("CommandIcon").GetComponent<RectTransform>(),new Vector2(.05f,.26f),new Vector2(.19f,.74f));
+                UIBuild.Anchor(button.transform.Find("Heading").GetComponent<RectTransform>(),new Vector2(stageBench?.16f:.25f,0f),new Vector2(stageBench?.98f:.96f,1f));
+            }
+            var commands=new[]{_rest,_shop,_inventory,_deck};
+            if(stageBench)
+            {
+                for(int i=0;i<commands.Length;i++)
+                    UIBuild.Pin(commands[i].image.rectTransform,new Vector2(0f,.5f),new Vector2(new[]{180f,142f,142f,154f}[i],PanelHeight*.78f),new Vector2(new[]{12f,198f,346f,494f}[i],0));
+                UIBuild.Pin(_start.image.rectTransform,new Vector2(0f,.5f),new Vector2(308f,PanelHeight*.78f),new Vector2(660f,0));
+            }
+            else
+            {
+                for(int i=0;i<commands.Length;i++)UIBuild.Anchor(commands[i].image.rectTransform,new Vector2(.012f+new[]{.015f,.165f,.315f,.485f}[i],.11f),new Vector2(.012f+new[]{.155f,.305f,.475f,.645f}[i],.89f));
+                UIBuild.Anchor(_start.image.rectTransform,new Vector2(.67f,.11f),new Vector2(.98f,.89f));
+            }
+            UIBuild.Pin(_benchLabel.rectTransform, stageBench ? new Vector2(0f,1f) : new Vector2(.5f,0f),
+                  new Vector2(stageBench ? 80f : 700f,28f), stageBench ? new Vector2(8f,-120f) : new Vector2(24f,330f));
+            _benchLabel.rectTransform.pivot = new Vector2(stageBench ? 0f : .5f,.5f);
             _restUsed = restUsed;
             _message = message;
             GameManager game = GameManager.Instance;
@@ -193,9 +238,25 @@ namespace Managers.UI.Screens
             _resources.gameObject.SetActive(false);
             _infoBand.gameObject.SetActive(deckMode);
             _info.gameObject.SetActive(deckMode);
-            _info.text = "아군을 빛나는 칸으로 이동 · ESC 완료";
-            UIBuild.Anchor(_infoBand.rectTransform,new Vector2(0f,1f),Vector2.one);
-            _infoBand.rectTransform.offsetMin=new Vector2(0f,4f);_infoBand.rectTransform.offsetMax=new Vector2(0f,40f);
+            _info.text = "아군을 골라 빛나는 칸으로 옮긴다 · ESC 완료";
+            _info.color = UITheme.TextPrimary;
+            _info.alpha = 1f;
+            _info.fontStyle = FontStyles.Bold;
+            _infoBand.sprite = UIShapes.RoundedRect(6, new Color(.86f,.92f,1f,.98f));
+            if(stageBench)
+            {
+                // 준비 배치 안내는 최하단 발밑 판을 덮지 않도록 대기석 오른쪽 빈 공간에 둔다.
+                _infoBand.transform.SetParent(_benchLabel.transform.parent,false);
+                UIBuild.Anchor(_infoBand.rectTransform,new Vector2(0f,1f),Vector2.one);
+                _infoBand.rectTransform.offsetMin=new Vector2(880f,-160f);
+                _infoBand.rectTransform.offsetMax=new Vector2(-300f,-124f);
+            }
+            else
+            {
+                _infoBand.transform.SetParent(_root.transform,false);
+                UIBuild.Anchor(_infoBand.rectTransform,new Vector2(0f,1f),Vector2.one);
+                _infoBand.rectTransform.offsetMin=new Vector2(0f,4f);_infoBand.rectTransform.offsetMax=new Vector2(0f,40f);
+            }
             UIBuild.Anchor(_info.rectTransform, Vector2.zero, Vector2.one, 8, 1);
 
             SetButton(_rest, "△", freeRest ? "무료 긴 휴식" : "휴식", game?.CanRest == true,

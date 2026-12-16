@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
 using Effects.Base;
@@ -239,6 +239,26 @@ namespace Effects.Negative
         /// </param>
         public static bool TryResolve(
             Unit target, BaseEnums.UnitElement applied, Unit source, bool alreadyAttached = false)
+            => Resolve(target, applied, source, alreadyAttached, null);
+
+        // 원소 강타는 적중 직전에 기록한 기존 부착만 재료로 쓴다.
+        // 시전자 원소를 실제 부착하면 부착 특성·이벤트가 새로 생기고 잔여 기간도 갱신된다.
+        public static void ResolveWeaponReaction(Unit target, BaseEnums.UnitElement applied, Unit source,
+            IReadOnlyList<BaseEnums.UnitElement> snapshot)
+        {
+            if (source == null || target == null || !target.isActive || applied == BaseEnums.UnitElement.None ||
+                snapshot == null || snapshot.Count == 0) return;
+            if (Resolve(target, applied, source, snapshot.Contains(applied), snapshot)) return;
+            var partner = snapshot.Where(target.HasAttachedElement)
+                .OrderByDescending(target.GetAttachedElementRemainingTurns).ThenBy(e => (int)e).FirstOrDefault();
+            if (partner == BaseEnums.UnitElement.None) return;
+            target.RemoveCombatElement(partner);
+            DealReactionDamage(target, source, ReactionPower(source, .5f));
+            Unit.NotifyElementalReaction(source, target, "공명", partner, applied);
+        }
+
+        private static bool Resolve(Unit target, BaseEnums.UnitElement applied, Unit source, bool alreadyAttached,
+            IReadOnlyList<BaseEnums.UnitElement> snapshot)
         {
             if (target == null || applied == BaseEnums.UnitElement.None) return false;
 
@@ -249,7 +269,7 @@ namespace Effects.Negative
 
             foreach (Reaction candidate in Table)
             {
-                BaseEnums.UnitElement partner = Partner(candidate, target, applied, alreadyAttached);
+                BaseEnums.UnitElement partner = Partner(candidate, target, applied, alreadyAttached, snapshot);
                 if (partner == BaseEnums.UnitElement.None) continue;
                 if (!target.IsReactionReady((int)candidate.Id, CooldownTurns(candidate.Kind))) continue;
                 // 증폭은 피해를 주는 공격이 부착을 일으켰을 때만 성립한다. 곱할 피해가 없으면 넘긴다.
@@ -277,7 +297,7 @@ namespace Effects.Negative
                 return false;
             }
 
-            Trigger(target, best.Value, bestPartner, applied, actor);
+            Trigger(target, best.Value, bestPartner, applied, actor, snapshot != null);
             return true;
         }
 
@@ -288,7 +308,8 @@ namespace Effects.Negative
 
         /// <summary>이 쌍이 성립하면 상대 원소를, 아니면 None을 돌려준다.</summary>
         private static BaseEnums.UnitElement Partner(
-            Reaction reaction, Unit target, BaseEnums.UnitElement applied, bool alreadyAttached)
+            Reaction reaction, Unit target, BaseEnums.UnitElement applied, bool alreadyAttached,
+            IReadOnlyList<BaseEnums.UnitElement> snapshot)
         {
             if (reaction.A == reaction.B)
             {
@@ -302,6 +323,8 @@ namespace Effects.Negative
                 applied == reaction.B ? reaction.A :
                 BaseEnums.UnitElement.None;
             if (other == BaseEnums.UnitElement.None) return BaseEnums.UnitElement.None;
+            if (snapshot != null)
+                return snapshot.Contains(other) && target.HasAttachedElement(other) ? other : BaseEnums.UnitElement.None;
 
             // 판정 전용 원소(스사노오 '뇌신')는 반응 재료가 아니다. 실제 부착만 본다.
             if (!target.HasAttachedElement(reaction.A) || !target.HasAttachedElement(reaction.B))
@@ -315,21 +338,26 @@ namespace Effects.Negative
 
         private static void Trigger(
             Unit target, Reaction reaction, BaseEnums.UnitElement partner,
-            BaseEnums.UnitElement applied, Unit source)
+            BaseEnums.UnitElement applied, Unit source, bool fromWeapon)
         {
-            // 반응한 두 원소는 소모되어 사라진다.
-            target.RemoveCombatElement(reaction.A);
-            target.RemoveCombatElement(reaction.B);
+            if (fromWeapon) target.RemoveCombatElement(partner);
+            else
+            {
+                target.RemoveCombatElement(reaction.A);
+                target.RemoveCombatElement(reaction.B);
+            }
             target.MarkReactionOccurred((int)reaction.Id);
+            float grass = Codes.Command.CommandTrait.GrassReactionMultiplier(source, reaction.A, reaction.B) *
+                Codes.Command.CommandPhase4Trait.ElectroReactionMultiplier(source, reaction.A, reaction.B);
 
             switch (reaction.Kind)
             {
-                case ReactionKind.Amplify:  ResolveAmplify(target, source); break;
-                case ReactionKind.Spread:   ResolveSpread(target, partner == Anemo ? applied : partner, source); break;
+                case ReactionKind.Amplify:  ResolveAmplify(target, source, grass); break;
+                case ReactionKind.Spread:   ResolveSpread(target, partner == Anemo ? applied : partner, source, fromWeapon); break;
                 case ReactionKind.Control:  ResolveControl(target, reaction, source); break;
-                case ReactionKind.Burst:    ResolveBurst(target, reaction, source); break;
-                case ReactionKind.Dot:      ResolveDot(target, reaction, source); break;
-                case ReactionKind.Debuff:   ResolveDebuff(target, reaction, source); break;
+                case ReactionKind.Burst:    ResolveBurst(target, reaction, source, grass); break;
+                case ReactionKind.Dot:      ResolveDot(target, reaction, source, grass); break;
+                case ReactionKind.Debuff:   ResolveDebuff(target, reaction, source, grass); break;
                 case ReactionKind.Null:     break;   // 두 원소를 지우는 것이 전부다
             }
 
@@ -351,12 +379,12 @@ namespace Effects.Negative
         /// 피해를 특수공격력 비례로 한 번 더 얹는다. 부착은 언제나 피해 뒤에 오므로
         /// "이번 공격을 키운다"를 사후 추가 피해로 환산한 것이다.
         /// </summary>
-        private static void ResolveAmplify(Unit target, Unit source)
+        private static void ResolveAmplify(Unit target, Unit source, float grass)
         {
             float ratio = Combat.DamageMitigation.ReactionAmplifier(source) - 1f;
             int bonus = Mathf.RoundToInt(AmplifiableDamage(source, target) * ratio);
             int flat = ReactionPower(source, AmplifyRatio);
-            DealReactionDamage(target, source, Mathf.Max(1, Mathf.RoundToInt((flat + bonus) * HarmfulPotency(source))));
+            DealReactionDamage(target, source, Mathf.Max(1, Mathf.RoundToInt((flat + bonus) * HarmfulPotency(source) * grass)));
         }
 
         /// <summary>
@@ -383,13 +411,14 @@ namespace Effects.Negative
         public static event System.Action<SpreadResult> AnySpreadResolved;
 
         /// <summary>확산 — 부착된 유닛과 <b>같은 진영 전체</b>에 원소를 퍼뜨린다.</summary>
-        private static void ResolveSpread(Unit target, BaseEnums.UnitElement spreadElement, Unit source)
+        private static void ResolveSpread(Unit target, BaseEnums.UnitElement spreadElement, Unit source, bool fromWeapon)
         {
             if (spreadElement == BaseEnums.UnitElement.None || spreadElement == Anemo) return;
 
             var delivered = new List<Unit>();
             foreach (Unit ally in global::Target.GetAllAllies(target).Where(unit => unit != null && unit.isActive))
             {
+                if (fromWeapon && ally == target) continue;
                 // 확산이 뿌린 부착은 다시 반응하지 않는다. 확산 → 반응 → 확산의 무한 연쇄를 막는다.
                 // 원래 대상은 확산을 유발한 부착에서 이미 명중했다. 나머지는 각자 특방으로 저항한다.
                 if (ally.GrantCombatElement(spreadElement, Unit.CommonElementAuraDuration, source,
@@ -427,18 +456,18 @@ namespace Effects.Negative
         /// <summary>착근이 미는 양. 한 번의 행동에 필요한 AV 대비 비율이다.</summary>
         private const float RootingDelayRatio = 0.5f;
 
-        private static void ResolveBurst(Unit target, Reaction reaction, Unit source)
+        private static void ResolveBurst(Unit target, Reaction reaction, Unit source, float grass)
         {
             if (reaction.Id == ReactionId.DiffusionBurst)
             {
-                int splash = Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, DiffusionBurstRatio) * HarmfulPotency(source)));
+                int splash = Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, DiffusionBurstRatio) * HarmfulPotency(source) * grass));
                 foreach (Unit unit in global::Target.GetAllAllies(target).Where(u => u != null && u.isActive && u.HpCurr > 0))
                     DealReactionDamage(unit, source, splash);
                 return;
             }
 
             DealReactionDamage(target, source,
-                Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, BurstRatio) * HarmfulPotency(source))));
+                Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, BurstRatio) * HarmfulPotency(source) * grass)));
         }
 
         // 반응은 원소 부착에 성공한 뒤에만 여기까지 온다. 특공/특방 명중은 한 번,
@@ -449,16 +478,16 @@ namespace Effects.Negative
             target.AddStatus(status);
         }
 
-        private static void ResolveDot(Unit target, Reaction reaction, Unit source)
+        private static void ResolveDot(Unit target, Reaction reaction, Unit source, float grass)
         {
             if (reaction.Id is ReactionId.Burn or ReactionId.Shock)
             {
                 Combat.ActionDot.Apply(source, target, reaction.Id == ReactionId.Burn ? Combat.ActionDotKind.Burn : Combat.ActionDotKind.Shock,
-                    DotDuration, inheritedHit: true);
+                    DotDuration, inheritedHit: true, reactionMultiplier: grass);
                 return;
             }
 
-            int perTurn = Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, DotRatio) * HarmfulPotency(source)));
+            int perTurn = Mathf.Max(1, Mathf.RoundToInt(ReactionPower(source, DotRatio) * HarmfulPotency(source) * grass));
 
             if (reaction.Id == ReactionId.Weathering)
             {
@@ -481,9 +510,9 @@ namespace Effects.Negative
                 description: $"턴마다 {perTurn}의 {reaction.Name} 피해를 받습니다."));
         }
 
-        private static void ResolveDebuff(Unit target, Reaction reaction, Unit source)
+        private static void ResolveDebuff(Unit target, Reaction reaction, Unit source, float grass)
         {
-            float ratio = StatRatio(source) * HarmfulPotency(source);
+            float ratio = StatRatio(source) * HarmfulPotency(source) * grass;
             if (ratio <= 0f) return;
 
             // 과성장은 실제 특수방어력을 낮춘다. 부착 성공을 상속해 명중을 다시 굴리지 않는다.
@@ -494,7 +523,7 @@ namespace Effects.Negative
                     source, target, new StatModifierEffect(reaction.Stat, -ratio, percent: true),
                     duration: StatDuration,
                     category: BaseEnums.StatusCategory.Negative,
-                    description: $"{UnitStats.DisplayName(reaction.Stat)}이(가) {ratio * 100f:0.#}% 감소합니다."));
+                    description: $"{BaseClasses.KoreanParticle.With(UnitStats.DisplayName(reaction.Stat), "이", "가")} {ratio * 100f:0.#}% 감소합니다."));
                 return;
             }
 

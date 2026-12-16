@@ -74,6 +74,13 @@ namespace Combat
         /// </summary>
         /// <param name="trigger">발동시킨 유닛(야마). 피해는 원 시전자 몫이며, 이 값은 알림에만 쓴다.</param>
         public static int Detonate(Unit target, float ratio, Unit trigger = null)
+            => Resolve(target, ratio, trigger, null);
+
+        /// <summary>타격 전에 고른 효과 하나만 발동한다. 그 사이 정화·교체되면 새 효과를 대신 쓰지 않는다.</summary>
+        public static int DetonateOne(Unit target, Entry entry, Unit trigger)
+            => entry.Instance == null ? 0 : Resolve(target, 1f, trigger, entry);
+
+        private static int Resolve(Unit target, float ratio, Unit trigger, Entry? selected)
         {
             if (target == null || ratio <= 0f || !target.isActive || target.HpCurr <= 0) return 0;
             if (!Running.Add(target)) return 0;
@@ -81,7 +88,8 @@ namespace Combat
             int delivered = 0;
             try
             {
-                foreach (Entry entry in Snapshot(target))
+                IEnumerable<Entry> entries = selected.HasValue ? new[] { selected.Value } : Snapshot(target);
+                foreach (Entry entry in entries)
                 {
                     if (!target.isActive || target.HpCurr <= 0) break;
                     if (!StillAttached(target, entry)) continue;

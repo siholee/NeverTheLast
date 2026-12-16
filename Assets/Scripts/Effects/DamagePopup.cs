@@ -12,6 +12,7 @@ namespace Effects
 
     /// <summary>화면 크기를 기준으로 찍히는 전투 숫자. 배속과 무관하게 머물며 짧게 튀고 떠오른다.</summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(6000)]
     public sealed class DamagePopup : MonoBehaviour
     {
         private const int MaxConcurrent = 24;
@@ -224,7 +225,7 @@ namespace Effects
             {
                 Vector2 from=CombatFeedbackSurface.Clamp(_lastAnchor+offset,half);
                 Vector2 to=CombatFeedbackSurface.Clamp(_lastAnchor+offset+Vector2.up*_rise,half);
-                if(camera!=null&&(_target.IsEnemy?from.x-half.x<divider.x:from.x+half.x>divider.x))return false;
+                if(!_stageNumber&&camera!=null&&(_target.IsEnemy?from.x-half.x<divider.x:from.x+half.x>divider.x))return false;
                 if(!CombatFeedbackSurface.BelongsTo(_target,from)||!CombatFeedbackSurface.BelongsTo(_target,to))return false;
                 return CombatFeedbackSurface.NoticeHasRoom((from+to)*.5f,half+new Vector2(0,Mathf.Abs(to.y-from.y)*.5f),this);
             }
@@ -305,6 +306,12 @@ namespace Effects
                 _age=Mathf.Min(_age,.72f);
             if (_age >= Lifetime) { Destroy(gameObject); return; }
             if (_target != null && _target.isActive) _lastAnchor = Anchor();
+            if(_stageNumber)
+            {
+                Vector2 current=CombatFeedbackSurface.Clamp(_lastAnchor+_offset+Vector2.up*(_rise*_age/Lifetime),_placementHalf);
+                if(!CombatFeedbackSurface.NoticeHasRoom(current,_placementHalf,this))
+                    _offset=FindClearOffset(_offset,_placementHalf);
+            }
             Frame();
         }
         private void Frame()
@@ -340,7 +347,7 @@ namespace Effects
                 float rise = item._rise * Mathf.Clamp01((Lifetime-item._age)/Lifetime);
                 Vector2 half = item._placementHalf, center = item._rect.anchoredPosition;
                 Rect occupied = Rect.MinMaxRect(center.x-half.x, center.y-half.y, center.x+half.x, center.y+half.y+rise);
-                if (box.Overlaps(occupied)) details.Add($"popup={item.name}/{item.GetInstanceID()}; renderer={item._label.name}/{item._label.GetInstanceID()}; target={item._target?.ID}; kind={item._kind}; value={item._label.text}; age={item._age:R}; local={occupied}");
+                if (box.Overlaps(occupied)) details.Add($"popup={item.name}/{EntityId.ToULong(item.GetEntityId())}; renderer={item._label.name}/{EntityId.ToULong(item._label.GetEntityId())}; target={item._target?.ID}; kind={item._kind}; value={item._label.text}; age={item._age:R}; local={occupied}");
             }
             return string.Join("\n", details);
         }

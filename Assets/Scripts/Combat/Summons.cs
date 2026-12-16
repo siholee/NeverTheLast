@@ -117,6 +117,7 @@ namespace Combat
 
             Unit summon = grid.SpawnSummon(owner, policy.Spec);
             if (summon == null) return null;
+            Managers.GameManager.Instance?.ActionScheduler?.Enrage.Apply(summon);
             AnySummonCreated?.Invoke(owner, summon, source, sourceTag);
             return summon;
         }

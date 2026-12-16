@@ -45,6 +45,8 @@ namespace Managers.UI.Core
         private Image _pinProgress;
         private Image _rarityStrip;
         private object _owner;
+        private bool _commandStyle;
+        private RectTransform _commandArrow, _commandLeader;
         private Vector2? _fixedScreenPoint;
         private bool _canPin;
         private bool _pinned;
@@ -191,8 +193,28 @@ namespace Managers.UI.Core
             if (UIDragSource.Current != null) return;
             UITooltip tip = Instance;
             tip._owner = owner;
+            tip._commandStyle = owner is TooltipTrigger trigger && trigger.CommandStyle;
+            tip._panel.GetComponent<Image>().sprite = tip._commandStyle
+                ? UIShapes.RoundedRect(12,new Color(14f/255,26f/255,46f/255,.95f),new Color(243f/255,217f/255,143f/255,.55f),1)
+                : UIShapes.Surface(8,UITheme.SurfaceRaised,UIShapes.Corner.Diagonal,UITheme.Outline,1);
+            tip._rarityStrip.gameObject.SetActive(!tip._commandStyle);
+            if(tip._commandArrow==null) {
+                var arrow=UIBuild.Solid("CommandArrow",tip._panel,new Color(243f/255,217f/255,143f/255));
+                var leader = UIBuild.Solid("CommandLeader", tip._panel, arrow.color);
+                leader.raycastTarget = false;
+                tip._commandLeader = leader.rectTransform;
+                tip._commandLeader.anchorMin = tip._commandLeader.anchorMax = Vector2.zero;
+                arrow.sprite=UIShapes.DownTriangle();arrow.raycastTarget=false;tip._commandArrow=arrow.rectTransform;
+                tip._commandArrow.anchorMin=tip._commandArrow.anchorMax=Vector2.zero;tip._commandArrow.pivot=new Vector2(.5f,1);tip._commandArrow.sizeDelta=new Vector2(12,7);
+            }
+            tip._commandArrow.gameObject.SetActive(tip._commandStyle);
+            tip._commandLeader.gameObject.SetActive(tip._commandStyle);
+            tip._title.color = tip._commandStyle ? UITheme.TextOnDark : UITheme.TextPrimary;
+            tip._body.color = tip._commandStyle ? UITheme.TextOnDarkSecondary : UITheme.TextSecondary;
+            var titleScale=tip._title.GetComponent<UIScaledText>();titleScale.BaseSize=tip._commandStyle?17:UITheme.FontReadHeading;titleScale.Apply();
+            var bodyScale=tip._body.GetComponent<UIScaledText>();bodyScale.BaseSize=tip._commandStyle?12.5f:UITheme.FontReadSmall;bodyScale.Apply();
             tip._fixedScreenPoint = screenPoint;
-            tip._canPin = !screenPoint.HasValue;
+            tip._canPin = !tip._commandStyle && !screenPoint.HasValue;
             tip._pinned = false;
             tip._pointerOverPanel = false;
             tip._pinStartedAt = Time.unscaledTime;
@@ -200,7 +222,8 @@ namespace Managers.UI.Core
             if (tip._raycaster != null) tip._raycaster.enabled = false;
             tip._rarityStrip.color = accent;
             tip._title.text = title ?? "";
-            tip._body.text = Compose(lines);
+            GameTermLinks.Attach(tip._body,linkColor:tip._commandStyle?new Color(.76f,.72f,1):new Color(33f/255,54f/255,92f/255));
+            tip._body.text = Compose(lines,tip._commandStyle);
             UnitTagCatalog.BuildChips(tip._tagRoot, tags, accent, nestedTooltip: true);
             tip._tagRoot.gameObject.SetActive(tags != null && tags.Count > 0);
             tip._pinProgress.fillAmount = 0f;
@@ -227,7 +250,7 @@ namespace Managers.UI.Core
             UITooltip tip = _instance;
             tip._rarityStrip.color = accent;
             tip._title.text = title ?? "";
-            tip._body.text = Compose(lines);
+            tip._body.text = Compose(lines,tip._commandStyle);
             tip.Layout();
             if (!tip._pinned) tip.FollowCursor();
             else
@@ -274,7 +297,7 @@ namespace Managers.UI.Core
             HideNestedInternal(null, force: true);
         }
 
-        private static string Compose(IReadOnlyList<Line> lines)
+        private static string Compose(IReadOnlyList<Line> lines,bool commandStyle=false)
         {
             if (lines == null || lines.Count == 0) return "";
 
@@ -291,7 +314,7 @@ namespace Managers.UI.Core
                     continue;
                 }
 
-                string muted = ColorUtility.ToHtmlStringRGB(UITheme.TextMuted);
+                string muted = ColorUtility.ToHtmlStringRGB(commandStyle?UITheme.TextOnDarkSecondary:UITheme.TextMuted);
                 builder.Append($"<color=#{muted}>{line.Label}</color>  <color=#{hex}>{line.Value}</color>");
             }
             return builder.ToString();
@@ -301,7 +324,7 @@ namespace Managers.UI.Core
         private void Layout()
         {
             Rect safe = SafeCanvasRect();
-            float maxWidth = Mathf.Min(MaxWidth, Mathf.Max(PadX * 2f + 1f, safe.width - ShadowMargin * 2f));
+            float maxWidth = Mathf.Min(_commandStyle ? 300f : MaxWidth, Mathf.Max(PadX * 2f + 1f, safe.width - ShadowMargin * 2f));
             float inner = maxWidth - PadX * 2f;
             float titleInner = Mathf.Max(1f, inner - 30f);
 
@@ -315,6 +338,7 @@ namespace Managers.UI.Core
 
             float tagWidth = hasTags ? Mathf.Min(inner, _tagRoot.childCount * 78f) : 0f;
             float width = Mathf.Min(inner, Mathf.Max(titleSize.x + 30f, Mathf.Max(bodySize.x, tagWidth))) + PadX * 2f;
+            if (_commandStyle) width=maxWidth;
             float gap = hasBody ? 8f : 0f;
             float tagGap = hasTags ? 8f : 0f;
             float tagHeight = hasTags ? 30f : 0f;
@@ -450,6 +474,22 @@ namespace Managers.UI.Core
 
             Vector2 size = _panel.sizeDelta;
             Rect canvas = SafeCanvasRect();
+            if(_commandStyle && _owner is TooltipTrigger command && command.CommandAnchor!=null) {
+                Vector2 point=command.CommandAnchor();
+                var camera=_canvasRect.GetComponent<Canvas>().worldCamera;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect,point,camera,out var anchor);
+                Vector2 bottom = CommandPosition(command.CommandObstacles, anchor, size, canvas, camera);
+                _panel.anchoredPosition = bottom + Vector2.up * size.y;
+                // 패널이 옆으로 비켜도 화살표는 원래 명령 버튼 중심에 남긴다.
+                float arrowX = anchor.x - bottom.x;
+                float joinX = Mathf.Clamp(arrowX, 12, size.x - 12);
+                _commandArrow.anchoredPosition = new Vector2(arrowX, 0);
+                _commandLeader.anchoredPosition = new Vector2((joinX + arrowX) * .5f, 0);
+                _commandLeader.sizeDelta = new Vector2(Mathf.Abs(joinX - arrowX), 1.5f);
+                _shadow.sizeDelta=size+new Vector2(ShadowBlur*2,ShadowBlur*2);
+                _shadow.anchoredPosition=_panel.anchoredPosition+new Vector2(-ShadowBlur,ShadowBlur-6);
+                return;
+            }
             // 그림자까지 노치와 화면 밖으로 나가지 않게 패널 가용 영역을 안쪽으로 줄인다.
             canvas.xMin += ShadowMargin;
             canvas.xMax -= ShadowMargin;
@@ -469,6 +509,64 @@ namespace Managers.UI.Core
             _shadow.anchoredPosition = _panel.anchoredPosition + new Vector2(-ShadowBlur, ShadowBlur - 6f);
         }
 
+        private readonly List<Rect> _commandBlocks = new();
+
+        // 발밑 판을 피해 위로 올라가기 전에 같은 높이에서 버튼에 가장 가까운 빈 곳을 찾는다.
+        private Vector2 CommandPosition(IReadOnlyList<Rect> obstacles, Vector2 anchor, Vector2 size, Rect canvas, Camera camera)
+        {
+            _commandBlocks.Clear();
+            if (obstacles != null)
+                for (int i = 0; i < obstacles.Count; i++)
+                {
+                    Rect r = obstacles[i];
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, r.min, camera, out var lo);
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, r.max, camera, out var hi);
+                    _commandBlocks.Add(Rect.MinMaxRect(lo.x - 8, lo.y - 8, hi.x + 8, hi.y + 8));
+                }
+            _commandBlocks.Sort((a,b) => a.yMin.CompareTo(b.yMin));
+            float minX = canvas.xMin + 8;
+            float maxX = Mathf.Max(minX, canvas.xMax - size.x - 8);
+            float center = anchor.x - size.x * .5f;
+            Vector2 best = new(Mathf.Clamp(center, minX, maxX), float.PositiveInfinity);
+            TryPosition(best.x);
+            foreach (var block in _commandBlocks)
+            {
+                TryPosition(block.xMin - size.x);
+                TryPosition(block.xMax);
+            }
+            best.y = Mathf.Min(best.y, canvas.yMax - size.y - 8);
+            return best;
+
+            void TryPosition(float x)
+            {
+                if (x < minX || x > maxX) return;
+                float y = anchor.y;
+                foreach (var block in _commandBlocks)
+                {
+                    if (block.yMin >= y + size.y) break;
+                    if (x < block.xMax && x + size.x > block.xMin && y < block.yMax) y = block.yMax;
+                }
+                if (y < best.y || (y == best.y && Mathf.Abs(x - center) < Mathf.Abs(best.x - center)))
+                    best = new Vector2(x, y);
+            }
+        }
+
+        internal static TextMeshProUGUI[] DebugCommandLabels => _instance!=null&&_instance._commandStyle&&_instance._panel.gameObject.activeInHierarchy?new[]{_instance._title,_instance._body}:System.Array.Empty<TextMeshProUGUI>();
+        internal static bool DebugCommandPosition(out string actual)
+        {
+            var tip=_instance;if(tip==null||!tip._panel.gameObject.activeInHierarchy||tip._owner is not TooltipTrigger trigger||trigger.CommandAnchor==null){actual="missing tooltip";return false;}
+            tip.FollowCursor();
+            Rect Bounds(RectTransform r){var corners=new Vector3[4];r.GetWorldCorners(corners);var canvas=r.GetComponentInParent<Canvas>().rootCanvas;Camera cam=canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:canvas.worldCamera;Vector2 lo=new(float.PositiveInfinity,float.PositiveInfinity),hi=new(float.NegativeInfinity,float.NegativeInfinity);foreach(var c in corners){var p=RectTransformUtility.WorldToScreenPoint(cam,c);lo=Vector2.Min(lo,p);hi=Vector2.Max(hi,p);}return Rect.MinMaxRect(lo.x,lo.y,hi.x,hi.y);}
+            var rect=Bounds(tip._panel);var anchor=trigger.CommandAnchor();var arrow=Bounds(tip._commandArrow);
+            float overlap = 0;
+            if (trigger.CommandObstacles != null)
+                foreach (var q in trigger.CommandObstacles)
+                    overlap += Mathf.Max(0, Mathf.Min(rect.xMax,q.xMax)-Mathf.Max(rect.xMin,q.xMin)) *
+                               Mathf.Max(0, Mathf.Min(rect.yMax,q.yMax)-Mathf.Max(rect.yMin,q.yMin));
+            float center=rect.center.x-anchor.x,arrowError=arrow.center.x-anchor.x,bottom=rect.yMin-anchor.y;
+            actual=$"rect={rect}; anchor={anchor}; centerDeltaPx={center:F4}; arrowDeltaPx={arrowError:F4}; bottomDeltaPx={bottom:F4}; obstacleOverlapPx2={overlap:R}";
+            return rect.xMin>=0&&rect.yMin>=0&&rect.xMax<=Screen.width&&rect.yMax<=Screen.height&&overlap==0&&Mathf.Abs(arrowError)<=.5f&&bottom>=-.5f;
+        }
         private Rect SafeCanvasRect()
         {
             Rect safe = Screen.safeArea;
@@ -515,6 +613,9 @@ namespace Managers.UI.Core
         private const float TouchHoldSeconds = 0.55f;
         private const float TouchMoveTolerance = 18f;
 
+        public bool CommandStyle { get; set; }
+        public Func<Vector2> CommandAnchor { get; set; }
+        internal IReadOnlyList<Rect> CommandObstacles { get; set; }
         private Func<string> _title;
         private Func<IReadOnlyList<UITooltip.Line>> _lines;
         private Color _accent = UITheme.Accent;

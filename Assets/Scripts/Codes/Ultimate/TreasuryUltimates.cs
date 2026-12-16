@@ -38,10 +38,11 @@ namespace Codes.Ultimate
             _magazine = PartyTreasury.Reserve(Caster); if (_magazine == null) yield break;
             bool first = true;
             int shotIndex = 0;
+            bool secondShot = false;
             int retargets = 0;
             try
             {
-                while (_magazine != null && _magazine.Remaining > 0 && DirectAttack.CasterCanContinue(Caster, true))
+                while (_magazine != null && (_magazine.Remaining > 0 || secondShot) && DirectAttack.CasterCanContinue(Caster, true))
                 {
                     var target = PickPriorityEnemy(); if (target == null) break;
                     var tags = new List<int> { DamageTag.SingleTarget, DamageTag.UltAttack, DamageTag.NonContactAttack, DamageTag.Shot };
@@ -52,12 +53,13 @@ namespace Codes.Ultimate
                     bool fired = false;
                     yield return DirectAttack.HitOne("ishtar.barrage", Caster, target, () =>
                     {
-                        if (!target.isActive || _magazine == null || !_magazine.SpendOne()) return;
+                        if (!target.isActive || _magazine == null || (!secondShot && !_magazine.SpendOne())) return;
+                        secondShot = !secondShot;
                         shotIndex++;
                         if (first) Caster.CommitUltimateActivation();
                         bool crit = RollCritical(target, out float multiplier);
                         if (crit) multiplier += KuberaPatronage.AdditionalCritDamage(Caster) + Codes.Passive.Reward.TreasuryRewardCode.CritDamageBonus(Caster);
-                        var hit = new DamageContext(Caster, Mathf.RoundToInt(StatDamage(0, BaseEnums.StatType.Attack, 1.2f) * multiplier),
+                        var hit = new DamageContext(Caster, Mathf.RoundToInt(StatDamage(0, BaseEnums.StatType.Attack, .90f) * multiplier),
                             BaseEnums.CodeType.Ultimate, tags, crit) { IsTreasuryAttack = true, IsTreasurySpendAttack = true, TreasuryShotIndex = shotIndex, AppliesElement = first };
                         target.TakeDamage(hit);
                         if (first && target.isActive) target.GrantCombatElement(BaseEnums.UnitElement.Dendro, source: Caster);

@@ -182,7 +182,8 @@ namespace Managers
                 else if (_pressed != null && !overUi && CellWithUnitAt(position) == _pressed)
                 {
                     Unit unit = UnitOf(_pressed);
-                    if (unit != null) GameManager.Instance?.uiManager?.ShowUnitDetail(unit);
+                    if (unit != null && !Managers.UI.HUD.BattleHud.HandleFieldClick(unit))
+                        GameManager.Instance?.uiManager?.ShowUnitDetail(unit);
                 }
 
                 _pressed = null;
@@ -268,6 +269,14 @@ namespace Managers
         }
 
         /// <summary>화면 좌표 아래의 칸 중 살아 있는 유닛이 선 칸.</summary>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static bool DebugFieldClick(Vector2 screen)
+        {
+            if(_instance==null||_instance.IsOverUi(screen))return false;
+            var unit=UnitOf(CellWithUnitAt(screen));
+            return unit!=null&&Managers.UI.HUD.BattleHud.HandleFieldClick(unit);
+        }
+#endif
         private static Cell CellWithUnitAt(Vector2 screen)
         {
             Camera camera = Camera.main;

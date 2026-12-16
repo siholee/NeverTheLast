@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using BaseClasses;
 using Managers.UI.Core;
 using Managers.UI.Theme;
@@ -272,7 +272,7 @@ namespace Managers.UI.Screens
                 {
                     bool done = game.UseSeal(item.id, unit, fromId, toId, instanceId);
                     _noticeText = done
-                        ? $"{item.name} — {unit.UnitName}의 {RewardCodeFlow.NameOf(fromId)}을(를) {RewardCodeFlow.NameOf(toId)}(으)로 올렸습니다."
+                        ? $"{item.name} — {unit.UnitName}의 {BaseClasses.KoreanParticle.With(RewardCodeFlow.NameOf(fromId), "을", "를")} {RewardCodeFlow.NameOf(toId)}(으)로 올렸습니다."
                         : $"{item.name} — 쓸 수 없어 그대로 두었습니다.";
                     ShowItems();
                 });

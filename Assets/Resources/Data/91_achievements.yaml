@@ -1,0 +1,141 @@
+# 계정 도전과제. 출발 편성 종료 조건과 전투 종료마다 반영하는 누적 조건.
+achievements:
+  - id: A001
+    title: 수르트와 함께한 첫 여정
+    description: 수르트를 출발 편성에 넣은 여정을 끝내세요.
+    conditionType: RunEndedWithDepartureUnit
+    conditionUnitId: 81
+    targetCount: 1
+    rewardUnitId: 82
+    dialogueId: A001_FREYA
+    displayOrder: 1
+    hidden: false
+  - id: A002
+    title: 사바흐와 함께한 첫 여정
+    description: 사바흐를 출발 편성에 넣은 여정을 끝내세요.
+    conditionType: RunEndedWithDepartureUnit
+    conditionUnitId: 3
+    targetCount: 1
+    rewardUnitId: 167
+    dialogueId: A002_ERESHKIGAL
+    displayOrder: 2
+    hidden: false
+  - id: A003
+    title: 끝나지 않는 상처
+    description: 아군이 적에게 지속피해를 50회 부착하세요.
+    conditionType: AllyDamageOverTimeApplied
+    targetCount: 50
+    rewardUnitIds: [164, 165, 166]
+    dialogueId: A003_DOT_TRIO
+    displayOrder: 4
+    hidden: false
+  - id: A004
+    title: 옥타비아와 함께한 첫 여정
+    description: 옥타비아를 출발 편성에 넣은 여정을 끝내세요.
+    conditionType: RunEndedWithDepartureUnit
+    conditionUnitId: 101
+    targetCount: 1
+    rewardUnitId: 100
+    dialogueId: A004_AGRIPPA
+    displayOrder: 3
+    hidden: false
+dialogues:
+  - id: A001_FREYA
+    story:
+      title: 새로운 동료
+      subtitle: 수르트 곁의 온기
+      backgroundKey: main_menu_sky_citadel_1672x941
+      dialogue:
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "수고했어. 이번 여정은 여기까지네."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "수르트의 불길은 든든하지. 그래도 그 곁을 받쳐 줄 동료가 있으면 더 오래 나아갈 수 있을 거야."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "수르트는 자기 체력을 태워서 싸우잖아. 그 불을 곁에서 받쳐 줄 동료가 필요했던 거야."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "그런데 마침 잘됐어. 수르트 님의 친구분이 찾아오셨거든."
+        - speaker: 프레이아
+          standing: FREYA_STANDING
+          text: "또 혼자 다 태워 버렸구나, 수르트. 이번엔 내가 곁에 있을게."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "프레이아 님은 체력을 다루는 서포터이자 치유사야. 실제로 회복한 만큼 온기를 모아 동료의 화력을 올리고, 위기에는 그 온기를 꺼내 치유해."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "다음 여정에서는 수르트 곁에 한번 같이 배치해 볼까?"
+  - id: A002_ERESHKIGAL
+    story:
+      title: 새로운 동료
+      subtitle: 상처 곁에 남는 자리
+      backgroundKey: main_menu_sky_citadel_1672x941
+      dialogue:
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "수고했어. 돌아왔으니 잠시 쉬어도 괜찮아. 이번 여정에서 배운 건 다음에도 남을 거야."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "사바흐의 과성장 화력은 든든하지. 다만 적을 늦게 쓰러뜨리면, 그동안 공격을 받아 내는 동료들이 버티기 어려워져."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "그래서 소개하고 싶은 분이 있어. 명계의 여주인, 에레쉬키갈 님이야. 약해진 적의 상처를 벌리고, 아군이 적에게 지속피해를 주면 전원을 치유해. 한 행동에서 세 번까지 동료들을 돌봐 주시지."
+        - speaker: 에레쉬키갈
+          standing: ERESHKIGAL_STANDING
+          text: "쓰러진 이를 맞는 것만이 내 일은 아니다. 아직 걸을 수 있는 이에게는 돌아올 자리를 남겨 두겠다."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "앞에서 공격을 받아 줄 만큼 단단하기도 해. 다음 여정에서는 마리 테레즈 자리에 에레쉬키갈을 넣어 볼까? 사바흐와 함께 약해진 적을 노리며 오래 싸울 수 있을 거야."
+        - speaker: 에레쉬키갈
+          standing: ERESHKIGAL_STANDING
+          text: "내 뒤에 서도 좋다. …쉬어야 할 때는 말해 다오. 그런 말은 아직 내가 먼저 건네기 어렵구나."
+  - id: A003_DOT_TRIO
+    story:
+      title: 새로운 동료들
+      subtitle: 상처를 잇는 손길
+      backgroundKey: main_menu_sky_citadel_1672x941
+      dialogue:
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "독과 출혈처럼, 남겨 둔 상처로 적을 조금씩 깎는 싸움에도 익숙해졌네. 그 싸움을 알아봐 준 세 분이 찾아오셨어."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "네프티스 님은 맹독에 독안을 쌓아 자연히 독이 번질 때 터뜨리고, 아탈란테는 맹독과 출혈을 강화하며 그 뒤를 추격해. 네이트 님은 전격을 부착하고 감전된 적의 특수방어력을 낮춰 주시지."
+        - speaker: 네프티스
+          standing: NEPHTHYS_STANDING
+          text: "씨앗이 피어날 때까지 기다려 주세요. 독이 스스로 번지는 순간, 쌓아 둔 독안도 함께 열릴 테니."
+        - speaker: 아탈란테
+          standing: ATALANTE_STANDING
+          text: "독과 출혈이 사냥감을 약하게 만들면 내가 뒤를 잇겠다. 상처가 남은 적을 놓치지 않겠어."
+        - speaker: 네이트
+          standing: NEITH_STANDING
+          text: "감전이 이어지는 동안 적의 방어를 느슨하게 짜 두겠습니다. 번개를 다루는 동료에게는 제 힘도 나누지요."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "다음에는 에레쉬키갈과 함께 지속피해 편성을 꾸려 볼까? 상처로 적을 깎는 동안 에레쉬키갈이 동료들의 체력을 돌봐 줄 거야."
+  - id: A004_AGRIPPA
+    story:
+      title: 새로운 동료
+      subtitle: 수평선을 지키는 진형
+      backgroundKey: main_menu_sky_citadel_1672x941
+      dialogue:
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "수고했어. 이번 여정에서 옥타비아의 싸움은 어땠어?"
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "옥타비아는 광역 주문과 초월기에 화력을 모으는 딜러야. 필요한 마나만 방출하고 나머지는 다음 초월기를 위해 남겨 둬."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "그래서 아그리파를 소개하고 싶어. 대지의 방패로 전원을 보호하고, 동료의 초월기 치명타 피해를 높이는 지휘관이야. 자신의 초월기로 다른 마나형 동료의 마나도 채워 줘."
+        - speaker: 아그리파
+          standing: AGRIPPA_STANDING
+          text: "진형은 내가 지키겠다. 수평선이 닫힐 때까지, 서두르지 않고 준비하면 된다."
+        - speaker: 히미코
+          standing: HIMIKO_STANDING
+          text: "다음 여정에서는 옥타비아 곁에 아그리파를 같이 배치해 볼까?"
+        - speaker: 아그리파
+          standing: AGRIPPA_STANDING
+          text: "동료들이 힘을 펼칠 자리를 마련하지. 출발할 때 불러 다오."

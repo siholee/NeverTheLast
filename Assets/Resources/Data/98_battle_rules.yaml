@@ -1,0 +1,8 @@
+# 전투 전체 AV를 기준으로 하는 장기전 규칙
+battleEnrage:
+  enabled: true
+  normalStartAv: 275
+  bossStartAv: 475
+  stepAv: 25
+  atkPerStack: 0.5
+  sustainCutPerStack: 0.15

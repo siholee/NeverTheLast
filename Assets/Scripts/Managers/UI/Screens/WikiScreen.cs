@@ -594,7 +594,9 @@ namespace Managers.UI.Screens
         private static List<UnitData> _lobbyUnits;
         private static List<ItemData> _lobbyItems;
         private static List<UnitData> Units() =>
-            GameManager.Instance?.unitDataList?.units ?? (_lobbyUnits ??= DataManager.LoadUnitDataList()?.units ?? new List<UnitData>());
+            (GameManager.Instance?.unitDataList?.units ?? (_lobbyUnits ??= DataManager.LoadUnitDataList()?.units ?? new List<UnitData>()))
+                .Where(unit => unit?.enabled == true).ToList();
+        private static bool IsHeld(int unitId) => !SynergyCatalog.IsExposed(unitId);
         private static List<ItemData> Items() =>
             GameManager.Instance?.itemDataList?.items ?? (_lobbyItems ??= DataManager.LoadItemDataList()?.items ?? new List<ItemData>());
 
@@ -614,7 +616,7 @@ namespace Managers.UI.Screens
                         Key = $"unit:{unit.id}",
                         Group = FactionOf(unit.id),
                         Title = unit.name,
-                        Sub = available ? string.Join(" · ",new[]{ElementName(unit.element)}.Concat(UnitTagCatalog.Resolve(unit.archetypeTags).Take(2).Select(tag=>tag.Name))) : "미해금",
+                        Sub = !unit.enabled ? "편성 보류" : available ? string.Join(" · ",new[]{ElementName(unit.element)}.Concat(UnitTagCatalog.Resolve(unit.archetypeTags).Take(2).Select(tag=>tag.Name))) : "미해금",
                         Tint = available ? UITheme.TextPrimary : UITheme.TextMuted,
                         Portrait = unit.portrait,
                         Body = () => CharacterBody(unit),
@@ -644,8 +646,9 @@ namespace Managers.UI.Screens
 
             Section(sb, "기본 정보");
             Field(sb, "진영", FactionOf(unit.id));
-            Field(sb, "해금", SynergyCatalog.IsAvailable(unit.id) ? "편성 가능" : "아직 손에 넣지 못했다",
-                SynergyCatalog.IsAvailable(unit.id) ? UITheme.Positive : UITheme.TextMuted);
+            bool available = SynergyCatalog.IsAvailable(unit.id);
+            Field(sb, "편성", !unit.enabled ? "보류" : available ? "편성 가능" : "아직 손에 넣지 못했다",
+                available ? UITheme.Positive : UITheme.TextMuted);
             Field(sb, "원소", ElementName(unit.element));
             IReadOnlyList<UnitTagCatalog.Definition> archetypes = UnitTagCatalog.Resolve(unit.archetypeTags);
             if (archetypes.Count > 0)
@@ -759,6 +762,7 @@ namespace Managers.UI.Screens
         {
             if (lineup?.members == null || lineup.members.Count == 0) return;
 
+            if (!main.enabled || lineup.members.Any(IsHeld)) title += " (보류)";
             string archetype = SynergyCatalog.ArchetypeName(lineup.archetype);
             sb.Append('\n').Append(Paint(Plain(string.IsNullOrWhiteSpace(archetype) ? title : $"{title} — {archetype}"),
                 UITheme.Accent)).Append('\n');
@@ -799,7 +803,7 @@ namespace Managers.UI.Screens
         /// </summary>
         private List<Entry> CodeEntries()
         {
-            var result = RewardCodeCatalog.All().OrderBy(e => e.tier).ThenBy(e => e.id)
+            var result = RewardCodeCatalog.All().Where(e => !e.retired).OrderBy(e => e.tier).ThenBy(e => e.id)
                 .Select(e => new Entry {
                     Key = $"code:Passive:{e.id}", Group = $"보상 코드 · T{e.tier}", Title = e.verbalName,
                     Sub = "보상 · 상점", Body = () => CodeBody(e, null),
@@ -1098,13 +1102,13 @@ namespace Managers.UI.Screens
             if (archetype.core is { Count: > 0 })
             {
                 Section(sb, "핵심");
-                Paragraph(sb, string.Join(" · ", archetype.core.Select(SynergyCatalog.NameOf)));
+                Paragraph(sb, string.Join(" · ", archetype.core.Where(SynergyCatalog.IsExposed).Select(SynergyCatalog.NameOf)));
             }
 
             if (archetype.partners is { Count: > 0 })
             {
                 Section(sb, "함께 쓰는 캐릭터");
-                Paragraph(sb, string.Join(" · ", archetype.partners.Select(SynergyCatalog.NameOf)));
+                Paragraph(sb, string.Join(" · ", archetype.partners.Where(SynergyCatalog.IsExposed).Select(SynergyCatalog.NameOf)));
             }
 
             if (!string.IsNullOrWhiteSpace(archetype.counterplay))

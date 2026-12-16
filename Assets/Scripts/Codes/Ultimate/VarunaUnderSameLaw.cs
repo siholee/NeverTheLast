@@ -63,7 +63,7 @@ namespace Codes.Ultimate
         {
             int amount = VarunaLawLevee.ShieldAmount(Caster, PartyShieldRatio);
             if (amount <= 0) return;
-            foreach (Unit ally in AliveAllies()) ally.AddShield(amount, Caster);
+            foreach (Unit ally in AliveAllies()) ally.AddShield(amount, Caster, ultimateCoefficient: true);
         }
     }
 }

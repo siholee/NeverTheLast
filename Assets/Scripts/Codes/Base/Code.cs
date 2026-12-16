@@ -76,11 +76,11 @@ namespace Codes.Base
 
     /// <summary>
     /// 치명 스탯 · 효과의 주인과 실제 행동자를 나눠 굴린다. 소환자 명의로 치는 소환수(펜리르)는 소환자의 확률 · 피해 ·
-    /// 대상별 치명 효과를 쓰되, "지금 추가행동 중인 유닛"을 묻는 마리 보급 오라는 실제로 행동하는 소환수를 본다.
+    /// 대상별 치명 효과를 쓴다.
     /// 일반 코드는 둘 다 시전자다(<see cref="RollCritical(Unit, BaseEnums.CodeType, out float)"/>).
     /// </summary>
     protected static bool RollCriticalFor(Unit statOwner, Unit actor, Unit target, BaseEnums.CodeType queryType,
-      out float multiplier, IReadOnlyList<int> tags = null)
+      out float multiplier, IReadOnlyList<int> tags = null, bool guaranteed = false, float damageBonus = 0f)
     {
       multiplier = 1f;
       if (statOwner == null) return false;
@@ -92,9 +92,8 @@ namespace Codes.Base
         tags = new[] { DamageTag.AdditionalAttack };
 
       float chance = statOwner.StatValue(BaseEnums.StatType.CritRate);
-      float critDamage = statOwner.StatValue(BaseEnums.StatType.CritDamage);
-      critDamage += Codes.Passive.MarieSupply.AdditionalCritDamage(actor != null ? actor : statOwner);
-      bool forced = false;
+      float critDamage = statOwner.StatValue(BaseEnums.StatType.CritDamage) + damageBonus;
+      bool forced = guaranteed;
       float overflowRatio = 0f;
       foreach (Effects.Base.BaseEffect effect in statOwner.CombatEffects())
       {

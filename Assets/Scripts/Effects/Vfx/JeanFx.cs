@@ -9,6 +9,9 @@ namespace Effects.Vfx
     public static class JeanFx
     {
         public static IEnumerator HolyStrike(Unit caster, Unit target, bool counter, Action onImpact)
+            => CardMotion.ContactSequence(caster, new[] { target }, HolyStrikeCore(caster, target, counter, onImpact), area: false, enabled: true);
+
+        private static IEnumerator HolyStrikeCore(Unit caster, Unit target, bool counter, Action onImpact)
         {
             string key = counter ? "jean.iron_sanction" : "jean.holy_strike";
             bool completed = false;

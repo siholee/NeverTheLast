@@ -29,58 +29,87 @@
 units:
   - id: 100
     name: 아그리파
-    tagline: "개전부터 진형을 보호하고 동료의 초월기를 준비하는 지휘관."
-    characterType: Unlocked
+    baseClass: 아케인
+    recommendedBranch: 프리스트
+    rangedWeapon: false
+    tagline: "동료의 초월기 치명 피해와 마나 순환을 돕는 지휘관."
+    characterType: Locked
+    unlockCondition: "도전과제: 옥타비아와 함께한 첫 여정"
     element: Geo
     vfxClass: caster
     tags: [Roman, Human]
     archetypeTags: [Support, Shielding, Burst]
-    hpBase: 1540
-    hpGrowth: 135
-    atkBase: 60
-    atkGrowth: 4
-    spAtkBase: 70
-    spAtkGrowth: 4
-    defBase: 140
-    defGrowth: 10
-    spDefBase: 90
-    spDefGrowth: 6
-    speedBase: 106
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 120
-    codes: { passive: 300, normal: 100, ultimate: 100 }
+    codes: { passive: 34100, normal: 30003, ultimate: 31100 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    spellSlotsMax: 4
+    shortRestSlotRecovery: 1
+    skillIds: [30003, 30900, 30100]
+    ultimateSkillId: 31100
+    autoRules:
+      - { code: 30100, allyManaAtLeast: 0.8, slotsAtLeast: 2 }
+      - { code: 30900, alliesWithoutShieldAtLeast: 2, resourceAtLeast: 40 }
+      - { code: 30003 }
     portrait: AGRIPPA_PORTRAIT
     standing: AGRIPPA_STANDING
   - id: 101
     name: 옥타비아
-    tagline: "동료의 공격으로 포위망을 쌓고 수평선을 닫아 적진을 무너뜨리는 지휘자."
+    baseClass: 아케인
+    recommendedBranch: 아크메이지
+    rangedWeapon: true
+    tagline: "광역 주문과 초월기에 화력을 모으는 물의 방출기."
     characterType: Unlocked
     element: Hydro
     vfxClass: caster
     tags: [Roman, Human]
     archetypeTags: [Burst, Support]
-    hpBase: 1120
-    hpGrowth: 100
+    hpBase: 1000
+    hpGrowth: 90
     atkBase: 100
     atkGrowth: 6.5
-    spAtkBase: 90
-    spAtkGrowth: 6
-    defBase: 62
-    defGrowth: 4.5
-    spDefBase: 82
-    spDefGrowth: 5.5
-    speedBase: 102
+    spAtkBase: 100
+    spAtkGrowth: 6.5
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 108
     critRateBase: 5
     critDamageBase: 50
-    manaMax: 100
-    codes: { passive: 301, normal: 101, ultimate: 101 }
+    manaMax: 200
+    codes: { passive: 34101, normal: 30010, ultimate: 31101 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    spellSlotsMax: 6
+    shortRestSlotRecovery: 1
+    skillIds: [30010, 30101, 30102]
+    ultimateSkillId: 31101
+    autoRules:
+      - { code: 30102, enemiesAtLeast: 3, slotsAtLeast: 4 }
+      - { code: 30101, enemiesAtLeast: 2, slotsAtLeast: 2 }
+      - { code: 30010 }
     portrait: OCTAVIA_PORTRAIT
     standing: OCTAVIA_STANDING
   - id: 21
     name: 테세우스
+    enabled: false
     tagline: "짧은 해류로 자신을 회복하고, 뒤따르는 검격에 파장을 실어 물의 반응을 여는 귀환자."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "획득 방법 준비 중"
     element: Hydro
     vfxClass: assassin
     tags: [Greek, Hero]
@@ -105,167 +134,251 @@ units:
   # 가우디: 오리지널 ID와 원화를 복원하고 풀 부착·방호 서브탱커로 재설계.
   - id: 4
     name: 가우디
+    baseClass: 디바인
+    recommendedBranch: 팔라딘
+    rangedWeapon: false
+    divinePriority: [33003, 33005, 33002, 33007]
     tagline: "녹음의 아치로 동료를 보호하고 풀 부착으로 과성장을 여는 건축가."
     characterType: Unlocked
     element: Dendro
     vfxClass: caster
     tags: [Akasha, Human]
     archetypeTags: [Sturdy, Shielding, Support]
-    hpBase: 2050
-    hpGrowth: 185
-    atkBase: 48
-    atkGrowth: 3
-    spAtkBase: 104
-    spAtkGrowth: 7
-    defBase: 145
-    defGrowth: 10.8
-    spDefBase: 125
-    spDefGrowth: 9.2
-    speedBase: 104
+    hpBase: 1600
+    hpGrowth: 144
+    atkBase: 55
+    atkGrowth: 3.575
+    spAtkBase: 55
+    spAtkGrowth: 3.575
+    defBase: 160
+    defGrowth: 12
+    spDefBase: 160
+    spDefGrowth: 12
+    speedBase: 98
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes: { passive: 204, normal: 4, ultimate: 4 }
+    codes: { passive: 34004, normal: 30040, ultimate: 31004 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30040, 30041, 30900]
+    ultimateSkillId: 31004
+    autoRules:
+      - {"code":30900,"allyWithoutShield":true,"resourceAtLeast":40}
+      - {"code":30041,"allyHpBelow":0.65,"allyWithoutShield":true}
+      - {"code":30040}
     portrait: GAUDI_PORTRAIT
     standing: GAUDI_STANDING
 
   - id: 168
     name: 니콜
-    tagline: "번개 부착과 반응을 동료의 보호와 화력으로 전환하는 발명가."
-    characterType: Unlocked
+    baseClass: 아케인
+    recommendedBranch: 아크메이지
+    rangedWeapon: true
+    tagline: "번개 반응과 번개 아군의 공격력을 증폭하는 주문 슬롯 지원가."
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
+    shopRecruitPrice: 150
     element: Electro
     vfxClass: caster
     tags: [Human]
-    archetypeTags: [Support, Swift]
-    hpBase: 860
-    hpGrowth: 76
-    atkBase: 90
-    atkGrowth: 6
-    spAtkBase: 110
-    spAtkGrowth: 7.2
-    defBase: 46
-    defGrowth: 3.6
-    spDefBase: 62
-    spDefGrowth: 4.6
-    speedBase: 108
+    archetypeTags: [Support, Infusion]
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes: { passive: 368, normal: 168, ultimate: 168 }
+    damageOutputMultiplier: 1.0
+    damageWithoutGateMultiplier: 1.0
+    spellSlotsMax: 4
+    shortRestSlotRecovery: 1
+    skillIds: [30680, 30681, 30682]
+    ultimateSkillId: 31168
+    codes: { passive: 34168, normal: 30680, ultimate: 31168 }
+    autoRules:
+      - { code: 30682, slotsAtLeast: 2, enemiesAtLeast: 2 }
+      - { code: 30681, slotsAtLeast: 2 }
+      - { code: 30680 }
     portrait: NICOLE_PORTRAIT
     standing: NICOLE_STANDING
   - id: 164
     name: 네프티스
-    tagline: "독안을 쌓아 자연 맹독 발동에 특공 파열을 더하는 딜러."
-    characterType: Unlocked
+    baseClass: 아케인
+    recommendedBranch: 아크메이지
+    rangedWeapon: true
+    initialCommands: [30640]
+    tagline: "맹독으로 독안을 쌓고 개화·정원으로 터뜨리는 공격수."
+    characterType: Locked
+    unlockCondition: "도전과제: 끝나지 않는 상처"
     element: Dendro
     vfxClass: caster
     tags: [Divine]
     archetypeTags: [Domination, Support]
     hpBase: 1000
-    hpGrowth: 88
-    atkBase: 80
-    atkGrowth: 5
-    spAtkBase: 150
-    spAtkGrowth: 10.2
-    defBase: 58
-    defGrowth: 4.2
-    spDefBase: 78
-    spDefGrowth: 5.6
-    speedBase: 102
+    hpGrowth: 90
+    atkBase: 100
+    atkGrowth: 6.5
+    spAtkBase: 100
+    spAtkGrowth: 6.5
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 108
     critRateBase: 5
     critDamageBase: 50
     manaMax: 120
-    codes: { passive: 364, normal: 164, ultimate: 164 }
+    damageOutputMultiplier: 1.0
+    damageWithoutGateMultiplier: 1.0
+    spellSlotsMax: 4
+    shortRestSlotRecovery: 1
+    codes: { passive: 34164, normal: 30670, ultimate: 31164 }
+    skillIds: [30670, 30640, 30641]
+    ultimateSkillId: 31164
+    autoRules:
+      - { code: 30640, eyesAtLeast: 4 }
+      - { code: 30641, unpoisonedEnemiesAtLeast: 2 }
+      - { code: 30670 }
     portrait: NEPHTHYS_PORTRAIT
     standing: NEPHTHYS_STANDING
 
   - id: 165
     name: 아탈란테
-    tagline: "맹독·출혈을 증폭하고 맹독 자연 발동마다 공격력 추격을 여는 사냥꾼."
-    characterType: Unlocked
+    baseClass: 마셜
+    recommendedBranch: 스카우트
+    rangedWeapon: true
+    initialCommands: [31008]
+    tagline: "아군 공격력을 높이고 맹독 치명과 행동 폭증으로 사냥하는 공격수."
+    characterType: Locked
+    unlockCondition: "도전과제: 끝나지 않는 상처"
     element: Dendro
     vfxClass: archer
     tags: [Divine]
-    archetypeTags: [FollowUp, Support]
-    hpBase: 980
-    hpGrowth: 86
-    atkBase: 108
-    atkGrowth: 7
-    spAtkBase: 96
-    spAtkGrowth: 6.4
-    defBase: 56
-    defGrowth: 4
-    spDefBase: 68
-    spDefGrowth: 4.8
-    speedBase: 108
-    critRateBase: 10
+    archetypeTags: [Precision, Support]
+    hpBase: 1000
+    hpGrowth: 90
+    atkBase: 100
+    atkGrowth: 6.5
+    spAtkBase: 100
+    spAtkGrowth: 6.5
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 110
+    critRateBase: 5
     critDamageBase: 50
     manaMax: 120
-    codes: { passive: 365, normal: 165, ultimate: 165 }
+    damageOutputMultiplier: 1.0
+    damageWithoutGateMultiplier: 1.0
+    skillIds: [30160, 30650, 30902]
+    ultimateSkillId: 31165
+    codes: { passive: 34165, normal: 30160, ultimate: 31165 }
+    autoRules:
+      - { code: 30902, enemyHpTotalAtLeast: 2500 }
+      - { code: 30650 }
+      - { code: 30160 }
     portrait: ATALANTE_PORTRAIT
     standing: ATALANTE_STANDING
 
   - id: 166
     name: 네이트
-    tagline: "감전을 촉진으로 연결하고 번개 아군의 특공을 지원하는 직조자."
-    characterType: Unlocked
+    baseClass: 아케인
+    recommendedBranch: 배틀메이지
+    rangedWeapon: true
+    tagline: "감전 치명과 특공의 실로 아군을 잇는 번개 지원가."
+    characterType: Locked
+    unlockCondition: "도전과제: 끝나지 않는 상처"
     element: Electro
     vfxClass: caster
     tags: [Divine]
     archetypeTags: [Support, Support]
-    hpBase: 1100
-    hpGrowth: 98
-    atkBase: 48
-    atkGrowth: 3
-    spAtkBase: 112
-    spAtkGrowth: 7.5
-    defBase: 62
-    defGrowth: 4.5
-    spDefBase: 86
-    spDefGrowth: 6.2
-    speedBase: 106
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes: { passive: 366, normal: 166, ultimate: 166 }
+    damageOutputMultiplier: 1.0
+    damageWithoutGateMultiplier: 1.0
+    spellSlotsMax: 4
+    shortRestSlotRecovery: 1
+    codes: { passive: 34166, normal: 30680, ultimate: 31166 }
+    skillIds: [30680, 30660, 30661]
+    ultimateSkillId: 31166
+    autoRules:
+      - { code: 30660, shockedEnemiesAtLeast: 2 }
+      - { code: 30661, readyElementalAttacker: true }
+      - { code: 30680 }
     portrait: NEITH_PORTRAIT
     standing: NEITH_STANDING
 
   - id: 167
     name: 에레쉬키갈
-    tagline: "출혈을 부여하고 아군 지속피해를 전원 치유로 바꾸는 명계의 수호자."
-    characterType: Unlocked
+    baseClass: 디바인
+    recommendedBranch: 워락
+    rangedWeapon: false
+    divinePriority: [33004, 33005, 33002, 33010]
+    tagline: "지속피해를 전원 치유로 바꾸고 정화·버프 제거로 전장을 지키는 명계의 수호자."
+    characterType: Locked
+    unlockCondition: "도전과제: 사바흐와 함께한 첫 여정"
     element: Pyro
     vfxClass: caster
     tags: [Divine]
     archetypeTags: [Healing, Support]
-    hpBase: 2400
-    hpGrowth: 215
-    atkBase: 50
-    atkGrowth: 3
-    spAtkBase: 78
-    spAtkGrowth: 5
-    defBase: 155
-    defGrowth: 11.5
-    spDefBase: 120
-    spDefGrowth: 9
-    speedBase: 100
+    hpBase: 1250
+    hpGrowth: 112.5
+    atkBase: 85
+    atkGrowth: 5.525
+    spAtkBase: 85
+    spAtkGrowth: 5.525
+    defBase: 125
+    defGrowth: 9.375
+    spDefBase: 125
+    spDefGrowth: 9.375
+    speedBase: 98
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes: { passive: 367, normal: 167, ultimate: 167 }
+
+    damageOutputMultiplier: 1.0
+    skillIds: [30670, 30671, 30672]
+    ultimateSkillId: 31167
+    codes: { passive: 34167, normal: 30670, ultimate: 31167 }
+    autoRules:
+      - { code: 30672, enemiesAtLeast: 3, resourceAtLeast: 70 }
+      - { code: 30671, enemiesAtLeast: 3, resourceAtLeast: 60 }
+      - { code: 30670 }
     portrait: ERESHKIGAL_PORTRAIT
     standing: ERESHKIGAL_STANDING
 
   - id: 40
     name: 아마테라스
-    tagline: "동료의 추가공격을 일광으로 모아, 충전된 일륜의 화살을 적 사이에 튕기는 후열 딜러."
-    characterType: Unlocked
+    enabled: false
+    tagline: "3연사 일반공격과 일륜의 5연사로 증폭 반응을 일으키는 하이퍼캐리."
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: archer
     tags: [Takamagahara, Divine]
-    archetypeTags: [Burst, Precision]
+    archetypeTags: [Precision, Infusion]
     hpBase: 900
     hpGrowth: 80
     atkBase: 110
@@ -292,6 +405,10 @@ units:
   # 개편 전의 세이를 새 규칙으로 다시 만든 캐릭터다.
   - id: 1
     name: 세이
+    baseClass: 디바인
+    recommendedBranch: 팔라딘
+    rangedWeapon: false
+    divinePriority: [33003, 33004, 33008, 33007]
     tagline: "방어력으로 싸우는 수호자. 아군에게 대지의 방패를 두르고, 그 방패가 맞을수록 창세의 결정을 모아 터뜨리며, 노래로 파티 전체의 공격을 끌어올린다."
     characterType: Unlocked
     element: Geo
@@ -299,24 +416,29 @@ units:
     startingItemIds: [4109]
     tags: [Akasha, Divine]
     archetypeTags: [Swift, Support, Shielding]
-    hpBase: 1050
-    hpGrowth: 95
-    atkBase: 55
-    atkGrowth: 3.5
-    spAtkBase: 60
-    spAtkGrowth: 3.5
-    defBase: 85
-    defGrowth: 6.5
-    spDefBase: 70
-    spDefGrowth: 5
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
     speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 120
-    codes:
-      passive: 201
-      normal: 1
-      ultimate: 1
+    codes: { passive: 34001, normal: 30010, ultimate: 31001 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30010, 30900, 30011]
+    ultimateSkillId: 31001
+    autoRules:
+      - {"code":30900,"allyHpBelow":0.6,"allyWithoutShield":true,"resourceAtLeast":40}
+      - {"code":30011,"enemiesAtLeast":3,"chargesAtLeast":2,"absentStatus":"command.skill.30011"}
+      - {"code":30010}
     portrait: SEI_PORTRAIT
     standing: SEI_STANDING
 
@@ -326,8 +448,10 @@ units:
   # 애쉬베일의 Lv.1 분포(높은 공격, 낮은 체력·방어, 속도 106)를 현행 전투 스케일로 옮겼다.
   - id: 2
     name: 시
+    enabled: false
     tagline: "아군이 만든 처치각을 멸참으로 베어 내고, 연속 처치와 만종으로 전장을 정리하는 바람의 검사."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Anemo
     vfxClass: assassin
     tags: [Divine]
@@ -360,33 +484,42 @@ units:
   # 아즈라엘은 마나가 아니라 아군의 디버프 부여·지속피해 틱으로만 차는 7중첩 고유 자원이다.
   - id: 3
     name: 사바흐
-    tagline: "과성장과 디버프 위에서 특공 검격과 아즈라엘을 퍼붓는 번개 하이퍼캐리."
+    baseClass: 마셜
+    recommendedBranch: 스카우트
+    rangedWeapon: false
+    initialCommands: [30004, 30005]
+    tagline: "검격으로 아즈라엘을 모아 암살과 심판에 사용하는 번개 공격형."
     characterType: Unlocked
     element: Electro
     vfxClass: assassin
     startingItemIds: [4102]
     tags: [Akasha]
     archetypeTags: [Precision, Swift, Domination]
-    hpBase: 980
-    hpGrowth: 88
-    atkBase: 64
-    atkGrowth: 4.0
-    spAtkBase: 132
-    spAtkGrowth: 8.8
-    defBase: 60
-    defGrowth: 4.5
-    spDefBase: 70
-    spDefGrowth: 5
-    speedBase: 112
+    hpBase: 1000
+    hpGrowth: 90
+    atkBase: 100
+    atkGrowth: 6.5
+    spAtkBase: 100
+    spAtkGrowth: 6.5
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 110
     critRateBase: 18
     critDamageBase: 60
     manaMax: 7
     ultimateResourceType: Stack
     ultimateResourceName: 아즈라엘
-    codes:
-      passive: 203
-      normal: 3
-      ultimate: 3
+    codes: { passive: 34003, normal: 30003, ultimate: 30003 }
+    autoRules:
+      - { code: 30005, enemiesAtLeast: 4, resourceAtLeast: 3 }
+      - { code: 30004, enemiesAtLeast: 2, resourceAtLeast: 1 }
+      - { code: 30003 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30003, 30004, 30005]
+    ultimateSkillId: 30003
     portrait: SABAH_PORTRAIT
     standing: SABAH_STANDING
 
@@ -395,13 +528,16 @@ units:
   # counterUsesBase는 기본 회복량이며 코드의 하드캡이 아니다.
   - id: 7
     name: 잔
+    enabled: false
+    damageOutputMultiplier: 0.4
     tagline: "얼음을 두른 선제 반격으로 적의 공격을 끊는 맨손 전열. 방호와 치명·반응 투자에 따라 수호자 또는 얼음 딜러로 싸운다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Cryo
     vfxClass: fighter
     tags: [Akasha, Gaul, Human]
-    archetypeTags: [Sturdy, Counter]
-    counterUsesBase: 3
+    archetypeTags: [Sturdy, FollowUp]
+    counterUsesBase: 2
     hpBase: 1900
     hpGrowth: 172
     atkBase: 128
@@ -428,8 +564,11 @@ units:
   # 인드라 계열 트리거가 로카팔라의 문을 열면 창야가 묶음의 맨 끝에 나선다.
   - id: 60
     name: 찬드라
+    enabled: false
+    damageOutputMultiplier: 0.333333
     tagline: "월광으로 치명상을 되돌리는 탱커. 가장 강한 아군 한 명을 키우고, 특수행동 묶음의 끝에서 아군 전원을 회복한다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: caster
     tags: [Vedic, Lokapala]
@@ -461,30 +600,41 @@ units:
   # 집중 중에는 적의 행동 자체가 맹화의 기폭제가 되고 아군 전원이 방어력을 일부 무시한다.
   - id: 44
     name: 히미코
-    tagline: "적의 행동까지 맹화의 연료로 삼는 범용 디버퍼. 표식이 셋 모이면 집중을 끊고 취약과 고정 피해를 남긴다."
-    characterType: Unlocked
+    baseClass: 아케인
+    recommendedBranch: 아크메이지
+    rangedWeapon: true
+    tagline: "주문 슬롯으로 적을 약화하고 디버프가 셋 쌓일 때 맹화를 터뜨리는 지원가."
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: caster
     tags: [Yamato, Human]
     archetypeTags: [Domination]
-    hpBase: 920
-    hpGrowth: 82
-    atkBase: 92
-    atkGrowth: 6.2
-    spAtkBase: 104
-    spAtkGrowth: 7.2
-    defBase: 58
-    defGrowth: 4.2
-    spDefBase: 68
-    spDefGrowth: 5.0
-    speedBase: 105
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes:
-      passive: 244
-      normal: 44
-      ultimate: 44
+
+    damageOutputMultiplier: 1.0
+    spellSlotsMax: 4
+    shortRestSlotRecovery: 1
+    skillIds: [30440, 30441, 30442]
+    ultimateSkillId: 31044
+    codes: { passive: 34044, normal: 30440, ultimate: 31044 }
+    autoRules:
+      - { code: 30442, enemiesAtLeast: 3, slotsAtLeast: 4, absentStatus: command.himiko.field }
+      - { code: 30441, slotsAtLeast: 2 }
+      - { code: 30440 }
     portrait: HIMIKO_PORTRAIT
     standing: HIMIKO_STANDING
 
@@ -493,8 +643,11 @@ units:
   # 날카로운 가시 집중으로 접촉 공격을 단단하게 받아 맹독으로 되돌린다.
   - id: 20
     name: 피그말리온
+    enabled: false
+    damageOutputMultiplier: 0.5
     tagline: "자신도 소환수로 간주되는 수호 조각가. 아군의 피해를 높이고, 날카로운 가시로 접촉 공격을 맹독으로 되돌린다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: caster
     tags: [Greek]
@@ -525,8 +678,10 @@ units:
   # 아군 반격이 실제 피해를 주면 같은 대상에게 즉시 냥냥펀치를 한 번 더 잇는다.
   - id: 122
     name: 바스테트
+    enabled: false
     tagline: "빠른 냥냥펀치를 꾸준히 잇는 경호대장. 견고하거나 반격하는 아군이 공격을 대신 받고, 아군 반격 뒤 같은 적을 한 번 더 때린다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: beast
     tags: [Egypt, Divine]
@@ -559,8 +714,10 @@ units:
   # 특성이 모든 특수행동 피해를 올려 로카팔라 밖의 특수 파티(시)에서도 서브 서포터가 된다.
   - id: 63
     name: 인드라
+    enabled: false
     tagline: "로카팔라를 소집하는 데바의 왕. 초월기로 특수행동 묶음을 열고, 바즈라로 마지막에 내려친다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Electro
     vfxClass: caster
     tags: [Vedic, Lokapala]
@@ -592,31 +749,39 @@ units:
   # 초월기는 방어력만 깎으며, 태풍의 눈은 묶음의 처음에서 일곱 원소 취약을 깐다. 특공은 취약 · 방깍의 효과 명중을 위해서다.
   - id: 64
     name: 바유
-    tagline: "원소가 지나간 길을 여는 바람. 확산이 남긴 취약으로 같은 원소 동료의 공격을 키우고, 묶음의 처음에서 일곱 원소의 길을 연다."
+    baseClass: 디바인
+    recommendedBranch: 워락
+    rangedWeapon: false
+    divinePriority: [33001, 33004, 33009, 33002]
+    tagline: "바람 반응으로 적의 방어를 낮추고, 동료의 행동을 앞당기는 방랑자."
     characterType: Unlocked
     element: Anemo
     vfxClass: caster
     tags: [Vedic, Lokapala]
-    archetypeTags: [Control, Burst, Special]
-    hpBase: 1000
-    hpGrowth: 90
-    atkBase: 80
-    atkGrowth: 4.8
-    spAtkBase: 100
-    spAtkGrowth: 6.2
-    defBase: 60
-    defGrowth: 4.5
-    spDefBase: 75
-    spDefGrowth: 5.2
-    speedBase: 108
+    archetypeTags: [Control, Burst, Support]
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes:
-      passive: 264
-      normal: 64
-      special: 64
-      ultimate: 64
+    codes: { passive: 34064, normal: 30064, ultimate: 31064 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30064, 30065, 30066]
+    ultimateSkillId: 31064
+    autoRules:
+      - {"code":30066,"enemiesAtLeast":3,"chargesAtLeast":2}
+      - {"code":30065,"resourceAtLeast":40}
+      - {"code":30064}
     portrait: VAYU_PORTRAIT
     standing: VAYU_STANDING
 
@@ -625,8 +790,11 @@ units:
   # 초월기로 파티의 궁극기 피해와 자기 추공의 궁극기 판정을 연다. 로카팔라 묶음에서는 인드라의 표 한 장을 집중 포격으로 바꾼다.
   - id: 62
     name: 아그니
+    enabled: false
+    damageWithoutGateMultiplier: 3
     tagline: "동료의 결단에 화력으로 응답하는 불의 투사. 아군이 초월기를 마칠 때마다 적 전체에 불을 지피고, 판을 키워 궁극기의 불길을 키운다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: fighter
     tags: [Vedic, Lokapala]
@@ -657,8 +825,10 @@ units:
   # 황혼의 집행자(Detail_08 §18). 일반 사격으로 종언 표식을 남기고 로카팔라 묶음에서 일제 종언탄을 발사한다.
   - id: 67
     name: 수리야
+    enabled: false
     tagline: "적에게 종언 표식을 남기고 묵직한 세 번째 사격으로 방어를 무너뜨리는 황혼의 집행자."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: archer
     tags: [Vedic, Lokapala]
@@ -690,8 +860,10 @@ units:
   # 로카팔라 덱에서는 모아 둔 골드를 골드 러쉬의 화력으로 바꾸는 메인 딜러가 된다.
   - id: 65
     name: 쿠베라
+    enabled: false
     tagline: "재보를 불리고 거래 공격의 치명타를 후원한다. 로카팔라에서는 재보와 금력으로 골드 러쉬를 강화한다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: caster
     tags: [Vedic, Lokapala, Treasury]
@@ -722,8 +894,10 @@ units:
   # 죽음의 시점을 정하는 번개 딜러(Detail_08 §15). 감전 적에게 선고를 걸고, 모든 지속피해를 즉시 발동한다.
   - id: 61
     name: 야마
+    enabled: false
     tagline: "죽음의 시점을 정하는 번개의 판관. 감전된 적에게 선고를 내리고, 쌓인 지속피해를 지금 이 자리에서 치르게 한다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Electro
     vfxClass: caster
     tags: [Vedic, Lokapala]
@@ -755,8 +929,10 @@ units:
   # 초월기와 특수행동으로 아군 전원에게 방어력 비례 보호막을 나눈다.
   - id: 66
     name: 바루나
+    enabled: false
     tagline: "법으로 혼돈을 다스리는 물의 판결관. 물을 붙일수록 제방이 쌓이고, 같은 법 아래 모두에게 같은 보호를 내린다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Hydro
     vfxClass: caster
     tags: [Vedic, Lokapala]
@@ -788,8 +964,10 @@ units:
   # 스스로 공격을 끌어오지 못한다 — 우선도는 코드 · 경호 교체 · 동료가 받쳐 줘야 한다(의도).
   - id: 121
     name: 아누비스
+    enabled: false
     tagline: "쓰러진 모든 것의 영혼을 거둬 영구히 단단해지는 저울의 신. 스스로 공격을 끌어오지는 못한다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: lancer
     tags: [Egypt, Divine]
@@ -820,8 +998,10 @@ units:
   # 한 번 치고 사라지고, 초월기가 분신이 움직이기 전에 한꺼번에 터뜨린다. 속도가 화력과 넘침을 함께 정한다.
   - id: 180
     name: 우치
+    enabled: false
     tagline: "분신을 찍어 내 대신 싸우게 하는 도사. 빠를수록 많이 만들지만, 너무 빠르면 분신이 넘쳐 흩어진다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Anemo
     vfxClass: caster
     tags: [Hwaryeong, Beast]
@@ -849,38 +1029,50 @@ units:
 
   - id: 45
     name: 츠쿠요미
-    tagline: "높은 체력과 방어로 전열을 지키며 달의 저주와 지속피해 증폭을 제공하는 서포터."
-    characterType: Unlocked
+    baseClass: 디바인
+    recommendedBranch: 워락
+    rangedWeapon: false
+    divinePriority: [33003, 33004, 33002, 33007]
+    tagline: "고요한 저주로 적을 침식하고 달의 장막과 계약으로 동료를 지키는 초월자."
+    characterType: Locked
+    unlockCondition: "일본 지상 전선에서 합류"
     element: Electro
     vfxClass: caster
     tags: [Takamagahara, Divine]
-    archetypeTags: [Support, Precision]
-    hpBase: 2400
-    hpGrowth: 215
-    atkBase: 62
-    atkGrowth: 3.8
-    spAtkBase: 104
-    spAtkGrowth: 6.8
-    defBase: 170
-    defGrowth: 12.5
-    spDefBase: 110
-    spDefGrowth: 8.2
-    speedBase: 102
+    archetypeTags: [Support, Shielding]
+    hpBase: 1600
+    hpGrowth: 144
+    atkBase: 55
+    atkGrowth: 3.575
+    spAtkBase: 55
+    spAtkGrowth: 3.575
+    defBase: 160
+    defGrowth: 12
+    spDefBase: 160
+    spDefGrowth: 12
+    speedBase: 98
     critRateBase: 5
     critDamageBase: 50
     manaMax: 140
-    codes:
-      passive: 245
-      normal: 45
-      ultimate: 45
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    codes: { passive: 245, normal: 30045, ultimate: 31045 }
+    skillIds: [30045, 30046, 30047]
+    ultimateSkillId: 31045
+    autoRules:
+      - { code: 30047, alliesWithoutShieldAtLeast: 2, chargesAtLeast: 1 }
+      - { code: 30046, resourceAtLeast: 40, uncursedEnemiesAtLeast: 2 }
+      - { code: 30045 }
     portrait: TSUKUYOMI_PORTRAIT
     standing: TSUKUYOMI_STANDING
 
   # 아스톨포 — 반격 지원. 전용 초상화·스탠딩을 연결한다.
   - id: 162
     name: 아스톨포
+    enabled: false
     tagline: "적을 불러들이고 동료의 반격에 힘을 싣고 공격력으로 동료를 치유하는 모험가."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Anemo
     vfxClass: caster
     tags: [Gaul, Human]
@@ -908,8 +1100,10 @@ units:
 
   - id: 163
     name: 에비스
+    enabled: false
     tagline: "동료의 고통을 나누고, 맞선 이에게 돌아올 복을 쌓아 주는 번개의 수호자."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Electro
     vfxClass: caster
     tags: [Takamagahara, Divine]
@@ -937,44 +1131,54 @@ units:
 
   - id: 160
     name: 마리 테레즈
-    tagline: "행동을 마친 동료를 치유하고 추가행동의 치명타 피해를 끌어올리는 지휘관."
+    baseClass: 디바인
+    recommendedBranch: 팔라딘
+    rangedWeapon: true
+    divinePriority: [33001, 33005, 33002, 33007]
+    tagline: "공격력으로 아군을 치유하고 긴급지원과 적 전체 약화로 전열을 지키는 치유사."
     characterType: Unlocked
     element: Cryo
     vfxClass: archer
     tags: [Gaul, Human]
-    archetypeTags: [Support, Healing, FollowUp]
-    hpBase: 820
-    hpGrowth: 72
-    atkBase: 92
-    atkGrowth: 6.4
-    spAtkBase: 90
-    spAtkGrowth: 5.8
-    defBase: 48
-    defGrowth: 3.8
-    spDefBase: 54
-    spDefGrowth: 4
-    speedBase: 102
+    archetypeTags: [Support, Healing]
+    hpBase: 1050
+    hpGrowth: 94.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 103
     critRateBase: 5
     critDamageBase: 50
-    manaMax: 100
-    ultimateResourceType: Passive
-    ultimateResourceName: 상시
-    codes:
-      passive: 360
-      normal: 160
-      ultimate: 160
+    manaMax: 120
+    ultimateResourceName: 마나
+    codes: { passive: 34160, normal: 30160, ultimate: 31160 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30160, 30161, 30901]
+    ultimateSkillId: 31160
+    autoRules:
+      - {"code":30901,"allyHpBelow":0.45,"chargesAtLeast":1}
+      - {"code":30161,"allyHpBelow":0.7,"chargesAtLeast":1}
+      - {"code":30160}
     portrait: MARIE_PORTRAIT
     standing: MARIE_STANDING
 
   # ── 나폴레옹 ──────────────────────────────────────────────────────
   # 직접 치지 않는 지휘관. 일반행동은 피해 없이 가장 쉽게 쓰러질 적 하나를 지정하고, 특수행동 일제 사격으로
-  # 일반 공격을 가진 아군 전원이 그 적에게 자기 일반 공격을 50%로 동시에 꽂는다(일반행동 · 마나 · 턴 없이).
-  # 특성은 개전 자기 행동 게이지 25% 선행과 아군 일반 공격 피해 +15% 오라, 초월기는 치명타 피해 비례 일반 공격 버프와 20% 앞당김.
+  # 일반 공격을 가진 아군 전원이 그 적에게 자기 일반 공격을 60%로 동시에 꽂는다(일반행동 · 마나 · 턴 없이).
+  # 특성은 개전 자기 행동 게이지 25% 선행과 아군 일반공격 피해+20% 오라, 초월기는 특공 비례 일반공격 버프·일제사격·20% 앞당김.
   # 원화 NAPOLEON, 임시 음성 게파드.
   - id: 161
     name: 나폴레옹
+    enabled: false
     tagline: "직접 쏘지 않고 포격 지점을 정해, 일반 공격을 가진 동료 전원의 일제 사격을 지휘하는 물 속성 지휘관."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Hydro
     vfxClass: archer
     tags: [Gaul, Human]
@@ -992,7 +1196,7 @@ units:
     speedBase: 90
     critRateBase: 5
     critDamageBase: 50
-    manaMax: 140
+    manaMax: 120
     codes:
       passive: 361
       normal: 161
@@ -1008,8 +1212,10 @@ units:
   # 임시 음성은 블레이드.
   - id: 80
     name: 로키
+    enabled: false
     tagline: "사냥감을 정하고 펜리르를 풀어, 동료의 추가행동마다 늑대가 뒤쫓아 무는 바람의 기만자."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Anemo
     vfxClass: caster
     tags: [Nord, Divine]
@@ -1037,68 +1243,92 @@ units:
 
   - id: 81
     name: 수르트
-    tagline: "체력을 불태워 초월기를 강화하고 검을 휘두를 때마다 동료에게 작은 안전망을 남기는 전열 딜러."
+    baseClass: 마셜
+    recommendedBranch: 가디언
+    rangedWeapon: false
+    tagline: "검과 화염 장벽, 잿불로 공방을 선택하는 불의 만능형."
     characterType: Unlocked
     element: Pyro
     vfxClass: saber
     tags: [Nord, Divine]
-    archetypeTags: [Burst, Indomitable, Shielding]
-    hpBase: 1320
-    hpGrowth: 112
-    atkBase: 82
-    atkGrowth: 5.2
-    spAtkBase: 70
-    spAtkGrowth: 4.4
-    defBase: 76
-    defGrowth: 5.5
-    spDefBase: 64
-    spDefGrowth: 4.5
-    speedBase: 90
+    archetypeTags: [Burst, Indomitable, Sturdy]
+    hpBase: 1250
+    hpGrowth: 112.5
+    atkBase: 85
+    atkGrowth: 5.5
+    spAtkBase: 85
+    spAtkGrowth: 5.5
+    defBase: 125
+    defGrowth: 9.375
+    spDefBase: 125
+    spDefGrowth: 9.375
+    speedBase: 98
     critRateBase: 5
     critDamageBase: 50
     manaMax: 120
-    codes:
-      passive: 281
-      normal: 81
-      ultimate: 81
+    codes: { passive: 34081, normal: 30081, ultimate: 30081 }
+    autoRules:
+      - { code: 30083, selfHpBelow: 0.5, chargesAtLeast: 1 }
+      - { code: 30082, selfHpBelow: 0.65, absentStatus: command.surtr.wall }
+      - { code: 30081 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30081, 30082, 30083]
+    ultimateSkillId: 30081
     portrait: SURTR_PORTRAIT
     standing: SURTR_STANDING
 
   - id: 82
     name: 프레이아
+    baseClass: 디바인
+    recommendedBranch: 팔라딘
+    rangedWeapon: false
+    initialCommands: [33006]
+    divinePriority: [33005, 33003, 33002, 33001]
+    unlockQuote: "또 혼자 다 태우지 않게, 수르트 곁은 내가 받쳐 줄게."
+    unlockSummaries:
+      normal: "필드 아군 전원을 치유합니다."
+      ultimate: "모은 온기로 아군 피해를 높이고, 위기에 온기를 꺼내 동료를 치유합니다."
+      passive: "동료의 특수행동·추가행동·초월기가 끝나면 그 동료를 치유합니다."
     tagline: "실제로 회복한 체력을 온기로 저장해 동료의 피해를 높이고 위기에 꺼내 쓰는 치유사."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제: 수르트와 함께한 첫 여정"
     element: Dendro
     vfxClass: caster
     tags: [Nord, Divine]
     archetypeTags: [Support, Healing]
-    hpBase: 1180
-    hpGrowth: 106
-    atkBase: 50
-    atkGrowth: 3
-    spAtkBase: 74
-    spAtkGrowth: 4.8
-    defBase: 64
-    defGrowth: 4.8
-    spDefBase: 78
-    spDefGrowth: 5.8
-    speedBase: 94
+    hpBase: 1050
+    hpGrowth: 94.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 100
+    defGrowth: 7.5
+    spDefBase: 100
+    spDefGrowth: 7.5
+    speedBase: 103
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    ultimateResourceType: Passive
-    ultimateResourceName: 온기
-    codes:
-      passive: 282
-      normal: 82
-      ultimate: 82
+    ultimateResourceName: 마나
+    codes: { passive: 34082, normal: 30084, ultimate: 31082 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    skillIds: [30084, 30901]
+    ultimateSkillId: 31082
+    autoRules:
+      - {"code":30901,"allyHpBelow":0.45,"chargesAtLeast":1}
+      - {"code":30084}
     portrait: FREYA_PORTRAIT
     standing: FREYA_STANDING
 
   - id: 200
     name: 만사 무사
+    enabled: false
     tagline: "부는 자신의 자격을 증명한다. 재보와 방호를 공급하고 남은 보상을 왕실의 구매권으로 매입한다."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: caster
     tags: [Malian, Treasury]
@@ -1126,8 +1356,11 @@ units:
 
   - id: 220
     name: 이슈타르
+    enabled: false
+    damageOutputMultiplier: 10
     tagline: "모은 재보를 황금 탄창에 채워 풀 원소 단일 포격으로 소진하는 헤비 슈터."
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Dendro
     vfxClass: archer
     tags: [Mesopotamian, Treasury]
@@ -1145,7 +1378,7 @@ units:
     speedBase: 90
     critRateBase: 10
     critDamageBase: 50
-    manaMax: 140
+    manaMax: 100
     codes:
       passive: 420
       normal: 220
@@ -1154,41 +1387,57 @@ units:
     standing: ISHTAR_STANDING
   - id: 25
     name: 오르페우스
-    tagline: "죽음의 경계를 연주하는 음유시인. 적에게 강인도를 만들어 처치 연계를 열고, 아군의 삭감 효율을 높인다."
-    characterType: Unlocked
+    baseClass: 디바인
+    recommendedBranch: 워락
+    rangedWeapon: true
+    initialCommands: [30025]
+    divinePriority: [33003, 33005, 33007, 33008]
+    tagline: "강인도로 처치 연계를 열고 선율과 치유로 동료를 돕는 음유시인."
+    characterType: Locked
+    unlockCondition: "오디세이에서 합류"
     element: Anemo
     vfxClass: caster
     tags: [Greek]
     archetypeTags: [Support, Toughness, Infusion]
-    hpBase: 1550
-    hpGrowth: 140
-    atkBase: 50
-    atkGrowth: 3
-    spAtkBase: 100
-    spAtkGrowth: 6
-    defBase: 108
-    defGrowth: 8
-    spDefBase: 105
-    spDefGrowth: 7.8
-    speedBase: 105
+    hpBase: 950
+    hpGrowth: 85.5
+    atkBase: 75
+    atkGrowth: 4.875
+    spAtkBase: 75
+    spAtkGrowth: 4.875
+    defBase: 95
+    defGrowth: 7.125
+    spDefBase: 95
+    spDefGrowth: 7.125
+    speedBase: 112
     critRateBase: 5
     critDamageBase: 50
     manaMax: 100
-    codes: { passive: 225, normal: 25, ultimate: 25 }
+    damageOutputMultiplier: 1
+    damageWithoutGateMultiplier: 1
+    codes: { passive: 225, normal: 30025, ultimate: 31025 }
+    skillIds: [30025, 30026, 30027]
+    ultimateSkillId: 31025
+    autoRules:
+      - { code: 30027, allyHpBelow: 0.75, chargesAtLeast: 1 }
+      - { code: 30027, allyHasDebuff: true, chargesAtLeast: 1 }
+      - { code: 30026, resourceAtLeast: 30, enemyToughnessAtLeast: 30 }
+      - { code: 30025 }
     portrait: ORPHEUS_PORTRAIT
     standing: ORPHEUS_STANDING
 
   # 2026-10-13 오리온·스카디 리워크
   - id: 22
     name: 오리온
+    enabled: false
     tagline: 피격을 모아 적 전체에 시리우스의 화살비를 쏟는 거인 궁수.
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: archer
     tags:
     - Greek
     archetypeTags:
-    - Counter
     - FollowUp
     - Sturdy
     hpBase: 1340
@@ -1213,8 +1462,10 @@ units:
     standing: ORION_STANDING
   - id: 83
     name: 스카디
+    enabled: false
     tagline: 얼음을 공급하며 보호막으로 전열을 지키는 설원의 사냥꾼. 공격 육성으로 서브딜을 보탠다.
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Cryo
     vfxClass: archer
     tags:
@@ -1247,8 +1498,10 @@ units:
   # 2026-10-13 소환 지원 리워크
   - id: 10
     name: 셰익스피어
-    tagline: 소환수의 생애를 언어로 엮어 확정 치명타와 생존 결계를 제공하는 극작가.
-    characterType: Unlocked
+    enabled: false
+    tagline: 소환수의 생애를 언어로 엮어 확정 치명타·넘침 피해 전달과 생존 결계를 제공하는 극작가.
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: mage
     tags:
@@ -1269,7 +1522,7 @@ units:
     speedBase: 110
     critRateBase: 5
     critDamageBase: 50
-    manaMax: 140
+    manaMax: 120
     codes:
       passive: 210
       normal: 10
@@ -1278,8 +1531,10 @@ units:
     standing: SHAKESPEARE_STANDING
   - id: 124
     name: 토트
-    tagline: 소환수를 보유한 동료의 수로 공격을 강화하고 서기관과 함께 치유하는 기록의 신.
-    characterType: Unlocked
+    enabled: false
+    tagline: 소환수를 보유한 동료의 수로 공격을 강화하고 서기관과 함께 치유하며 소환수의 행동을 앞당기는 기록의 신.
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Hydro
     vfxClass: mage
     tags:
@@ -1312,15 +1567,17 @@ units:
   # 2026-10-13 이집트 리워크
   - id: 123
     name: 세트
+    enabled: false
     tagline: 공격력 반격과 특공 출혈, 최대체력 흡혈을 함께 육성하는 사막의 전열.
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: melee
     tags:
     - Egypt
     archetypeTags:
     - Dot
-    - Counter
+    - FollowUp
     - Sturdy
     hpBase: 1340
     hpGrowth: 110
@@ -1344,8 +1601,11 @@ units:
     standing: SET_STANDING
   - id: 125
     name: 이시스
+    enabled: false
+    damageOutputMultiplier: 0.5
     tagline: 세 수호령의 바위 부착과 방어력 보호막으로 소환 파티를 지키는 여신.
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Geo
     vfxClass: mage
     tags:
@@ -1368,7 +1628,7 @@ units:
     speedBase: 96
     critRateBase: 5
     critDamageBase: 50
-    manaMax: 140
+    manaMax: 120
     codes:
       passive: 325
       normal: 125
@@ -1377,8 +1637,10 @@ units:
     standing: ISIS_STANDING
   - id: 120
     name: 호루스
+    enabled: false
     tagline: 아군의 강인도 격파에 일륜 소사를 잇는 불의 격파 딜러.
-    characterType: Unlocked
+    characterType: Locked
+    unlockCondition: "도전과제로 해금 예정"
     element: Pyro
     vfxClass: archer
     tags:

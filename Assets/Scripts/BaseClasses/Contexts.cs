@@ -42,11 +42,17 @@ namespace BaseClasses
     public List<int> DamageTags;
     /// <summary>공격 자체가 제공하는 추가 피해 배율. 효과들의 배율과 곱해진다.</summary>
     public float OutgoingDamageMultiplier = 1f;
+    /// <summary>현재 피격자에게만 적용한다. 광역 타격의 다음 대상에서는 초기화한다.</summary>
+    public float IncomingDamageMultiplier { get; internal set; } = 1f;
     /// <summary>대상 방어 스탯을 얼마만큼만 인정하는가(1 = 그대로, 0 = 완전 무시).</summary>
     public float DefenseStatMultiplier = 1f;
     public bool IsCancelled;
     /// <summary>명시적 처형 공격. 실제 사망과 함께 확인하며 강인도 격파는 경제 보상을 주지 않는다.</summary>
     public bool IsExecution;
+    /// <summary>소환 피해의 실제 행동자. 피해·처치의 명의는 Attacker를 유지한다.</summary>
+    public Unit SummonActor;
+    /// <summary>경감 완료된 언어 넘침 피해. 재증폭·재경감·연쇄하지 않는다.</summary>
+    public bool IsSummonOverflow;
     /// <summary>이 직접 타격이 원소 부착을 시도하는가. 고유 원소·반응·피격 보복과 구분한다.</summary>
     public bool AppliesElement;
     /// <summary>총량을 대상 수로 나눈 피해. 다단 바운스·일반 광역 피해와 구분한다.</summary>
@@ -59,6 +65,7 @@ namespace BaseClasses
     public int TreasuryShotIndex;
     public float ToughnessReduction = -1f;
     public bool ToughnessBroken { get; internal set; }
+    public bool LifeLost { get; internal set; }
     public bool IsDamageOverTime;
     /// <summary>공통 지속피해의 종류·발동 출처·원본 틱. 정산과 파생 피해의 재귀/중복 회복을 구분한다.</summary>
     public Combat.ActionDotKind? DotKind;
@@ -81,6 +88,9 @@ namespace BaseClasses
       CodeType = codeType;
       DamageTags = damageTags ?? new List<int>();
     }
+
+    internal bool PoisonCriticalChecked;
+    internal bool DotCriticalChecked;
 
     public bool HasTag(int tag) => DamageTags != null && DamageTags.Contains(tag);
   }
@@ -117,12 +127,16 @@ namespace BaseClasses
     }
   }
 
-  /// <summary>실사망과 강인도 격파의 처치 연계를 구분한다. Grantee=처치자, Grantor=대상.</summary>
+  /// <summary>실사망·부활·강인도 격파의 처치 연계. Grantee=처치자, Grantor=대상.</summary>
   public sealed class CombatDefeatContext : EventContext
   {
     public readonly bool IsToughnessBreak;
-    public CombatDefeatContext(Unit attacker, Unit target, bool isToughnessBreak) : base(attacker, target)
-      => IsToughnessBreak = isToughnessBreak;
+    public readonly bool IsLifeLost;
+    public CombatDefeatContext(Unit attacker, Unit target, bool isToughnessBreak, DamageContext damage = null) : base(attacker, target, damage)
+    {
+      IsToughnessBreak = isToughnessBreak;
+      IsLifeLost = damage?.LifeLost == true;
+    }
   }
 
   public class ControlContext

@@ -107,7 +107,7 @@ namespace Managers.UI.DevTools
             }
             Equip(shi); Equip(himiko, 915); himiko.ClearUltimateResource();
             yield return NordAction(himiko, ActionScheduler.ActionKind.Normal, s => s.AdvanceAction(himiko, 1));
-            Check("실제 단일 일반 마나30", himiko.ManaCurr == Mathf.RoundToInt(30 * himiko.ManaEfficiencyCurr), himiko.ManaCurr.ToString());
+            Check("실제 단일 일반 마나12+6", himiko.ManaCurr == Mathf.RoundToInt(12 * himiko.ManaEfficiencyCurr) + Mathf.RoundToInt(6 * himiko.ManaEfficiencyCurr), himiko.ManaCurr.ToString());
             int mana = himiko.ManaCurr;
             yield return Extra(himiko, () => Hit(enemy, himiko, 1));
             Check("피격 마나 시선 증폭 제외", himiko.ManaCurr - mana == Mathf.RoundToInt(Unit.ManaPerHitTaken * himiko.ManaEfficiencyCurr));
@@ -194,7 +194,7 @@ namespace Managers.UI.DevTools
             var saved = RunManager.Instance.CaptureDebugSnapshot();
             RunManager.Instance.RestoreDebugSnapshot(JsonUtility.FromJson<RunSaveData>(JsonUtility.ToJson(saved)));
             agni = CfAlly(81); shi = CfAlly(2); sei = CfAlly(1); astolfo = CfAlly(162); himiko = CfAlly(44); enemy = AliveEnemies().First();
-            Check("v17 활성7·보관6 저장 복원", RunSaveData.CurrentVersion == 17 && agni.RewardCodeSlots.SequenceEqual(ids.Take(7)) && agni.StoredRewardCodeIds.SequenceEqual(ids.Skip(7)));
+            Check("v19 활성7·보관6 저장 복원", RunSaveData.CurrentVersion == 19 && agni.RewardCodeSlots.SequenceEqual(ids.Take(7)) && agni.StoredRewardCodeIds.SequenceEqual(ids.Skip(7)));
             foreach (Unit u in AliveAllies()) Equip(u);
             foreach (Unit u in AliveAllies().Concat(AliveEnemies())) { CfNoCrit(u); if (u.IsEnemy) YvBoostEnemy(u); }
             Equip(shi, 758, 661); Equip(himiko, 758, 661); agni.AddShield(100, agni);

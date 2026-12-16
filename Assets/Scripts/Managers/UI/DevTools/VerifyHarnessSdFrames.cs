@@ -22,6 +22,10 @@ namespace Managers.UI.DevTools
 
         private IEnumerator ScenarioSdFrames(VerifyScenarioRequest config, bool actionsOnly = false)
         {
+            if (config.trigger == "catalog_preview") { yield return SdCatalogPreview(); yield break; }
+            if (config.trigger == "fix_v19") { yield return SdFixV19(); yield break; }
+            if (config.trigger == "themes_v17") { yield return SdThemesV17(); yield break; }
+            if (config.trigger == "legion_v16") { yield return SdLegionV16(config); yield break; }
             if (config.trigger == "catalog_v1011") { yield return SdCatalogV1011(config); yield break; }
             if (config.trigger == "down_fade_v11") { yield return SdDownFadeV11(config); yield break; }
             if (config.trigger == "registered_enemies") { yield return SdRegisteredEnemies(config); yield break; }
@@ -331,6 +335,177 @@ namespace Managers.UI.DevTools
             }
         }
 
+        // 운영 로스터에 없는 테마도 YAML·원본·Resources·크기 산식까지 검사한다. 전투 편성은 복원하지 않는다.
+        private IEnumerator SdFixV19()
+        {
+            var catalog = DataManager.LoadStageFigureDataList();
+            string[] keys = { "BERSERKER", "EINHAR", "VOLVA", "NORN", "RAGNAR", "ODIN_PHASE1", "VALKYRIE",
+                "SIGURD", "BRYNHILD", "VELITES", "TRIBUNE", "OPTIO", "MURMILLO", "MARCELLUS", "THRAEX",
+                "SECUTOR", "FROST_GIANT", "EQUITES", "SCORPIO", "KAMAITACHI", "ITTAN_MOMEN", "KARASU_TENGU",
+                "DAITENGU", "NURIKABE", "WANYUDO", "JOROGUMO", "TSUCHIGUMO", "SIREN", "SCYLLA",
+                "VOID_MARKSMAN", "VOID_DEER", "VOID_DRAGON" };
+            float[] heights = { 230, 230, 230, 230, 245, 270, 300.353762f, 245, 245, 230, 245, 238, 238,
+                245, 238, 238, 330, 238, 230, 250, 250, 250, 316.25f, 275, 250, 250, 345, 230, 287.5f, 240, 240, 330 };
+            // 현행 60_enemies의 tier 우선. 비활성 노르드/공허는 fa5dad77의 tier를 유지한다.
+            var ranked = new HashSet<string> { "RAGNAR", "ODIN_PHASE1", "SIGURD", "BRYNHILD", "MURMILLO",
+                "MARCELLUS", "THRAEX", "SECUTOR", "FROST_GIANT", "DAITENGU", "TSUCHIGUMO", "SCYLLA", "VOID_DEER", "VOID_DRAGON" };
+            var top = new HashSet<string> { "KAMAITACHI", "ITTAN_MOMEN", "KARASU_TENGU", "DAITENGU", "NURIKABE",
+                "WANYUDO", "JOROGUMO", "TSUCHIGUMO", "VOID_MARKSMAN", "VOID_DEER", "VOID_DRAGON" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                string key = keys[i];
+                var rows = catalog.figures.Where(p => p.sd?.prefix == key + "_SD").ToArray();
+                RecordMechanic("sd_v19_row_" + key, "97 전용 행 1개 존재", rows.Length.ToString(), rows.Length == 1);
+                if (rows.Length != 1) continue;
+                var data = rows[0].sd;
+                data.Validate();
+                SdSourceProfileCheck(data, "v19_" + key);
+                bool crown = !top.Contains(key);
+                float rank = ranked.Contains(key) ? 1.15f : 1f;
+                float pixels = StageLayout.BodyHeightPx * (crown ? SdFrameRig.CrownHeightScale : 1f) * rank * data.scale;
+                RecordMechanic("sd_v19_profile_" + key, "5프레임·좌향·crown/top 경로·rank 포함 기대 높이±.001px(전투 미검사)",
+                    $"crown={data.crownY}, top={data.topY}, scale={data.scale:R}, rank={rank:R}, px={pixels:R}, expected={heights[i]:R}",
+                    data.facing == "left" && data.feetY == 1220f &&
+                    (crown ? !float.IsNaN(data.crownY) && data.crownY >= data.topY : float.IsNaN(data.crownY)) &&
+                    Mathf.Abs(pixels - heights[i]) <= .001f &&
+                    Enum.GetValues(typeof(SdFrameRig.Pose)).Cast<SdFrameRig.Pose>().All(pose => Resources.Load<Sprite>("Sprite/SD/" + data.prefix + "_" + pose) != null));
+            }
+            string[] cleaned = { "NURIKABE", "VOID_SCOUT", "ABYSS_HUNTER", "VOID_SLAUGHTERER", "HIPPOCAMPUS",
+                "SIREN", "ABYSS_HORROR", "EQUITES", "SCORPIO", "VELITES", "OPTIO" };
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                foreach (string key in cleaned)
+                    foreach (SdFrameRig.Pose pose in Enum.GetValues(typeof(SdFrameRig.Pose)))
+                    {
+                        string path = Path.Combine(Application.dataPath, "Resources/Sprite/SD", key + "_SD_" + pose + ".png");
+                        bool loaded = File.Exists(path) && texture.LoadImage(File.ReadAllBytes(path));
+                        int lowAlpha = loaded ? texture.GetPixels32().Count(p => p.a > 0 && p.a < 16) : -1;
+                        RecordMechanic("sd_v19_alpha_" + key + "_" + pose, "원본 PNG alpha1..15 0개",
+                            $"loaded={loaded}, lowAlpha={lowAlpha}", loaded && lowAlpha == 0);
+                    }
+            }
+            finally { Destroy(texture); }
+            yield break;
+        }
+
+        private IEnumerator SdThemesV17()
+        {
+            var catalog = DataManager.LoadStageFigureDataList();
+            string[] keys = { "MURMILLO", "HOPLOMACHUS", "THRAEX", "RETIARIUS", "SECUTOR", "DIMACHAERUS",
+                "MARCELLUS", "SABINA", "SPARTACUS", "BERSERKER", "EINHAR", "VOLVA", "NORN", "RAGNAR", "THOR",
+                "APOCALYPSE_GIANT", "FROST_GIANT", "VOID_SEED", "FROST_SEED", "VOID_PRISM_CRYO", "VOID_WOLF_CRYO",
+                "VOID_BOAR_CRYO", "VOID_MONSTROUS_BIRD_CRYO", "VOID_MARKSMAN_CRYO", "VOID_VANGUARD_CRYO",
+                "VOID_SCOUT", "ABYSS_HUNTER", "VOID_SLAUGHTERER", "HIPPOCAMPUS", "ABYSS_HORROR", "SIREN", "SCYLLA" };
+            float[] heights = { 238, 238, 238, 238, 238, 238, 245, 245, 270, 230, 230, 230, 230, 245, 270,
+                  290, 330, 250, 287.5f, 215, 205, 190, 225, 240, 265, 250, 225f, 250, 250, 287.5f, 230, 287.5f };
+            // 상어 SD 표시 배율 .90에 맞춘 현행 프로필 기대 높이(250×.90).
+            // 등록 시 현행 60_enemies에 32종 모두 없어 fa5dad77의 tier를 사용했다.
+            var ranked = new HashSet<string> { "MURMILLO", "HOPLOMACHUS", "THRAEX", "RETIARIUS", "SECUTOR",
+                "DIMACHAERUS", "MARCELLUS", "SABINA", "SPARTACUS", "RAGNAR", "THOR", "APOCALYPSE_GIANT",
+                "FROST_GIANT", "FROST_SEED", "ABYSS_HORROR", "SCYLLA" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var data = catalog.figures.Single(p => p.sprite == keys[i] + "_STANDING").sd;
+                data.Validate();
+                SdSourceProfileCheck(data, "v17_" + keys[i]);
+                bool crown = i <= 16 || keys[i] is "SIREN" or "SCYLLA";
+                float rank = ranked.Contains(keys[i]) ? 1.15f : 1f;
+                float pixels = StageLayout.BodyHeightPx * (crown ? SdFrameRig.CrownHeightScale : 1f) * rank * data.scale;
+                RecordMechanic("sd_v17_profile_" + keys[i], "5프레임·좌향·정수리/top 경로·등급 포함 기준 높이(전투 미검사)",
+                    $"crown={data.crownY}, top={data.topY}, scale={data.scale:R}, px={pixels:R}, rank={rank:R}",
+                    data.prefix == keys[i] + "_SD" && data.facing == "left" && data.feetY == 1220f &&
+                    (crown ? !float.IsNaN(data.crownY) && data.crownY >= data.topY : float.IsNaN(data.crownY)) &&
+                    Mathf.Abs(pixels - heights[i]) < .001f &&
+                    Enum.GetValues(typeof(SdFrameRig.Pose)).Cast<SdFrameRig.Pose>().All(pose => Resources.Load<Sprite>("Sprite/SD/" + data.prefix + "_" + pose) != null));
+            }
+            var seed = catalog.figures.Single(p => p.sprite == "VOID_SEED_STANDING").sd;
+            var frost = catalog.figures.Single(p => p.sprite == "FROST_SEED_STANDING").sd;
+            RecordMechanic("sd_v17_seed_ratio", "혹한의 씨앗 기준 표시 높이 ≥ 공허의 씨앗 ×1.15",
+                $"void={seed.scale:R}, frost={frost.scale:R}, rank=1.15", frost.scale * 1.15f >= seed.scale * 1.15f);
+            yield break;
+        }
+
+        private IEnumerator SdLegionV16(VerifyScenarioRequest config)
+        {
+            var catalog = DataManager.LoadStageFigureDataList();
+            string[] keys = { "HASTATI", "PRINCIPES", "TRIARII", "CENTURION", "VELITES", "SCORPIO",
+                "EQUITES", "OPTIO", "TRIBUNE", "AGRIPPA", "OCTAVIA", "CAESAR" };
+            float[] heights = { 230, 230, 238, 238, 230, 230, 238, 238, 245, 0, 0, 270 };
+            RecordMechanic("sd_v16_approach_default", "approach 생략 기본 true", new SdFrameData().approach.ToString(), new SdFrameData().approach);
+            RecordMechanic("sd_v16_approach_catalog", "파싱된 전체 SD 중 CAESAR만 접근 이동 비활성",
+                string.Join(",", catalog.figures.Where(p => p.sd != null && !p.sd.approach).Select(p => p.sprite)),
+                catalog.figures.Count(p => p.sd != null && !p.sd.approach) == 1 &&
+                catalog.figures.Single(p => p.sprite == "CAESAR_STANDING").sd.approach == false);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var data = catalog.figures.Single(p => p.sprite == keys[i] + "_STANDING").sd;
+                SdSourceProfileCheck(data, "v16_" + keys[i]);
+                bool ally = keys[i] is "AGRIPPA" or "OCTAVIA";
+                float rank = keys[i] == "CAESAR" ? 1.15f : 1f;
+                float pixels = StageLayout.BodyHeightPx * SdFrameRig.CrownHeightScale * rank * data.scale;
+                RecordMechanic("sd_v16_profile_" + keys[i], "5프레임·방향·정수리·등급 포함 기준 높이",
+                    $"crown={data.crownY}, top={data.topY}, scale={data.scale:R}, px={pixels:R}",
+                    !float.IsNaN(data.crownY) && data.crownY >= data.topY && data.facing == (ally ? "right" : "left") &&
+                    data.approach == (keys[i] != "CAESAR") && (ally ? data.scale == 1f : Mathf.Abs(pixels - heights[i]) < .001f) &&
+                    Enum.GetValues(typeof(SdFrameRig.Pose)).Cast<SdFrameRig.Pose>().All(pose => Resources.Load<Sprite>("Sprite/SD/" + data.prefix + "_" + pose) != null));
+            }
+            bool enabled = GameManager.Instance.enabled;
+            float prior = Time.captureDeltaTime, speed = Time.timeScale;
+            try
+            {
+                Time.captureDeltaTime = 1f / 60f;
+                yield return S8Prepare(config);
+                RecordMechanic("sd_v16_live_lineup", "요청한 적·두 아군의 실제 Stage 리그 생성",
+                    string.Join(",", AliveEnemies().Select(u => u.ID)),
+                    config.vfxEnemyIds.All(id => AliveEnemies().Any(u => u.ID == id && u.currentCell.Card.StageProxy?.Frames != null)) &&
+                    new[] { 100, 101 }.All(id => AliveAllies().Any(u => u.ID == id && u.currentCell.Card.StageProxy?.Frames != null)));
+                foreach (var unit in AliveAllies().Concat(AliveEnemies()))
+                {
+                    var rig = unit.currentCell.Card.StageProxy?.Frames;
+                    if (rig == null || !keys.Any(k => rig.Profile.prefix == k + "_SD")) continue;
+                    SdSourceCheck(rig);
+                    RecordMechanic("sd_v16_facing_" + unit.ID, "진영에 맞는 SD 방향", rig.Profile.facing,
+                        rig.Renderer.flipX == (unit.IsEnemy == (rig.Profile.facing == "right")));
+                    // 현행 CAESAR kit.contact도 false다. HASTATI에 표시 옵션만 임시 적용해 필드 자체의 차단도 검사한다.
+                    bool fixture = rig.Profile.prefix == "HASTATI_SD";
+                    if (rig.Profile.approach && !fixture) continue;
+                    var view = unit.currentCell.Card;
+                    bool originalApproach = rig.Profile.approach;
+                    if (fixture) rig.Profile.approach = false;
+                    try
+                    {
+                        Vector3 origin = view.transform.position;
+                        int callbacks = 0, destinations = 0;
+                        bool stationary = true;
+                        IEnumerator Presentation()
+                        {
+                            for (int frame = 0; frame < 3; frame++)
+                            {
+                                stationary &= !view.IsContactMotion && Vector3.Distance(origin, view.transform.position) < .0001f;
+                                yield return null;
+                            }
+                            callbacks++;
+                        }
+                        yield return CardMotion.ContactSequence(unit, AliveAllies().First(), Presentation());
+                        yield return CardMotion.ContactSequenceAt(unit, () => { destinations++; return origin + Vector3.right * 10f; }, Presentation());
+                        RecordMechanic("sd_v16_stationary_" + unit.ID, "approach=false: ContactSequence/At 이동 없이 연출 각각 1회 완료",
+                            $"callbacks={callbacks}, destinations={destinations}, delta={Vector3.Distance(origin, view.transform.position):R}",
+                            view.CanApproachContact && stationary && callbacks == 2 && destinations == 0 && !view.IsContactMotion &&
+                            Vector3.Distance(origin, view.transform.position) < .0001f &&
+                            (!fixture || (Codes.Restored.RestoredEnemyKit.Find(unit)?.contact == true && unit.VfxClass == "saber")));
+                    }
+                    finally { rig.Profile.approach = originalApproach; }
+                }
+                yield return CaptureStill("legion_v16_registered");
+            }
+            finally
+            {
+                GameManager.Instance.DebugResetBattle(); GameManager.Instance.enabled = enabled;
+                Time.captureDeltaTime = prior; Time.timeScale = speed;
+            }
+        }
+
         // 등록 fixture는 실제 행동과 피해/사망을 관측하고, 전체화면 촬영도 결과에 남긴다.
         private IEnumerator SdRegisteredEnemies(VerifyScenarioRequest config)
         {
@@ -388,11 +563,14 @@ namespace Managers.UI.DevTools
                     yield return EndOfFrame;
                     RecordMechanic("sd_enemy_sequence_" + unit.ID, "실제 일반행동 WINDUP→STRIKE→IDLE", unit.UnitName, sequences.Contains(unit.ID));
                     var attacker = AliveAllies().First();
+                    float hitAt = Time.time;
                     unit.TakeDamage(new DamageContext(attacker, 7, BaseEnums.CodeType.Normal, new List<int> { DamageTag.TrueDamage }, false));
                     yield return new WaitForSeconds(.25f);
-                    RecordMechanic("sd_enemy_hit_hold_" + unit.ID, "실제 피해 후0.25초 HIT 유지", rig.CurrentPose.ToString(), rig.CurrentPose == SdFrameRig.Pose.HIT);
+                    RecordMechanic("sd_enemy_hit_hold_" + unit.ID, "실제 피해 후0.25초 HIT 유지", $"{rig.CurrentPose}, elapsed={Time.time - hitAt:R}, frame={Time.frameCount}", rig.CurrentPose == SdFrameRig.Pose.HIT);
                     yield return new WaitForSeconds(.20f);
-                    RecordMechanic("sd_enemy_hit_idle_" + unit.ID, "실제 피해 후0.42초 경과 IDLE", rig.CurrentPose.ToString(), rig.CurrentPose == SdFrameRig.Pose.IDLE);
+                    // 코루틴은 LateUpdate보다 먼저 재개된다. 게임 시간을 더 보내지 않고 같은 프레임의 포즈 반영 뒤 검사한다.
+                    yield return EndOfFrame;
+                    RecordMechanic("sd_enemy_hit_idle_" + unit.ID, "실제 피해 후0.42초 경과 IDLE", $"{rig.CurrentPose}, elapsed={Time.time - hitAt:R}, frame={Time.frameCount}", rig.CurrentPose == SdFrameRig.Pose.IDLE);
                     int id = unit.ID;
                     int attempts = 0;
                     while (unit.isActive && unit.HpCurr > 0 && attempts < 3)
@@ -478,6 +656,66 @@ namespace Managers.UI.DevTools
                     .All(pose => Resources.Load<Sprite>("Sprite/SD/" + profile.sd.prefix + "_" + pose) != null));
             RecordMechanic("sd_temporary_catalog", "10_units 전체 아군 SD 연결·임시 목록 확인(전체 전용이면0명)",
                 $"temporary={string.Join(",", roster.Select(d => d.id))}, allRegistered={allRegistered}", allRegistered);
+        }
+
+        // 기존 아군 한 명의 상태만 읽는 별도 표시 리그로 기획 동료의 포즈 전환을 검사한다.
+        private IEnumerator SdCatalogPreview()
+        {
+            var catalog = DataManager.LoadStageFigureDataList();
+            catalog.Validate();
+            var profiles = catalog.figures.Where(p => p.sd != null).ToDictionary(p => p.sprite);
+            var prefixes = new HashSet<string>(profiles.Values.Select(p => p.sd.prefix));
+            for (int heads = 1; heads < 6; heads++) prefixes.Add($"SCYLLA_H{heads}_SD");
+            var poses = Enum.GetValues(typeof(SdFrameRig.Pose)).Cast<SdFrameRig.Pose>().ToArray();
+            var missing = new List<string>();
+            foreach (string prefix in prefixes)
+            {
+                foreach (var pose in poses)
+                {
+                    string key = prefix + "_" + pose;
+                    if (Resources.Load<Sprite>("Sprite/SD/" + key) == null) missing.Add(key);
+                }
+            }
+            RecordMechanic("sd_catalog_preview", "전체 SD 5동작 로드",
+                $"{prefixes.Count}세트 · 누락 {missing.Count}장 {string.Join(", ", missing)}", missing.Count == 0);
+
+            Unit actor = AliveAllies().First(u => !u.isControlled);
+            var root = new GameObject("SdCatalogPreview") { hideFlags = HideFlags.HideAndDontSave };
+            var child = new GameObject("Body");
+            child.transform.SetParent(root.transform, false);
+            var body = child.AddComponent<SpriteRenderer>();
+            var rig = root.AddComponent<SdFrameRig>();
+            var material = new Material(Resources.Load<Shader>("Shaders/StageFigureSlice"));
+            body.sharedMaterial = material;
+            try
+            {
+                foreach (var key in new[] { "LAVOISIER", "BRADAMANTE", "ASCLEPIUS", "SKADI" })
+                {
+                    var data = profiles[key + "_STANDING"].sd;
+                    SdSourceProfileCheck(data, key);
+                    bool ready = rig.Configure(data, actor, body, 2.5f, false);
+                    RecordMechanic("sd_preview_" + key, "전용 5동작과 우향 앵커", data.prefix,
+                        ready && data.prefix == key + "_SD" && data.facing == "right" &&
+                        body.sprite.name == data.prefix + "_IDLE" && rig.HeadWorld.y > rig.ChestWorld.y &&
+                        rig.ChestWorld.y > rig.FeetWorld.y && rig.HeadBounds.Contains(rig.HeadWorld));
+                    if (!ready) continue;
+                    foreach (var pose in poses)
+                    {
+                        switch (pose)
+                        {
+                            case SdFrameRig.Pose.WINDUP: rig.BeginContact(); break;
+                            case SdFrameRig.Pose.STRIKE: rig.ContactImpact(); break;
+                            case SdFrameRig.Pose.HIT: rig.EndContact(); rig.ObserveDamage(); break;
+                            case SdFrameRig.Pose.DOWN: rig.ObserveDeath(); break;
+                        }
+                        RecordMechanic($"sd_pose_{key}_{pose}", "포즈 전환·전용 스프라이트", body.sprite.name,
+                            rig.CurrentPose == pose && body.sprite.name == $"{data.prefix}_{pose}");
+                        if (!Application.isBatchMode) SdRenderSelected(body, key, pose, preview: true);
+                    }
+                }
+            }
+            finally { Destroy(root); Destroy(material); }
+            yield break;
         }
 
         private IEnumerator SdCatalogV1011(VerifyScenarioRequest config)
@@ -601,8 +839,8 @@ namespace Managers.UI.DevTools
                 Vector3 Pixel(float y) => rig.Renderer.transform.TransformPoint(new Vector3(0,
                     (.5f - y / 1280f) * sprite.bounds.size.y, 0));
                 float actual = Vector3.Distance(Pixel(data.feetY), Pixel(data.crownY));
-                float expected = rig.GetComponent<StageFigure>().BodyWorldHeight * SdFrameRig.CrownHeightScale;
-                RecordMechanic("sd_crown_height_" + rig.UnitId, "실제 렌더러 발~정수리 높이=공통 높이×K, 장식 topY 유지",
+                float expected = rig.GetComponent<StageFigure>().BodyWorldHeight * SdFrameRig.CrownHeightScale * data.scale;
+                RecordMechanic("sd_crown_height_" + rig.UnitId, "실제 렌더러 발~정수리 높이=공통 높이×K×scale, 장식 topY 유지",
                     $"actual={actual:R}, expected={expected:R}, crown={data.crownY:R}, top={data.topY:R}",
                     Mathf.Abs(actual - expected) < .0001f && data.crownY >= data.topY &&
                     rig.HeadBounds.Contains(rig.HeadWorld));
@@ -618,12 +856,15 @@ namespace Managers.UI.DevTools
                 {
                 texture.LoadImage(File.ReadAllBytes(Path.Combine(Application.dataPath, "Resources/Sprite/SD", data.prefix+"_"+pose+".png")));
                 var pixels = texture.GetPixels32(); int bottom = 0;
-                // All registered poses use the full alpha bounds, including v11 SURTR.
+                // 괴조 두 원본의 생존 포즈만 지면 위로 부유한다. DOWN과 데이터 발 좌표는 지면을 유지한다.
                 int maxX = texture.width;
                 for (int y = 0; y < texture.height; y++) for (int x = 0; x < maxX; x++)
                     if (pixels[y*texture.width+x].a >= 129) bottom = Mathf.Max(bottom, texture.height-1-y);
-                RecordMechanic("sd_source_feet_"+key+"_"+pose, "Unity에서 원본RGBA alpha≥129 발 하단 재측정(report_v6)", $"{texture.width}×{texture.height}, measured={bottom}, data={data.feetY}, x<{maxX}, errorPx={Mathf.Abs(bottom-data.feetY):R}",
-                    texture.width == 1024 && texture.height == 1280 && Mathf.Abs(bottom-data.feetY)<=1);
+                bool floating = pose != SdFrameRig.Pose.DOWN &&
+                    (data.prefix == "VOID_MONSTROUS_BIRD_SD" || data.prefix == "VOID_MONSTROUS_BIRD_CRYO_SD");
+                bool bottomValid = floating ? data.feetY == 1220f && bottom >= 1085 && bottom <= 1125 : Mathf.Abs(bottom-data.feetY)<=1;
+                RecordMechanic("sd_source_feet_"+key+"_"+pose, "Unity에서 원본RGBA alpha≥129 하단·괴조 생존 포즈 부유 범위 재측정", $"{texture.width}×{texture.height}, measured={bottom}, data={data.feetY}, floating={floating}, x<{maxX}, errorPx={Mathf.Abs(bottom-data.feetY):R}",
+                    texture.width == 1024 && texture.height == 1280 && bottomValid);
                 }
             }
             finally { Destroy(texture); }
@@ -677,12 +918,11 @@ namespace Managers.UI.DevTools
         private void SdRenderPose(SdFrameRig rig, SpriteRenderer renderer, SdFrameRig.Pose pose)
             => SdRenderSelected(renderer, rig.UnitId.ToString(), pose);
 
-        private void SdRenderSelected(SpriteRenderer renderer, string key, SdFrameRig.Pose pose, string category = "sd_frames")
+        private void SdRenderSelected(SpriteRenderer renderer, string key, SdFrameRig.Pose pose, string category = "sd_frames", bool preview = false)
         {
             string directory = Path.Combine(_requestDirectory, "diagnostics", category, _sdCaptureSession);
-            Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, $"{key}_{pose}.png");
-            if (File.Exists(path)) return;
+            if (!preview && File.Exists(path)) return;
             var go = new GameObject("SdVerifyCamera") { hideFlags = HideFlags.HideAndDontSave };
             var camera = go.AddComponent<Camera>();
             int layer = renderer.gameObject.layer;
@@ -703,6 +943,12 @@ namespace Managers.UI.DevTools
                 camera.Render();
                 RenderTexture.active = target;
                 pixels.ReadPixels(new Rect(0,0,400,500),0,0); pixels.Apply();
+                if (preview)
+                {
+                    Capture($"sd_catalog_{key}_{pose}", renderedPixels: pixels);
+                    return;
+                }
+                Directory.CreateDirectory(directory);
                 File.WriteAllBytes(path, pixels.EncodeToPNG());
                 RecordMechanic("sd_render_"+key+"_"+pose, "실제 포즈 렌더러 단독 Unity 촬영(위치·몸체 모션은 카메라가 추적)", path, true);
             }

@@ -27,13 +27,23 @@ namespace Effects.Negative
         /// <paramref name="turns"/>는 턴 수, <paramref name="reduction"/>은 깎는 비율(0.25 = 25% 감소)이다.
         /// </summary>
         public static void Apply(
-            Unit target, Unit caster, int turns, string sourceName, float reduction = DefaultReduction)
+            Unit target, Unit caster, int turns, string sourceName, float reduction = DefaultReduction,
+            Combat.EffectHitScaling hitScaling = Combat.EffectHitScaling.Contested,
+            float baseChance = Combat.DamageMitigation.DefaultEffectHitChance)
         {
             if (target == null || !target.isActive || turns <= 0) return;
 
             float strength = Mathf.Clamp01(reduction);
             if (strength <= 0f) return;
 
+            var incoming = Create(target, caster, turns, sourceName, strength);
+            if (hitScaling == Combat.EffectHitScaling.Proportional)
+            {
+                if (!Combat.DamageMitigation.RollEffectHit(caster, target, baseChance, hitScaling)) return;
+                incoming.SkipEffectHitRoll = true;
+                if (Combat.DamageMitigation.IsHostileEffect(caster, target) && target.ResistsNegativeStatus(incoming)) return;
+                incoming.SkipStatusResistanceRoll = true;
+            }
             UnitStatus existing = target.GetAllStatuses()
                 .FirstOrDefault(status => status.Key == StatusKey);
             if (existing != null)
@@ -44,7 +54,7 @@ namespace Effects.Negative
                 target.RemoveStatusByKey(StatusKey);
             }
 
-            target.AddStatus(Create(target, caster, turns, sourceName, strength));
+            target.AddStatus(incoming);
         }
 
         private static float ExistingStrength(UnitStatus status)

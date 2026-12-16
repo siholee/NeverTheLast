@@ -19,7 +19,7 @@ namespace Entities
     ///   · 스탯은 여덟(<see cref="BaseEnums.StatType"/>). 기초값 + 성장치 × (레벨 − 1), 훈련 강화는 없다.
     ///   · 피해는 <b>공격자 레벨 기준</b> 경감 — 받는 피해 = 피해 × K / (K + 방어 스탯).
     ///     대부분의 피해는 방어력, 지속피해 · 원소 반응은 특수방어력, 고정 피해는 경감 없음.
-    ///   · 궁극기 마나는 <b>행동과 피격</b>으로 찬다(일반행동 +20 · 피격 +5 · 처치 +10).
+    ///   · 궁극기 마나는 <b>행동과 피격</b>으로 찬다. 아군의 일반행동은 파티에 마나를 배분한다.
     ///   · 옛 캐릭터 전용 체계(내구 · 중량 · 시약 · 레벨 해금 패시브)는 걷어냈다.
     /// </summary>
     public partial class Unit : MonoBehaviour
@@ -71,11 +71,11 @@ namespace Entities
         public const int RewardCodeSlotCount = 7;
 
         // ── 궁극기 마나 ─────────────────────────────────────────────
-        // 스타레일처럼 행동과 피격이 마나를 만든다. 전투 시간 비례 충전(INT)은 폐지했다.
-        // 결과적으로 속도가 궁극기 주기를 정하고, manaMax가 유닛별 손잡이가 된다.
-
-        /// <summary>일반행동(대체행동 포함)이 실제로 끝났을 때 얻는 마나.</summary>
-        public const int ManaPerNormalAction = 20;
+        /// <summary>아군 시전자가 일반행동을 마쳤을 때 자신이 얻는 기본 마나.</summary>
+        public const int ManaPerNormalAction = 12;
+        public const int ManaPerSameElementAllyAction = 7;
+        public const int ManaPerOtherAllyAction = 2;
+        public const int EnemyManaPerNormalAction = 20;
         /// <summary>피해를 받을 때 얻는 마나. 지속피해는 세지 않는다.</summary>
         public const int ManaPerHitTaken = 5;
         /// <summary>적을 처치했을 때 얻는 마나.</summary>
@@ -129,7 +129,8 @@ namespace Entities
         /// <summary>유닛 레벨. 적은 현재 스테이지가, 아군은 누적 EXP가 결정한다.</summary>
         public int Level { get => level; protected set => level = Mathf.Max(1, value); }
         public int Exp { get => exp; protected set => exp = value; }
-        public bool IsUntargetable => untargetableSourceCount > 0;
+        public bool IsLegionCommander => IsEnemy && ID == 13004;
+        public bool IsUntargetable => untargetableSourceCount > 0 || IsLegionCommander;
         /// <summary>이번 라운드에 이 유닛이 실제로 가한 누적 피해.</summary>
         public int RoundDamageDealt { get => roundDamageDealt; private set => roundDamageDealt = value; }
 
@@ -151,6 +152,9 @@ namespace Entities
 
         /// <summary>이 유닛을 부른 소환자. 소환수가 아니면 null.</summary>
         public Unit SummonOwner { get; private set; }
+        private float _damageOutputMultiplier = 1f;
+        private float _damageWithoutGateMultiplier = 1f;
+        private float _roundGateDamageMultiplier = 1f;
         public bool IsSummon => SummonOwner != null;
         /// <summary>소환수의 정체(분신 등). 소환자 코드가 상한 · 넘침을 셀 때 쓴다.</summary>
         public string SummonKind { get; private set; } = "";
@@ -177,8 +181,10 @@ namespace Entities
 
         public int HpCurr { get => hpCurr; protected set => hpCurr = value; }
         public int HpMax { get => hpMax; protected set => hpMax = value; }
+        public int LivesRemaining { get; private set; } = 1;
         public int ManaCurr { get => manaCurr; protected set => manaCurr = value; }
         public int ManaMax { get => manaMax; protected set => manaMax = value; }
+        public int UltimateManaRequired => _commandUltimate?.preserveRemainingMana == true ? Mathf.Max(1, _commandUltimate.amount) : ManaMax;
         public BaseEnums.UltimateResourceType UltimateResourceType => ultimateResourceType;
         public string UltimateResourceName => ultimateResourceName;
         public int ShieldMax { get => shieldMax; protected set => shieldMax = value; }
@@ -189,8 +195,7 @@ namespace Entities
         {
             float value = _finalStats[(int)stat];
             if (stat != BaseEnums.StatType.Attack) return value;
-            float bonus = 0f;
-            foreach (BaseEffect effect in ActiveEffectObjects()) bonus += effect.ActionAttackBonus(this);
+            float bonus = StatusController.SumActionAttackBonus(this);
             return value * Mathf.Max(0f, 1f + bonus);
         }
 
@@ -217,13 +222,15 @@ namespace Entities
 
         // 타겟팅 우선도 (-3 ~ 3, 높을수록 먼저 노려진다)
         [SerializeField] private int priority;
+        public int CommandPriority => priority + StatusController.SumTargetPriorityModifier(this);
         public int Priority
         {
             get
             {
                 // 양 진영 모두 중앙에 가까운 열(|x| == 1)이 전열이다. 전열에 선 것 자체가 우선도 +1이다.
                 int frontline = currentCell != null && currentCell.yPos > 0 && Mathf.Abs(currentCell.xPos) == 1 ? 1 : 0;
-                int modifier = frontline + ActiveEffectObjects().Sum(effect => effect.TargetPriorityAdditiveModifier(this));
+                int modifier = StatusController.SumTargetPriorityModifier(this);
+                modifier = frontline + modifier;
                 return Mathf.Clamp(priority + modifier, -3, 3);
             }
             set => priority = Mathf.Clamp(value, -3, 3);
@@ -231,6 +238,7 @@ namespace Entities
 
         // ── 코드 · 상태 ─────────────────────────────────────────────
         protected readonly UnitStatusController StatusController = new();
+        internal void RemoveBattleRuleStatus(string key) => StatusController.RemoveBattleRule(key);
         /// <summary>[0] = 고유 특성. 이후는 사건 · 보상으로 얻은 영구 패시브.</summary>
         protected List<PassiveCode> PassiveCodes = new();
         protected NormalCode NormalCode;
@@ -303,6 +311,7 @@ namespace Entities
         {
             ActivateUnit();
             InitializeUnit(_isEnemy, _id);
+            GameManager.Instance?.ActionScheduler?.Enrage.Apply(this);
             Invoke(BaseEnums.UnitEventType.OnSpawn, new EventContext(this));
         }
 
@@ -326,6 +335,7 @@ namespace Entities
             _judgementElements.Clear();
             _temporaryElementDurations.Clear();
             ClearToughness();
+            LivesRemaining = 1;
             ResetBattleUltimateState();
             _combatResources.Clear();
             _combatResourceMaximums.Clear();
@@ -349,7 +359,7 @@ namespace Entities
             AddListener<EventContext>(BaseEnums.UnitEventType.OnTakingDamage, DefaultTakeDamageEvent);
             AddListener<EventContext>(BaseEnums.UnitEventType.OnRoundStart, DefaultRoundStartEvent);
             AddListener<EventContext>(BaseEnums.UnitEventType.OnRoundEnd, DefaultRoundEndEvent);
-            AddListener<EventContext>(BaseEnums.UnitEventType.OnNormalActionResolved, _ => { RecoverMana(ManaPerNormalAction); Combat.ActionDot.OnNormalResolved(this); });
+            AddListener<EventContext>(BaseEnums.UnitEventType.OnNormalActionResolved, _ => { RecoverNormalActionMana(); Combat.ActionDot.OnNormalResolved(this); });
         }
 
         protected virtual void LoadData(bool _isEnemy, int _id)
@@ -367,6 +377,7 @@ namespace Entities
                 data = enemyData;
                 Level = GameManager.Instance?.RoundManager?.EnemyLevel ?? 1;
                 unitTier = enemyData.tier ?? "";
+                LivesRemaining = enemyData.LivesAt(Level);
             }
             else
             {
@@ -390,6 +401,10 @@ namespace Entities
             ResetCombatElements();
             unitTags = data.tags != null ? new List<string>(data.tags) : new List<string>();
             stats.Load(data);
+            var heroData = data as UnitData;
+            _damageOutputMultiplier = heroData?.damageOutputMultiplier ?? 1f;
+            _damageWithoutGateMultiplier = heroData?.damageWithoutGateMultiplier ?? 1f;
+            _roundGateDamageMultiplier = 1f;
             manaMaxBase = data.manaMax > 0 ? data.manaMax : DefaultManaMax;
             ultimateResourceType = Enum.TryParse(data.ultimateResourceType, true,
                 out BaseEnums.UltimateResourceType parsedResourceType)
@@ -410,6 +425,7 @@ namespace Entities
             _baseNormalCodeId = data.CodeId("normal");
             _baseUltimateCodeId = data.CodeId("ultimate");
             NormalCode = CodeFactory.CreateNormalCode(_baseNormalCodeId, new NormalCodeContext { Caster = this });
+            InitializeCommands(heroData);
             SpecialCode = CodeFactory.CreateSpecialCode(data.CodeId("special"), new SpecialCodeContext { Caster = this });
             UltimateCode = CodeFactory.CreateUltimateCode(_baseUltimateCodeId, new UltimateCodeContext { Caster = this });
         }
@@ -490,24 +506,7 @@ namespace Entities
             for (int i = 0; i < UnitStats.StatCount; i++)
             {
                 var stat = (BaseEnums.StatType)i;
-                float baseValue = stats.LeveledBase(stat);
-                float percent = 0f;
-                float flat = NectarStatBonus(stat);
-                foreach (BaseEffect effect in effects)
-                {
-                    percent += effect.StatPercentModifier(this, stat);
-                    flat += effect.StatFlatModifier(this, stat);
-                }
-                // 보상 코드 · 영구 중첩의 스탯은 상태가 아니라 코드에서 온다 — 전투 밖에서도 보여야 하기 때문이다.
-                foreach (PassiveCode source in permanentSources)
-                {
-                    percent += source.PermanentStatPercentModifier(stat);
-                    flat += source.PermanentStatFlatModifier(stat);
-                }
-
-                _finalStats[i] = UnitStats.IsPercentScalable(stat)
-                    ? Mathf.Max(0f, baseValue * (1f + percent) + flat)
-                    : Mathf.Max(0f, baseValue + flat);
+                _finalStats[i] = CalculateStat(stat, effects, permanentSources);
             }
 
             float healthRatio = HpMax > 0 ? (float)HpCurr / HpMax : 1f;
@@ -515,7 +514,7 @@ namespace Entities
             HpMax = Mathf.Max(1, Mathf.RoundToInt(_finalStats[(int)BaseEnums.StatType.MaxHp]));
             HpCurr = Mathf.RoundToInt(HpMax * healthRatio);
             if (hadHealth) HpCurr = Mathf.Max(1, HpCurr);
-            ManaMax = Mathf.Max(1, manaMaxBase);
+            ManaMax = _commandUltimate?.preserveRemainingMana == true ? UltimateManaRequired * 2 : Mathf.Max(1, manaMaxBase);
 
             float manaMultiplier = 1f;
             foreach (BaseEffect effect in effects) manaMultiplier *= effect.ManaRecoveryMultiplierModifier(this);
@@ -524,8 +523,46 @@ namespace Entities
             AnyAttributesUpdated?.Invoke(this);
         }
 
+        private float CalculateStat(BaseEnums.StatType stat, IEnumerable<BaseEffect> effects, IEnumerable<PassiveCode> permanentSources)
+        {
+            float baseValue = stats.LeveledBase(stat);
+            float percent = 0f;
+            float flat = NectarStatBonus(stat);
+            if (HasClasses) ApplyClassStats(stat, ref percent, ref flat);
+            foreach (BaseEffect effect in effects)
+            {
+            percent += effect.StatPercentModifier(this, stat);
+            flat += effect.StatFlatModifier(this, stat);
+            }
+            // 보상 코드 · 영구 중첩의 스탯은 상태가 아니라 코드에서 온다 — 전투 밖에서도 보여야 하기 때문이다.
+            foreach (PassiveCode source in permanentSources)
+            {
+            percent += source.PermanentStatPercentModifier(stat);
+            flat += source.PermanentStatFlatModifier(stat);
+            }
+
+            return UnitStats.IsPercentScalable(stat)
+            ? Mathf.Max(0f, baseValue * (1f + percent) + flat)
+            : Mathf.Max(0f, baseValue + flat);
+        }
+        // 동종 공격력 오라의 자기·상호 재증폭을 제외할 때도 같은 스탯 공식을 사용한다.
+        internal float StatValueExcludingEffects(BaseEnums.StatType stat, System.Func<BaseEffect, bool> exclude)
+        {
+            float value = CalculateStat(stat, ActiveEffectObjects().Where(e => !exclude(e)), ActivePassiveCodesResolved());
+            return stat == BaseEnums.StatType.Attack ? value * Mathf.Max(0, 1+StatusController.SumActionAttackBonus(this)) : value;
+        }
+
         /// <summary>파생 스탯 캐시를 즉시 갱신한다. 코드가 들고 있는 동적 수치가 바뀌었을 때 부른다.</summary>
         public void RefreshAttributes() => AttributesUpdate();
+
+        /// <summary>전투 중 최대 체력 성장: 증가분을 현재 체력에 더하며 치유 이벤트를 만들지 않는다.</summary>
+        public void RefreshAttributesWithMaxHpGain()
+        {
+            int previousHp = HpCurr, previousMax = HpMax;
+            AttributesUpdate();
+            HpCurr = Mathf.Clamp(previousHp + Mathf.Max(0, HpMax - previousMax), 1, HpMax);
+            RefreshView();
+        }
 
         // ══════════════════════════════════════════════════════
         // 레벨
@@ -574,7 +611,7 @@ namespace Entities
             AttributesUpdate();
             HpCurr = Mathf.Clamp(previousHp + Mathf.Max(0, HpMax - previousHpMax), 1, HpMax);
             RefreshView();
-            Debug.Log($"[레벨업] {UnitName} Lv.{previousLevel} → Lv.{Level} ({reason})");
+            DevLog.Log($"[레벨업] {UnitName} Lv.{previousLevel} → Lv.{Level} ({reason})");
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -650,6 +687,10 @@ namespace Entities
             replacesCodeId = 0; needsOverwrite = false; reason = "";
             if (!Codes.Base.RewardCodeCatalog.IsRewardCode(codeId) ||
                 !Codes.Passive.Reward.RewardCodeFactory.IsImplemented(codeId)) { reason = "보상 코드가 아님"; return false; }
+            if (Codes.Base.RewardCodeCatalog.Find(codeId).requiresMana &&
+                UltimateResourceType != BaseEnums.UltimateResourceType.Mana) { reason = "마나형 전용"; return false; }
+            if (Codes.Base.RewardCodeCatalog.Find(codeId).requiresSpecialAction && !Combat.SpecialAction.CanUse(this))
+            { reason = "특수행동 사용 불가"; return false; }
             if (OwnedRewardCodeIds.Contains(codeId)) { reason = "이미 보유"; return false; }
             if (OwnedRewardCodeIds.Any(id => Codes.Base.RewardCodeCatalog.IsUpperOf(id, codeId)))
             { reason = "상위 코드 보유"; return false; }
@@ -789,7 +830,7 @@ namespace Entities
                 if (passiveCode == null) continue;
                 if (passiveCode.SupersededByCodeId > 0 && HasLearnedPassiveCode(passiveCode.SupersededByCodeId))
                 {
-                    Debug.Log($"{UnitName}의 {passiveCode.CodeName}은(는) 강화 등급 코드에 대체되어 발동하지 않는다");
+                    DevLog.Log($"{UnitName}의 {BaseClasses.KoreanParticle.With(passiveCode.CodeName, "은", "는")} 강화 등급 코드에 대체되어 발동하지 않는다");
                     continue;
                 }
                 passiveCode.CastCode();
@@ -813,7 +854,7 @@ namespace Entities
             if (UltimateCode == null || !CanCastUltimateCode()) return;
             if (!UltimateCode.HasValidTarget())
             {
-                Debug.Log($"{UnitName}의 궁극기 {UltimateCode.CodeName}은(는) 대상이 없어 자원을 유지한 채 취소한다");
+                DevLog.Log($"{UnitName}의 궁극기 {BaseClasses.KoreanParticle.With(UltimateCode.CodeName, "은", "는")} 대상이 없어 자원을 유지한 채 취소한다");
                 return;
             }
 
@@ -832,8 +873,10 @@ namespace Entities
             if (_ultimateCommitted) return;
             _ultimateCommitted = true;
             if (IsUltimateReplay) return;
-            int spentMana = ultimateResourceType == BaseEnums.UltimateResourceType.Mana ? ManaCurr : 0;
-            if (ultimateResourceType != BaseEnums.UltimateResourceType.Passive) ManaCurr = 0;
+            // 오디세이 충전은 방출 때 소비한다. 준비 중 격파되거나 부활하면 보존한 마나의 절반을 잃는다.
+            if (ActiveNormalCode is Codes.Restored.RestoredEnemyNormal normal && normal.DefersChargeMana) return;
+            int spentMana = ultimateResourceType == BaseEnums.UltimateResourceType.Mana ? (_commandUltimate?.preserveRemainingMana == true ? Mathf.Min(ManaCurr, UltimateManaRequired) : ManaCurr) : 0;
+            if (ultimateResourceType != BaseEnums.UltimateResourceType.Passive) ManaCurr = _commandUltimate?.preserveRemainingMana == true ? Mathf.Max(0, ManaCurr - spentMana) : 0;
             RefreshView();
             if (spentMana > 0) AnyUltimateManaSpent?.Invoke(this, spentMana);
         }
@@ -847,6 +890,8 @@ namespace Entities
                 _originalUltimateCount++;
                 if (_originalUltimateCount % 3 == 0) _pendingUltimateCopies++;
             }
+            if (!IsUltimateReplay && ActivePassiveCodesResolved().OfType<Codes.Passive.Reward.NewRewardCode>().Any(code => code.ProvidesEcho))
+                _pendingUltimateEchoes++;
             Invoke(BaseEnums.UnitEventType.OnUltimateActivates, new EventContext(this));
             AnyUltimateCast?.Invoke(this);
         }
@@ -863,7 +908,8 @@ namespace Entities
         }
 
         public bool CanCastUltimateCode()
-            => ultimateResourceType != BaseEnums.UltimateResourceType.Passive && ManaCurr >= ManaMax;
+            => ultimateResourceType != BaseEnums.UltimateResourceType.Passive && ManaCurr >= UltimateManaRequired &&
+               !(ActiveNormalCode is Codes.Restored.RestoredEnemyNormal normal && normal.DefersChargeMana && normal.Charged);
 
         /// <summary>일반행동을 막는 효과가 있는가. 스케줄러가 일반행동 예약 전에 본다.</summary>
         public bool IsNormalAttackBlocked => ActiveEffectObjects().Any(effect => effect.BlocksNormalAttack(this));
@@ -872,8 +918,12 @@ namespace Entities
         public virtual void RecoverMana(int amount)
             => RecoverMana(amount, includeActionBonus: true);
 
+        /// <summary>행동 충전 보너스 없이 마나 효율만 적용하는 명시적 효과 회복.</summary>
+        public void RecoverEffectMana(int amount) => RecoverMana(amount, includeActionBonus: false);
+
         private void RecoverMana(int amount, bool includeActionBonus)
         {
+            if (IsResolvingScheduledNormalAction && ExecutingCommand?.cost == CommandCost.Mana) return;
             // 스택형 자원은 고유 특성의 명시적 AddUltimateResource만 받는다.
             // 공용 행동·피격·처치 마나가 섞이면 7중첩 계약이 일반행동 한 번에 끝나 버린다.
             if (ultimateResourceType != BaseEnums.UltimateResourceType.Mana || amount <= 0 || !isActive) return;
@@ -898,7 +948,7 @@ namespace Entities
                 _storedUltimateMana = (int)System.Math.Min(ManaMax, (long)_storedUltimateMana + System.Math.Max(0L, total - ManaMax));
             ManaCurr = (int)System.Math.Clamp(total, 0L, (long)ManaMax);
             foreach (BaseEffect effect in ActiveEffectObjects().ToList()) effect.OnUltimateResourceChanged(this);
-            if (before < ManaMax && ManaCurr >= ManaMax) AudioManager.PlayCue("common.ultimate.ready");
+            if (before < UltimateManaRequired && ManaCurr >= UltimateManaRequired) AudioManager.PlayCue("common.ultimate.ready");
             RefreshView();
         }
 
@@ -930,10 +980,13 @@ namespace Entities
         {
             if (context == null) return;
             // 광역 공격은 같은 컨텍스트를 여러 대상에게 재사용하므로 대상마다 초기화한다.
+            context.IsCancelled = false;
             context.ResolvedDamage = 0;
             context.SharedDamage = 0;
             context.HpDamage = 0;
             context.ToughnessBroken = false;
+            context.LifeLost = false;
+            context.IncomingDamageMultiplier = 1f;
             if (!isActive || _deathInProgress || IsUntargetable)
             {
                 context.IsCancelled = true;
@@ -947,6 +1000,7 @@ namespace Entities
                 return;
             }
 #endif
+            Codes.Command.CommandDotCritical.Resolve(this, context);
             DamageContext previous = ReceivingDamageContext;
             ReceivingDamageContext = context;
             try
@@ -984,6 +1038,7 @@ namespace Entities
             }
             // 치명상 방지의 치유 역시 실제 빈 체력만 회복한다. 초과 피해를 음수 체력/가짜 치유량으로 남기지 않는다.
             HpCurr = Mathf.Max(0, HpCurr - damage);
+            int overflow = Mathf.Max(0, damage - Mathf.Max(0, hpBefore));
 
             if (HpCurr <= 0)
             {
@@ -995,15 +1050,21 @@ namespace Entities
                 }
             }
 
-            RefreshView();
-
             // 오버킬의 음수 체력은 실제 감소량·흡혈·피해 집계에 더하지 않는다.
             int hpLost = Mathf.Max(0, Mathf.Max(0,hpBefore) - Mathf.Max(0,HpCurr));
             int shieldLost = Mathf.Max(0, shieldBefore - ShieldCurr);
             int damageDealt = hpLost + shieldLost;
             dmgCtx.ResolvedDamage = damageDealt;
             dmgCtx.HpDamage = hpLost;
+
+            if (HpCurr <= 0 && LivesRemaining > 1)
+            {
+                LivesRemaining--;
+                HpCurr = HpMax;
+                dmgCtx.LifeLost = true;
+            }
             ReduceToughness(dmgCtx);
+            RefreshView();
 
             // 맞은 쪽의 반응(숫자 · 카드 흔들림)은 전부 여기 한 곳에서 난다.
             Effects.CombatFeedback.PlayDamage(this, dmgCtx, hpLost, shieldLost);
@@ -1012,6 +1073,14 @@ namespace Entities
             if (damageDealt > 0 && dmgCtx.CodeType != BaseEnums.CodeType.Effect && !dmgCtx.HasTag(DamageTag.BonusDamage))
                 RecoverMana(ManaPerHitTaken, includeActionBonus: false);
 
+            if (dmgCtx.LifeLost)
+            {
+                // 같은 행동의 강인도 삭감 기록을 유지한 채 다음 목숨을 연다.
+                if (ToughnessCurr == 0) ToughnessCurr = ToughnessMax;
+                ActivePassiveCodes.OfType<Codes.Restored.OdysseyEnemyTrait>().FirstOrDefault()?.OnLifeLost(dmgCtx.ToughnessBroken);
+                RefreshView();
+            }
+
             if (dmgCtx.Attacker != null && damageDealt > 0)
             {
                 dmgCtx.Attacker.RoundDamageDealt += damageDealt;
@@ -1019,11 +1088,15 @@ namespace Entities
                 dmgCtx.Attacker.LastResolvedTarget = this;
                 var resolved = new DamageResolvedContext(dmgCtx.Attacker, this, dmgCtx, damageDealt);
                 dmgCtx.Attacker.Invoke(BaseEnums.UnitEventType.OnDamageDealt, resolved);
+                Codes.Command.MartialCommands.RecordHit(resolved);
                 AnyDamageDealt?.Invoke(resolved);
             }
 
-            if (HpCurr <= 0) Die(dmgCtx.Attacker);
-            else if (isActive && dmgCtx.ToughnessBroken) Combat.Toughness.Publish(this, dmgCtx.Attacker, true);
+            if (dmgCtx.LifeLost) Combat.Toughness.Publish(this, dmgCtx.Attacker, dmgCtx.ToughnessBroken, dmgCtx);
+            else if (HpCurr <= 0) Die(dmgCtx.Attacker);
+            else if (isActive && dmgCtx.ToughnessBroken) Combat.Toughness.Publish(this, dmgCtx.Attacker, true, dmgCtx);
+            if (dmgCtx.LifeLost || !isActive)
+                Codes.Passive.ShakespeareLanguage.ResolveOverflow(this, dmgCtx, overflow);
         }
 
         /// <summary>
@@ -1035,13 +1108,19 @@ namespace Entities
         /// </summary>
         private int CalculateFinalDamage(DamageContext dmgCtx)
         {
+            if (dmgCtx.IsSummonOverflow) return Mathf.Max(0, dmgCtx.Damage);
             if (dmgCtx.IsSharedDamage) return Mathf.Max(0, dmgCtx.Damage);
             float outgoing = Mathf.Max(0f, dmgCtx.OutgoingDamageMultiplier);
             float defenseMultiplier = Mathf.Max(0f, dmgCtx.DefenseStatMultiplier);
 
             if (dmgCtx.Attacker != null)
             {
+                if (dmgCtx.CodeType == BaseEnums.CodeType.Ultimate && !dmgCtx.IsDamageOverTime &&
+                    !dmgCtx.HasTag(DamageTag.BonusDamage) && !dmgCtx.HasTag(DamageTag.ElementalReaction))
+                    outgoing *= dmgCtx.Attacker.UltimateReplayPower;
                 outgoing *= Combat.Battlefield.OutgoingMultiplier(dmgCtx.Attacker);
+                outgoing *= dmgCtx.Attacker.ClassDamageMultiplier(dmgCtx);
+                outgoing *= dmgCtx.Attacker.HostileDamageMultiplier(this, dmgCtx);
                 float damageBonus = Codes.Passive.Reward.TreasuryRewardCode.DamageBonus(dmgCtx);
                 if (dmgCtx.HasTag(DamageTag.UltAttack))
                     damageBonus += dmgCtx.Attacker.ActiveEffectObjects().Sum(effect => effect.UltimateDamageBonus(dmgCtx.Attacker));
@@ -1054,7 +1133,8 @@ namespace Entities
                 }
             }
 
-            float receiving = 1f;
+            float receiving = dmgCtx.IncomingDamageMultiplier;
+            if (MartialBranch == "가디언" && MartialLevel >= 7) receiving *= .7f;
             foreach (BaseEffect effect in ActiveEffectObjects())
             {
                 receiving *= effect.ReceivingDamageModifier(this, dmgCtx);
@@ -1077,6 +1157,15 @@ namespace Entities
             return Mathf.Max(1, Mathf.RoundToInt(scaled));
         }
 
+        internal float HostileDamageMultiplier(Unit target, DamageContext context)
+        {
+            if (IsEnemy || !target.IsEnemy || context.IsSharedDamage) return 1f;
+            Unit owner = this;
+            while (owner.SummonOwner != null) owner = owner.SummonOwner;
+            return owner._damageOutputMultiplier * owner._roundGateDamageMultiplier *
+                   Codes.Passive.AstolfoTravelKit.AllyDamageMultiplier(owner, context);
+        }
+
         /// <summary>
         /// 쓰러진다. 사망 이벤트 → 처치 보상 → 칸 비우기 순서다.
         /// 카드가 부서지는 연출은 칸이 비워지기 <b>전에</b> 떠 두어야 하므로 여기서 부른다.
@@ -1084,6 +1173,7 @@ namespace Entities
         public virtual void Die(Unit attacker)
         {
             if (!isActive || _deathInProgress) return;
+            bool legionGuard = IsEnemy && ID == Codes.Restored.CaesarLegion.GuardId;
             _deathInProgress = true;
             try
             {
@@ -1093,7 +1183,7 @@ namespace Entities
                 Combat.ActionDot.RememberSource(this);
                 Invoke(BaseEnums.UnitEventType.OnDeath, new EventContext(this, attacker));
                 AnyUnitDied?.Invoke(this, attacker);
-                Combat.Toughness.Publish(this, attacker, false);
+                Combat.Toughness.Publish(this, attacker, false, HpCurr <= 0 ? ReceivingDamageContext : null);
                 // 소환수는 처치 보상(골드 · EXP · 드랍)을 주지 않는다. 사망 판정 자체는 위에서 이미 났다.
                 if (isEnemy && !IsSummon) GameManager.Instance?.OnKillEnemy(this);
                 ClearToughness();
@@ -1104,6 +1194,7 @@ namespace Entities
                 _deathInProgress = false;
                 if (IsSummon) GridManager.Instance?.ForgetSummon(this);
             }
+            if (legionGuard) Codes.Restored.CaesarLegion.GuardDied();
         }
 
         // ══════════════════════════════════════════════════════
@@ -1111,11 +1202,14 @@ namespace Entities
         // ══════════════════════════════════════════════════════
 
         /// <summary>체력을 회복한다. 받는 치유 · 주는 치유 배율을 탄다.</summary>
-        public void Heal(int amount, Unit source = null, bool treasurySpent = false)
+        public void Heal(int amount, Unit source = null, bool treasurySpent = false, bool ultimateCoefficient = false)
         {
             if (amount <= 0 || !isActive || _deathInProgress) return;
 
             float multiplier = GetOutgoingSupportMultiplier(source, false, treasurySpent);
+            if (HasFeat("강인한 몸") && HpMax >= BaseStat(BaseEnums.StatType.MaxHp) * 1.2f - .001f) multiplier *= 1.15f;
+            multiplier *= GameManager.Instance?.ActionScheduler?.Enrage.SustainMultiplier(this) ?? 1f;
+            if (ultimateCoefficient) multiplier *= source?.UltimateReplayPower ?? 1f;
             foreach (BaseEffect effect in ActiveEffectObjects()) multiplier *= effect.HealingReceivedMultiplierModifier(this);
             int healing = Mathf.Max(0, Mathf.RoundToInt(amount * multiplier));
             int before = HpCurr;
@@ -1166,10 +1260,10 @@ namespace Entities
             return true;
         }
 
-        public virtual void AddShield(int amount, Unit source = null, bool treasurySpent = false)
+        public virtual void AddShield(int amount, Unit source = null, bool treasurySpent = false, bool ultimateCoefficient = false)
         {
             if (!isActive || _deathInProgress || HpCurr <= 0) return;
-            amount = ScaleShield(amount, source, treasurySpent);
+            amount = ScaleShield(amount, source, treasurySpent, ultimateCoefficient);
             if (amount <= 0) return;
             ShieldMax += amount;
             ShieldCurr += amount;
@@ -1187,6 +1281,7 @@ namespace Entities
         {
             if (amount > 0 && (!isActive || _deathInProgress || HpCurr <= 0)) return;
             amount = ScaleShield(amount, source);
+            _timedShields.Clear();
             ShieldMax = amount;
             ShieldCurr = amount;
             AnyShieldChanged?.Invoke(this);
@@ -1197,15 +1292,18 @@ namespace Entities
 
         public virtual void RemoveShield(int amount)
         {
+            ConsumeTimedShieldContributions(Mathf.Min(ShieldCurr, Mathf.Max(0, amount)));
             ShieldCurr = Mathf.Max(0, ShieldCurr - Mathf.Max(0, amount));
             if (ShieldCurr == 0) ShieldMax = 0;
             AnyShieldChanged?.Invoke(this);
             RefreshView();
         }
 
-        private int ScaleShield(int amount, Unit source, bool treasurySpent = false)
+        private int ScaleShield(int amount, Unit source, bool treasurySpent = false, bool ultimateCoefficient = false)
         {
             float multiplier = GetOutgoingSupportMultiplier(source, true, treasurySpent);
+            multiplier *= GameManager.Instance?.ActionScheduler?.Enrage.SustainMultiplier(this) ?? 1f;
+            if (ultimateCoefficient) multiplier *= source?.UltimateReplayPower ?? 1f;
             foreach (BaseEffect effect in ActiveEffectObjects()) multiplier *= effect.ShieldReceivedMultiplierModifier(this);
             return Mathf.Max(0, Mathf.RoundToInt(amount * multiplier));
         }
@@ -1214,6 +1312,8 @@ namespace Entities
         {
             if (source == null) return 1f;
             float multiplier = 1f;
+            if (source.HasFeat("격려") && source.SpeedCurr >= 108f) multiplier *= 1.1f;
+            if (shield && source.HasFeat("철벽") && source.DefCurr >= source.BaseStat(BaseEnums.StatType.Defense) * 1.2f - .001f) multiplier *= 1.15f;
             foreach (BaseEffect effect in source.ActiveEffectObjects())
             {
                 multiplier *= shield
@@ -1302,10 +1402,10 @@ namespace Entities
             float baseChance = Combat.DamageMitigation.DefaultEffectHitChance,
             Combat.EffectHitScaling hitScaling = Combat.EffectHitScaling.Contested)
         {
-            if (elementToGrant == BaseEnums.UnitElement.None || !isActive) return false;
+            if (elementToGrant == BaseEnums.UnitElement.None || !isActive || IsLegionCommander) return false;
             if (!effectHitResolved && !Combat.DamageMitigation.RollEffectHit(source, this, baseChance, hitScaling))
             {
-                Debug.Log($"[효과 저항] {UnitName} — {elementToGrant} 부착 실패");
+                DevLog.Log($"[효과 저항] {UnitName} — {elementToGrant} 부착 실패");
                 Effects.CombatFeedback.PlayEffectResisted(this);
                 return false;
             }
@@ -1448,6 +1548,12 @@ namespace Entities
         public void BeginTurn()
         {
             TurnCount++;
+            if (HasClasses)
+            {
+                ClassCommandIndex = 0;
+                BeginClassTurn();
+                Codes.Command.MartialCommands.BeginTurn(this);
+            }
             if (ControlAppliedCount > 0 &&
                 TurnCount - LastControlledTurn >= Effects.Negative.ControlStatuses.DiminishResetTurns)
             {
@@ -1462,12 +1568,20 @@ namespace Entities
         }
 
         /// <summary>자기 턴의 행동이 모두 끝났을 때 스케줄러가 부른다.</summary>
-        public void EndTurn() => Invoke(BaseEnums.UnitEventType.OnTurnEnd, new EventContext(this));
+        public void EndTurn()
+        {
+            if (HasClasses) Combat.ActionDot.CloseCommandTurn(this);
+            Invoke(BaseEnums.UnitEventType.OnTurnEnd, new EventContext(this));
+        }
 
         internal void PrepareRoundResources()
         {
             TurnCount = 0; ClearToughness(); ResetBattleUltimateState();
             ManaCurr = ultimateResourceType == BaseEnums.UltimateResourceType.Passive ? ManaMax : 0;
+            _roundGateDamageMultiplier = 1f;
+            if (_damageWithoutGateMultiplier != 1f && GridManager.Instance != null &&
+                !GridManager.Instance.heroList.Any(ally => ally != null && ally.IsOnField && Combat.SpecialAction.CanOpen(ally)))
+                _roundGateDamageMultiplier = _damageWithoutGateMultiplier;
             RefreshView();
         }
 
@@ -1481,6 +1595,11 @@ namespace Entities
             LastResolvedTarget = null;
             _reactionCooldowns.Clear();
             ResetCombatElements();
+            if (HasClasses)
+            {
+                Codes.Command.MartialCommands.Reset(this);
+                Codes.Command.DivineCommands.BeginBattle(this);
+            }
             CastPassiveCode();
             Combat.Toughness.Ensure(this);
             if (UltimateCode?.IsPersistent == true) UltimateCode.CastCode();
@@ -1488,6 +1607,7 @@ namespace Entities
 
         protected void DefaultRoundEndEvent(EventContext context)
         {
+            if (HasClasses) Codes.Command.MartialCommands.Reset(this);
             // 상태는 라운드가 끝나면 모두 정리한다(OnRemove가 리스너를 해제한다).
             StatusController.ClearAll();
             SpecialCode?.StopCode();
@@ -1522,6 +1642,7 @@ namespace Entities
         {
             if (saveData == null) return;
 
+            RestoreCommandCharges(saveData);
             Level = Mathf.Max(1, saveData.level);
             Exp = Mathf.Max(0, saveData.exp);
 
@@ -1555,6 +1676,7 @@ namespace Entities
         public void WriteRunState(Core.UnitSaveData saveData)
         {
             if (saveData == null) return;
+            WriteCommandCharges(saveData);
             saveData.level = Level;
             saveData.exp = Exp;
             saveData.grantedPassiveCodeIds = grantedPassiveCodeIds.ToList();
@@ -1586,6 +1708,7 @@ namespace Entities
 
         public void DeactivateUnit()
         {
+            GameManager.Instance?.ActionScheduler?.Enrage.Forget(this);
             isActive = false;
             untargetableSourceCount = 0;
             if (ID > 0) LastActiveId = ID;
@@ -1627,6 +1750,18 @@ namespace Entities
             grantor?.Invoke(BaseEnums.UnitEventType.OnBeneficialEffectGranted, new EventContext(grantor, this));
         }
 
+        // 상태를 남기지 않는 폭발·해제도 동일 성공 이벤트를 사용한다. 호출자는 성공/재진입을 책임진다.
+        internal void NotifyDebuffApplied(Unit source, Status.UnitStatus signal) => NotifyNegativeStatusGranted(source, signal);
+
+        public int RemoveAllBeneficialStatuses() => RemoveBeneficialStatuses(_ => true);
+        public int RemoveBeneficialStatuses(System.Func<Status.UnitStatus, bool> predicate)
+        {
+            var removable = GetAllStatuses().Where(s => !s.IsBattleRule &&
+                (s.IsBeneficial || s.Category == BaseEnums.StatusCategory.Positive) && predicate(s)).ToList();
+            foreach (var status in removable) RemoveStatus(status);
+            return removable.Count;
+        }
+
         private void NotifyNegativeStatusGranted(Unit grantor, Status.UnitStatus status)
         {
             AudioManager.PlayCue("common.status.negative");
@@ -1662,7 +1797,7 @@ namespace Entities
         {
             if (!_eventDict.TryGetValue(eventType, out Delegate value) || value == null) return;
             if (value is Action<T> typed) typed.Invoke(context);
-            else Debug.LogError($"[Unit] 이벤트 {eventType} 발행 타입 {typeof(T)}이(가) 등록된 리스너 타입 {value.GetType()}과(와) 다릅니다.");
+            else Debug.LogError($"[Unit] 이벤트 {eventType} 발행 타입 {BaseClasses.KoreanParticle.With(typeof(T), "이", "가")} 등록된 리스너 타입 {BaseClasses.KoreanParticle.With(value.GetType(), "과", "와")} 다릅니다.");
         }
 
         // ══════════════════════════════════════════════════════
@@ -1693,6 +1828,13 @@ namespace Entities
 
         public void RemoveAllNegativeStatuses(Unit source = null)
             => RemoveNegativeStatuses(_ => true, true, source);
+
+        /// <summary>공통 정화 경로로 해로운 상태를 지정 개수만 제거한다. 중립 표식은 보존한다.</summary>
+        public int CleanseNegativeStatuses(int count, Unit source = null)
+        {
+            var chosen = GetAllStatuses().Where(s => s.CountsAsDebuff).Take(Mathf.Max(0, count)).ToHashSet();
+            return RemoveNegativeStatuses(chosen.Contains, chosen.Any(s => s.IsControl), source);
+        }
 
         /// <summary>제어 또는 비제어 디버프 전부를 정화한다. 제어 정화는 별도 행동불능 타이머도 해제한다.</summary>
         public int CleanseDebuffs(bool control, Unit source = null)

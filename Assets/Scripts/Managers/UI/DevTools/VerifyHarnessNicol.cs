@@ -18,6 +18,64 @@ namespace Managers.UI.DevTools
 {
     public sealed partial class VerifyHarnessRunner
     {
+        private IEnumerator ScenarioSupportNerfCore(VerifyScenarioRequest config)
+        {
+            _yvFailures.Clear();
+            bool enabled = true;
+            yield return YvPrepareScene(config, value => enabled = value);
+            DebugMode.AllyInvincible = DebugMode.EnemyInvincible = false;
+            Unit sei = CfAlly(1), jean = CfAlly(7), nicol = CfAlly(168), napoleon = CfAlly(161), dealer = CfAlly(2);
+            Unit enemy = AliveEnemies().First();
+            foreach (Unit unit in AliveAllies().Concat(AliveEnemies()).ToList())
+            {
+                foreach (var passive in unit.ActivePassiveCodes.ToList()) passive.StopCode();
+                unit.ActiveUltimateCode?.StopCode();
+                foreach (var status in unit.GetAllStatuses().ToList()) unit.RemoveStatus(status);
+                unit.RemoveShield(unit.ShieldCurr);
+                unit.ResetCombatElements();
+                CfNoCrit(unit);
+                if (unit.IsEnemy) YvBoostEnemy(unit);
+            }
+            void Check(string label, bool pass, string actual = "")
+                => YvCheck("역할 조정 " + label, "현행 수치·공통 전투 경로", actual, pass);
+            Check("세이32레벨 체력3657", sei.Level == 32 && sei.HpMax == 3657, sei.Level + "/" + sei.HpMax);
+            foreach (Unit actor in new[] { jean, nicol, dealer })
+            {
+                foreach (bool reaction in new[] { false, true })
+                {
+                    var damage = new DamageContext(actor, 100, reaction ? BaseEnums.CodeType.Effect : BaseEnums.CodeType.Normal,
+                        new List<int> { DamageTag.TrueDamage, reaction ? DamageTag.ElementalReaction : DamageTag.NormalAttack });
+                    enemy.TakeDamage(damage);
+                    Check(actor.UnitName + (reaction ? " 반응" : " 직접") + " 실제 피해 배율",
+                        damage.ResolvedDamage == (actor == dealer ? 100 : 40), damage.ResolvedDamage.ToString());
+                }
+            }
+            CfEnsureEffectHit(nicol, AliveEnemies());
+            foreach (Unit target in AliveEnemies()) target.ResetCombatElements();
+            using (var log = new CfLog(AliveAllies()))
+            {
+                yield return NordAction(nicol, Kind.Normal, scheduler => scheduler.AdvanceAction(nicol, 1));
+                Check("니콜 일반6타·완료1회", log.Dealt.Count(hit => hit.Attacker == nicol && DirectAttack.IsDirect(hit.DamageContext)) == 6 && log.NormalResolved.GetValueOrDefault(nicol) == 1);
+            }
+            nicol.ClearUltimateResource();
+            foreach (Unit target in AliveEnemies()) target.ResetCombatElements();
+            using (var log = new CfLog(AliveAllies()))
+            {
+                yield return nicol.ActiveNormalCode.PerformCommandedAttack(enemy, napoleon);
+                Check("니콜 지휘6타·60%·완료 및 마나 없음", log.Dealt.Count(hit => hit.Attacker == nicol && DirectAttack.IsDirect(hit.DamageContext)) == 6 &&
+                    log.Dealt.Where(hit => hit.Attacker == nicol && DirectAttack.IsDirect(hit.DamageContext)).All(hit => Mathf.Abs(hit.DamageContext.OutgoingDamageMultiplier - .6f) < .001f) &&
+                    log.NormalResolved.GetValueOrDefault(nicol) == 0 && nicol.ManaCurr == 0);
+            }
+            yield return NordAction(sei, Kind.Ultimate, _ => sei.FillUltimateResource());
+            foreach (Unit target in new[] { sei, dealer })
+            {
+                int shield = target.ShieldCurr;
+                target.TakeDamage(new DamageContext(enemy, 100, BaseEnums.CodeType.Normal, new List<int> { DamageTag.TrueDamage, DamageTag.NormalAttack }));
+                Check(target == sei ? "세이 본인 집중 경감15%" : "동료 집중 경감25%", shield - target.ShieldCurr == (target == sei ? 85 : 75), (shield - target.ShieldCurr).ToString());
+            }
+            OsFinish(enabled);
+        }
+
         // 특정 캐릭터의 옛 기술 대신 공통 상태 제거 API로 해제 경계를 검증한다.
         private static void YvDispelBeneficial(Unit target)
         {

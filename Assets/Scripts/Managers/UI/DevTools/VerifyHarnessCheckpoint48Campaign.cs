@@ -130,7 +130,7 @@ namespace Managers.UI.DevTools
                     {
                         var choice = ev.choices.FirstOrDefault(c => c.battleEnemyId == 0 && c.grantUnitId == 0);
                         if (choice != null) game.SelectEventChoice(choice.id);
-                        game.CompleteEventStage();
+                        game.CancelRecruitForRoster(); game.CompleteEventStage();
                     }
                     yield return WaitUnscaled(.12f);
                 }

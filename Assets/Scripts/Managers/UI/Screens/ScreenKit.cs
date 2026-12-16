@@ -169,7 +169,7 @@ namespace Managers.UI.Screens
         internal static Sprite PortraitWindow(Sprite source, float aspect)
         {
             if (source == null) return null;
-            string key = $"{source.GetInstanceID()}_{aspect:0.000}";
+            string key = $"{EntityId.ToULong(source.GetEntityId())}_{aspect:0.000}";
             if (Windows.TryGetValue(key, out Sprite cached) && cached != null) return cached;
 
             Rect r = source.rect;

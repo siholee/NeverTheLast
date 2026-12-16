@@ -13,6 +13,8 @@ namespace Combat
     {
         public static event Action<CombatDefeatContext> EnemyDefeated;
         public static event Action<CombatDefeatContext> Broken;
+        /// <summary>체력을 소진한 처치. 부활과 실사망을 포함한다.</summary>
+        public static event Action<CombatDefeatContext> LifeEnded;
 
         public static Unit Provider()
             => GridManager.Instance?.heroList.FirstOrDefault(u => u != null && u.isActive && u.IsOnField &&
@@ -51,16 +53,17 @@ namespace Combat
             return area ? 15f : 30f;
         }
 
-        internal static void Publish(Unit target, Unit attacker, bool virtualDefeat)
+        internal static void Publish(Unit target, Unit attacker, bool toughnessBreak, DamageContext damage = null)
         {
-            var context = new CombatDefeatContext(attacker, target, virtualDefeat);
+            var context = new CombatDefeatContext(attacker, target, toughnessBreak, damage);
+            if (!toughnessBreak || context.IsLifeLost) LifeEnded?.Invoke(context);
             if (attacker != null && attacker != target)
             {
                 attacker.Invoke(BaseEnums.UnitEventType.OnKill, context);
                 attacker.RecoverMana(Unit.ManaPerKill);
             }
             if (target.IsEnemy && !target.IsSummon) EnemyDefeated?.Invoke(context);
-            if (virtualDefeat)
+            if (toughnessBreak)
             {
                 Effects.StatusPopup.ShowToughnessBreak(target);
                 Broken?.Invoke(context);

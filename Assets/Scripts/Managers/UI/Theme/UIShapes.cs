@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Managers.UI.Theme
 {
@@ -14,6 +15,150 @@ namespace Managers.UI.Theme
     public static class UIShapes
     {
         private static readonly Dictionary<string, Sprite> Cache = new();
+        private static readonly Dictionary<(int,int,float,Vector4,Vector4,Vector4,float,Vector4,float,bool),Sprite> Gradients = new();
+        private static readonly Dictionary<(int,Vector4,Vector4,int),Sprite> Rounded = new();
+        private static Vector4 ColorKey(Color c) => new((int)(c.r*255),(int)(c.g*255),(int)(c.b*255),(int)(c.a*255));
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearGeneratedShapes()
+        {
+            foreach (var sprite in Cache.Values) GeneratedSpriteLifetime.Destroy(sprite);
+            Cache.Clear(); Gradients.Clear(); Rounded.Clear(); StageSurfaces.Clear();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            StageCssSprites.Clear(); StageCssColors.Clear();
+#endif
+            if (_stageHudGlassMaterial != null)
+            {
+                if (Application.isPlaying) Object.Destroy(_stageHudGlassMaterial);
+                else Object.DestroyImmediate(_stageHudGlassMaterial);
+                _stageHudGlassMaterial = null;
+            }
+        }
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void RegisterLifetime() => GeneratedSpriteLifetime.Register(ClearGeneratedShapes);
+#endif
+        private static readonly Dictionary<Image,(Material material,bool adaptive)> StageSurfaces = new();
+        private static Material _stageHudGlassMaterial;
+
+        // RGBA32에 구운 청색을 한 단계 올리면 어두운 SD 뒤에서 과보정된다.
+        // 기존 UI 셰이더의 색 배율로 작은 잔차만 보정하며 텍스처·판 알파는 유지한다.
+        public static Material StageHudGlassMaterial
+        {
+            get
+            {
+                if (_stageHudGlassMaterial == null)
+                {
+                    _stageHudGlassMaterial = new Material(Shader.Find("UI/Default"))
+                    {
+                        name = "StageHudGlassColor",
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+                    _stageHudGlassMaterial.SetColor("_Color", new Color(1f, 1f, 1.016f, 1f));
+                }
+                return _stageHudGlassMaterial;
+            }
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private static readonly Dictionary<Sprite,Sprite> StageCssSprites = new();
+        private static readonly Dictionary<Color,Color> StageCssColors = new();
+        public static Sprite StageGlassCssSprite(Sprite sprite)=>StageCssSprites.TryGetValue(sprite,out var css)?css:sprite;
+        public static Color StageGlassCssColor(Color color)=>StageCssColors.TryGetValue(color,out var css)?css:color;
+#endif
+
+        // 기존 Chrome의 GrabPass·배경 적응은 Stage CSS 알파와 중복되지 않게 분리하고 Card 복귀 시 복원한다.
+        public static void StageGlassMode(Image image,bool stage)
+        {
+            var adaptive=image.GetComponent<BackdropAdaptiveSurface>();
+            if(stage)
+            {
+                if(!StageSurfaces.ContainsKey(image))StageSurfaces[image]=(image.material,adaptive!=null&&adaptive.enabled);
+                image.material=null;if(adaptive!=null)adaptive.enabled=false;
+            }
+            else if(StageSurfaces.TryGetValue(image,out var prior))
+            {
+                image.material=prior.material;if(adaptive!=null)adaptive.enabled=prior.adaptive;StageSurfaces.Remove(image);
+            }
+        }
+
+        /// <summary>Stage 유리의 CSS 알파를 밝은 바닥 기준 Linear 혼합 알파로 보정한다.</summary>
+        public static Color StageGlass(Color css,Color reference=default)
+        {
+            if (QualitySettings.activeColorSpace != ColorSpace.Linear || css.a <= 0 || css.a >= 1) return css;
+            Color original=css;
+            Color floor = reference==default?new Color(217f/255f,232f/255f,1f):reference;
+            Color target = Color.Lerp(floor, css, css.a).linear;
+            Color bg = floor.linear, fg = css.linear;
+            float a = 0, weight = 0;
+            for (int i=0;i<3;i++)
+            {
+                float delta=bg[i]-fg[i];
+                a += delta*(bg[i]-target[i]); weight += delta*delta;
+            }
+            css.a = Mathf.Clamp01(a/Mathf.Max(.000001f,weight));
+            // 밝은 바닥/검은 SD 동시 실측의 잔차 보정. 판 위·아래 모두 채널 ±10을 맞춘다.
+            // 상단/중간 청색 간격과 공유 재질의 미세 배율을 함께 맞춰 어두운 배경의 양자화 초과를 막는다.
+            if(reference==default&&original.r<.2f&&original.g<.3f&&original.b<.4f&&original.a>=.49f&&original.a<=.60f)
+            {css.a=Mathf.Clamp01(css.a+.010f);css.b=Mathf.Max(0,css.b-.009f+(original.a<.55f?-.01f:.0036f));}
+            if(reference==default&&original.r<.1f&&original.a>.60f&&original.a<=.67f)css.b=Mathf.Min(1,css.b+.004f);
+            if(reference==default&&original.a>=.79f&&original.a<=.87f)css.a=Mathf.Clamp01(css.a+.010f);
+            if(reference==StageSky){css.a=Mathf.Clamp01(css.a+.002f);css.b=Mathf.Min(1,css.b+.011f);}
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            StageCssColors[css]=original;
+#endif
+            return css;
+        }
+
+        public static Sprite StageGlassRect(int width,int height,float radius,Color top,Color bottom,
+            Color middle=default,float middleAt=.34f,Color rim=default,float rimWidth=0,Color reference=default)
+        {
+            var sprite=GradientRect(width,height,radius,StageGlass(top,reference),StageGlass(bottom,reference),
+                middle==default?default:StageGlass(middle,reference),middleAt,StageGlass(rim,StagePanel),rimWidth);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            StageCssSprites[sprite]=GradientRect(width,height,radius,top,bottom,middle,middleAt,rim,rimWidth);
+#endif
+            return sprite;
+        }
+
+        public static Color StageSky => new(135f/255f,177f/255f,218f/255f);
+        public static Color StagePanel => new(90f/255f,107f/255f,130f/255f);
+        public static Color StageNavigation => new(50f/255f,75f/255f,110f/255f);
+
+        public static Sprite DownTriangle()
+        {
+            const string key="stage_actor_triangle";
+            if(Cache.TryGetValue(key,out var cached)&&cached!=null)return cached;
+            var pixels=new Color[18*10];
+            for(int y=0;y<10;y++)for(int x=0;x<18;x++)
+                pixels[y*18+x]=new Color(1,1,1,Mathf.Clamp01(y+.5f-Mathf.Abs(x-8.5f)));
+            return Build(key,pixels,18,10,Vector4.zero);
+        }
+
+        // 고정 픽셀 HUD의 유리·막대. GrabPass 없이 색/알파만 보간하며 생성 결과를 공유한다.
+        public static Sprite GradientRect(int width, int height, float radius, Color top, Color bottom,
+            Color middle = default, float middleAt = .34f, Color rim = default, float rimWidth = 0f, bool horizontal = false)
+        {
+            var parameters = (width,height,radius,ColorKey(top),ColorKey(bottom),ColorKey(middle),middleAt,ColorKey(rim),rimWidth,horizontal);
+            if (Gradients.TryGetValue(parameters,out var found) && found != null) return found;
+            string key = $"gradient_{width}_{height}_{radius}_{Key(top)}_{Key(bottom)}_{Key(middle)}_{middleAt}_{Key(rim)}_{rimWidth}_{horizontal}";
+            if (Cache.TryGetValue(key, out Sprite cached) && cached != null) return Gradients[parameters] = cached;
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+            {
+                float t = horizontal ? (x + .5f) / width : 1f - (y + .5f) / height;
+                Color color = middle == default ? Color.Lerp(top, bottom, t)
+                    : t < middleAt ? Color.Lerp(top, middle, t / middleAt)
+                    : Color.Lerp(middle, bottom, (t - middleAt) / (1f - middleAt));
+                Vector2 q = new(Mathf.Abs(x + .5f - width * .5f) - width * .5f + radius,
+                    Mathf.Abs(y + .5f - height * .5f) - height * .5f + radius);
+                float d = new Vector2(Mathf.Max(q.x, 0), Mathf.Max(q.y, 0)).magnitude
+                    + Mathf.Min(Mathf.Max(q.x, q.y), 0) - radius;
+                if (rimWidth > 0 && rim.a > 0) color = Color.Lerp(color, rim, Mathf.Clamp01(d + rimWidth + .5f));
+                color.a *= Mathf.Clamp01(.5f - d);
+                pixels[y * width + x] = color;
+            }
+            return Gradients[parameters] = Build(key, pixels, width, height, Vector4.zero);
+        }
 
         /// <summary>모서리를 대각선으로 잘라낸 사각형. 어느 모서리를 자를지 선택할 수 있다.</summary>
         public enum Corner
@@ -65,13 +210,14 @@ namespace Managers.UI.Theme
         /// 도형 가장자리에서 <paramref name="blur"/>px에 걸쳐 알파가 부드럽게 사그라든다.
         /// 9-슬라이스라 어떤 크기의 면 뒤에도 깔린다(UIBuild.Elevate).
         /// </summary>
-        public static Sprite SoftShadow(int radius, int blur, float alpha)
+        public static Sprite SoftShadow(int radius, int blur, float alpha, Color? ink = null)
         {
             radius = Mathf.Clamp(radius, 1, 16);
             blur = Mathf.Clamp(blur, 2, 48);
             int inner = radius * 2 + 4;
             int size = inner + blur * 2;
-            string key = $"sh_{size}_{radius}_{blur}_{alpha:F2}";
+            Color shadowInk = ink ?? new Color(.12f,.21f,.32f);
+            string key = $"sh_{size}_{radius}_{blur}_{alpha:F2}_{Key(shadowInk)}";
             if (Cache.TryGetValue(key, out Sprite cached) && cached != null) return cached;
 
             var pixels = new Color[size * size];
@@ -83,7 +229,7 @@ namespace Managers.UI.Theme
                     // 도형 안쪽부터 바깥 blur까지 부드럽게 — 가우시안 대신 smoothstep.
                     float t = Mathf.InverseLerp(blur, -blur * 0.35f, distance);
                     float a = alpha * t * t * (3f - 2f * t);
-                    pixels[y * size + x] = new Color(0.12f, 0.21f, 0.32f, a);
+                    pixels[y * size + x] = new Color(shadowInk.r, shadowInk.g, shadowInk.b, a);
                 }
             }
 
@@ -125,8 +271,10 @@ namespace Managers.UI.Theme
             radius = Mathf.Clamp(radius, 1, 24);
             radius = Mathf.Max(radius, 1);
             int size = Mathf.Max(radius * 2 + 4, 8);
+            var parameters = (radius,ColorKey(fill),ColorKey(border),borderWidth);
+            if (Rounded.TryGetValue(parameters,out var found) && found != null) return found;
             string key = $"rr_{size}_{radius}_{Key(fill)}_{Key(border)}_{borderWidth}";
-            if (Cache.TryGetValue(key, out Sprite cached) && cached != null) return cached;
+            if (Cache.TryGetValue(key, out Sprite cached) && cached != null) return Rounded[parameters] = cached;
 
             var pixels = new Color[size * size];
             for (int y = 0; y < size; y++)
@@ -138,7 +286,7 @@ namespace Managers.UI.Theme
                 }
             }
 
-            return Build(key, pixels, size, size, new Vector4(radius + 1, radius + 1, radius + 1, radius + 1));
+            return Rounded[parameters] = Build(key, pixels, size, size, new Vector4(radius + 1, radius + 1, radius + 1, radius + 1));
         }
 
         /// <summary>테두리만 있는 컷코너 사각형(속이 빈 프레임).</summary>

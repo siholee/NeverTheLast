@@ -49,7 +49,8 @@ namespace Codes.Passive.Reward
             float multiplier = 1f + Entry.damageTagBonus / 100f;
             if (tag == DamageTag.UltAttack) { AddStatus(Caster, new UltimateDamageBonusEffect(multiplier - 1f)); return; }
             AddStatus(Caster, new ConditionalOutgoingDamageMultiplierEffect(
-                context => context != null && context.HasTag(tag), multiplier));
+                context => context != null && (context.HasTag(tag) ||
+                                               tag == DamageTag.AdditionalAttack && context.HasTag(DamageTag.CounterAttack)), multiplier));
         }
     }
 }

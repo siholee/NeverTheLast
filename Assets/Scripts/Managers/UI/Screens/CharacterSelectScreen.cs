@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using BaseClasses;
@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace Managers.UI.Screens
 {
     /// <summary>
-    /// 런 시작 시 출전 캐릭터를 고르는 화면. 철권식 캐릭터 셀렉트를 따른다.
+    /// 런 시작 시 출전 캐릭터를 고르는 화면. 원화 미리보기와 동료 카드 격자를 사용한다.
     ///   · 후보를 초상화 타일 격자로 늘어놓는다
     ///   · 커서를 올린 캐릭터의 큰 스탠딩과 요약을 좌측에 띄운다
     ///
@@ -36,11 +36,11 @@ namespace Managers.UI.Screens
     /// </summary>
     public class CharacterSelectScreen : ModalScreen
     {
-        private const int Columns = 6;
+        private const int Columns = 7;
         private const int MaxParty = 5;
 
         /// <summary>타일 사이 간격(픽셀).</summary>
-        private const float TileGap = 14f;
+        private const float TileGap = 12f;
 
         protected override string CanvasName => "CharacterSelectCanvas";
         protected override int SortingOrder => 80;
@@ -61,6 +61,7 @@ namespace Managers.UI.Screens
         private Button _primaryButton;
         private Button _backButton;
         private Button _recommendButton;
+        private Image _backShadow, _recommendShadow;
         private Button _detailButton;
         private Button _previousCardButton;
         private Button _nextCardButton;
@@ -75,9 +76,6 @@ namespace Managers.UI.Screens
         private float _detailWidth;
         private float _detailScale;
         private bool _detailMode;
-        private readonly List<Image> _partySlots = new();
-        private readonly List<Image> _partyArts = new();
-        private readonly List<TextMeshProUGUI> _partyNames = new();
 
         /// <summary>키보드·패드 커서. 한 장을 격자 타일이나 버튼 위로 옮겨 다닌다.</summary>
         private Image _cursor;
@@ -188,67 +186,61 @@ namespace Managers.UI.Screens
             _detailButton = UIBuild.Button("DetailToggle", previewPane.transform, "기술 보기  [Q]", ToggleDetail);
             AnchorFooter(_detailButton.image.rectTransform, 18f, 66f);
 
-            // 우 60%: 명확한 단계 표시, 후보 로스터, 필요할 때만 읽는 추천 근거.
-            Image rosterPane = UIBuild.Solid("RosterPane", Body, Color.clear);
-            UIBuild.Anchor(rosterPane.rectTransform, new Vector2(0.398f, 0f), Vector2.one);
-            rosterPane.rectTransform.offsetMin = new Vector2(4f, 108f);
-            rosterPane.rectTransform.offsetMax = new Vector2(-4f, -4f);
+            CompanionUI.Workspace(Body);
+            UIArtDirection.HeaderClose("HeaderClose",Body.parent,GameManager.LoadMainMenuScene,18);
+            CompanionUI.At(previewPane.rectTransform,56,28,652,710);
+            CompanionUI.At(_previewSlot,0,0,652,470);
+            _previewGlow.enabled=false;
+            _tagStrip.gameObject.SetActive(false);
 
-            _stepLabel = UIBuild.Text("Step", rosterPane.transform, "", UITheme.FontCaption, UITheme.TextMuted,
-                TextAlignmentOptions.MidlineLeft);
-            UIBuild.Anchor(_stepLabel.rectTransform, new Vector2(0f, 1f), Vector2.one);
-            _stepLabel.rectTransform.offsetMin = new Vector2(20f, -38f);
-            _stepLabel.rectTransform.offsetMax = new Vector2(-20f, -14f);
+            Image rosterPane = CompanionUI.Panel("RosterPane",Body,CompanionUI.Hex("#E4EAF3"),752,28,1076,728);
+            _stepLabel = UIBuild.Text("Step",Body,"",1,Color.clear);_stepLabel.gameObject.SetActive(false);
+            _phaseLabel = UIBuild.Text("Phase",Body,"",1,Color.clear);_phaseLabel.gameObject.SetActive(false);
+            _summary = UIBuild.Text("Summary",Body,"",1,Color.clear);_summary.gameObject.SetActive(false);
+            _grid=UIBuild.ScrollArea("RosterScroll",rosterPane.transform,out _rosterScroll);
+            UIBuild.Stretch(_rosterScroll.viewport,18,18);
+            var layout=_grid.gameObject.AddComponent<GridLayoutGroup>();
+            layout.constraint=GridLayoutGroup.Constraint.FixedColumnCount;layout.constraintCount=Columns;
+            layout.spacing=new Vector2(TileGap,TileGap);layout.childAlignment=TextAnchor.UpperLeft;
+            _sizer=_grid.gameObject.AddComponent<SquareGridSizer>();
+            _sizer.MaxColumns=Columns;_sizer.Gap=TileGap;_sizer.ScrollContent=true;_sizer.CaptionHeight=62;
+            ScreenKit.ScrollFade(_rosterScroll,CompanionUI.Hex("#E4EAF3"));
 
-            _phaseLabel = UIBuild.Text("Phase", rosterPane.transform, "", UITheme.FontReadSmall, UITheme.TextPrimary,
-                TextAlignmentOptions.MidlineLeft);
-            _phaseLabel.fontStyle = FontStyles.Bold;
-            UIBuild.Anchor(_phaseLabel.rectTransform, new Vector2(0f, 1f), Vector2.one);
-            _phaseLabel.rectTransform.offsetMin = new Vector2(20f, -74f);
-            _phaseLabel.rectTransform.offsetMax = new Vector2(-20f, -42f);
-
-            _grid = UIBuild.ScrollArea("RosterScroll", rosterPane.transform, out ScrollRect rosterScroll);
-            _rosterScroll = rosterScroll;
-            UIBuild.Stretch(rosterScroll.viewport);
-            rosterScroll.viewport.offsetMin = new Vector2(16f, 16f);
-            rosterScroll.viewport.offsetMax = new Vector2(-16f, -88f);
-
-            // 타일 배치는 GridLayoutGroup에 맡기고, 칸 크기는 SquareGridSizer가 정사각형으로 유지한다.
-            var layout = _grid.gameObject.AddComponent<GridLayoutGroup>();
-            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            layout.constraintCount = Columns;
-            layout.spacing = new Vector2(TileGap, TileGap);
-            layout.childAlignment = TextAnchor.UpperLeft;
-            // 커서 외곽 4px와 오른쪽 스크롤 막대가 마스크에 잘리지 않도록 비운다.
-            layout.padding = new RectOffset(6, 18, 6, 6);
-
-            _sizer = _grid.gameObject.AddComponent<SquareGridSizer>();
-            _sizer.MaxColumns = Columns;
-            _sizer.Gap = TileGap;
-            _sizer.ScrollContent = true;
-            _sizer.CaptionHeight = 40f;
-            ScreenKit.ScrollFade(_rosterScroll, UITheme.SurfaceRaised);
-
-            _summary = UIBuild.Text("Summary", rosterPane.transform, "", UITheme.FontCaption, UITheme.TextPrimary,
-                TextAlignmentOptions.TopLeft, wrap: true);
-            AnchorFooter(_summary.rectTransform, 16f, 78f);
-
-            _backButton = UIBuild.Button("Back", rosterPane.transform, "편성 비우기", ClearParty);
-            UIBuild.Anchor(_backButton.image.rectTransform, Vector2.zero, new Vector2(0.35f, 0f));
-            _backButton.image.rectTransform.offsetMin = new Vector2(24f, 88f);
-            _backButton.image.rectTransform.offsetMax = new Vector2(-6f, 132f);
-
-            _recommendButton = UIBuild.Button("Recommend", rosterPane.transform, "★ 추천 4명 채우기", ApplyRecommendation);
-            UIBuild.Anchor(_recommendButton.image.rectTransform, new Vector2(0.35f, 0f), new Vector2(0.78f, 0f));
-            _recommendButton.image.rectTransform.offsetMin = new Vector2(6f, 88f);
-            _recommendButton.image.rectTransform.offsetMax = new Vector2(-6f, 132f);
-
-            _primaryButton = UIBuild.Button("Primary", Body, "다음", OnPrimary, primary: true);
-            UIBuild.Anchor(_primaryButton.image.rectTransform, new Vector2(0.80f, 0f), new Vector2(1f, 0f));
-            _primaryButton.image.rectTransform.offsetMin = new Vector2(4f, 4f);
-            _primaryButton.image.rectTransform.offsetMax = new Vector2(-4f, 92f);
-
-            BuildPartyRail();
+            _backButton=UIBuild.Button("Back",Body,"초기화",ClearParty,false,22);
+            _recommendButton=UIBuild.Button("Recommend",Body,"추천 편성",ApplyRecommendation,false,22);
+            _primaryButton=UIBuild.Button("Primary",Body,"여정 시작",OnPrimary,true,24);
+            CompanionUI.At(_backButton.image.rectTransform,988,788,250,84);
+            CompanionUI.At(_recommendButton.image.rectTransform,1258,788,250,84);
+            CompanionUI.At(_primaryButton.image.rectTransform,1528,788,300,84);
+            foreach(var button in new[]{_backButton,_recommendButton,_primaryButton})
+            {
+                button.image.sprite=UIShapes.RoundedRect(14,button==_primaryButton?CompanionUI.Navy:Color.white);
+                button.GetComponentInChildren<TextMeshProUGUI>().fontSize=button==_primaryButton?24:22;
+            }
+            foreach(var button in new[]{_backButton,_recommendButton})
+            {
+                button.image.sprite=UIShapes.RoundedRect(14,Color.white,new Color(29/255f,42/255f,78/255f,.16f),1);
+                var text=button.GetComponentInChildren<TextMeshProUGUI>();text.color=CompanionUI.Navy;text.fontStyle=FontStyles.Bold;
+                var style=button.GetComponent<UIButtonStyle>();
+                style.DisabledSurfaceOverride=UIShapes.RoundedRect(14,CompanionUI.Hex("#E6E9EF"));
+                style.DisabledInkOverride=CompanionUI.Hex("#596374");
+                UIButtonStyle.Attach(button);
+                var shadow=UIBuild.Solid(button.name+"Shadow",Body,Color.white);
+                shadow.sprite=UIShapes.RoundedRect(14,CompanionUI.Hex("#CBD3E0"));shadow.raycastTarget=false;
+                var r=button.image.rectTransform;CompanionUI.At(shadow.rectTransform,r.anchoredPosition.x,-r.anchoredPosition.y+4,r.sizeDelta.x,r.sizeDelta.y);
+                shadow.transform.SetSiblingIndex(button.transform.GetSiblingIndex());
+                if(button==_backButton)_backShadow=shadow;else _recommendShadow=shadow;
+            }
+            var hint=CompanionUI.Panel("HimikoSelectionHint",Body,new Color(.035f,.065f,.115f,.99f),56,796,652,84,CompanionUI.Gold,2);
+            var himiko=GameManager.Instance?.unitDataList?.units?.FirstOrDefault(u=>u.id==66);
+            var face=UIBuild.Solid("HimikoFaceMask",hint.transform,Color.white);
+            face.sprite=UIShapes.Disc(64,Color.white);CompanionUI.At(face.rectTransform,18,16,52,52);
+            face.gameObject.AddComponent<Mask>().showMaskGraphic=false;
+            var portrait=UIBuild.Solid("HimikoFace",face.transform,Color.white);
+            portrait.sprite=UIPortraitCrop.Face(SpriteResource.LoadPortrait("HIMIKO_PORTRAIT"));portrait.type=Image.Type.Simple;
+            UIBuild.Stretch(portrait.rectTransform);
+            CompanionUI.Text("HimikoHint",hint.transform,"<color=#F3D98F><b>히미코</b></color>  수르트 곁에 프레이아 님을 한번 같이 세워 봐.",17,84,10,550,64,Color.white);
+            hint.gameObject.SetActive(_newUnlockIds.Contains(82));
 
             _cursor = UIBuild.Solid("NavCursor", Body, Color.white);
             _cursor.sprite = UIShapes.Surface(8, new Color(1f, 1f, 1f, 0f), UIShapes.Corner.Diagonal,
@@ -265,38 +257,7 @@ namespace Managers.UI.Screens
             rect.offsetMax = new Vector2(-24f, top);
         }
 
-        private void BuildPartyRail()
-        {
-            Image rail = UIBuild.Solid("PartyRail", Body, Color.clear);
-            UIBuild.Anchor(rail.rectTransform, Vector2.zero, new Vector2(0.79f, 0f));
-            rail.rectTransform.offsetMin = new Vector2(4f, 4f);
-            rail.rectTransform.offsetMax = new Vector2(-4f, 92f);
-
-            TextMeshProUGUI label = UIBuild.Text("PartyLabel", rail.transform, "출전 편성",
-                20f, UITheme.Accent, TextAlignmentOptions.Left);
-            UIBuild.Anchor(label.rectTransform, new Vector2(0.025f, 0.25f), new Vector2(0.19f, 0.75f));
-
-            for (int i = 0; i < MaxParty; i++)
-            {
-                float left = 0.205f + i * 0.153f;
-                Image slot = UIBuild.Solid($"PartySlot{i + 1}", rail.transform, Color.clear);
-                UIBuild.Anchor(slot.rectTransform, new Vector2(left, 0.12f), new Vector2(left + 0.14f, 0.88f));
-
-                Image art = UIBuild.Solid("Portrait", slot.transform, Color.white);
-                UIBuild.Anchor(art.rectTransform, new Vector2(0.04f, 0.24f), new Vector2(0.96f, 0.96f));
-                art.preserveAspect = true;
-                art.type = Image.Type.Simple;
-                art.raycastTarget = false;
-
-                TextMeshProUGUI name = UIBuild.Text("Name", slot.transform, $"{i + 1}", UITheme.FontReadSmall,
-                    UITheme.TextMuted, TextAlignmentOptions.Center);
-                UIBuild.Anchor(name.rectTransform, new Vector2(0.02f, 0.01f), new Vector2(0.98f, 0.25f));
-
-                _partySlots.Add(slot);
-                _partyArts.Add(art);
-                _partyNames.Add(name);
-            }
-        }
+        private readonly HashSet<int> _newUnlockIds = new();
 
         public override void Show()
         {
@@ -304,7 +265,9 @@ namespace Managers.UI.Screens
             CharacterSelectionManager.Instance?.ClearLineup();
 
             // 게임 모드는 무한 모드 하나다. 메인 · 서포터 단계 없이 해금한 캐릭터를 1~5명 고른다.
-            _hovered = 0;
+            _newUnlockIds.Clear();
+            foreach (int id in AchievementSystem.ConsumeSelectionHighlights()) _newUnlockIds.Add(id);
+            _hovered = _newUnlockIds.FirstOrDefault(id=>!IsLavoisierLocked(id));
             _recommended.Clear();
             _cardIndexByUnit.Clear();
             _cursorOnButtons = false;
@@ -312,6 +275,8 @@ namespace Managers.UI.Screens
             base.Show();
             _nav.Reset();
             RebuildGrid();
+            int preselect=GameStartIntent.ConsumeSelectionUnit();
+            if(preselect>0) { CharacterSelectionManager.Instance.AddHero(preselect);BuildRecommendation(preselect); }
             RefreshVisuals();
         }
 
@@ -344,62 +309,68 @@ namespace Managers.UI.Screens
             _cursor.transform.SetParent(Body, false);
             _cursor.gameObject.SetActive(false);
 
-            UIBuild.Clear(_grid);
+            foreach(var old in _grid.Cast<Transform>().ToArray()) {old.gameObject.SetActive(false);old.SetParent(null,false);Object.Destroy(old.gameObject);}
             _tiles.Clear();
             _tileArts.Clear();
             _order.Clear();
 
             List<UnitData> units = Candidates();
-
-            foreach (UnitData unit in units)
+            _sizer.BreakAfter=units.Count(u=>!IsLavoisierLocked(u.id));
+            bool divider=false;int slot=0;
+            foreach(UnitData unit in units)
             {
-                // 후보 한 명 = 종이 위 흰 카드 한 장. 고르면 같은 자리의 선택 표지(옅은 군청 면 + 아래 막대)로 바뀐다.
-                Image tile = UIBuild.Panel($"Unit{unit.id}", _grid, UITheme.SurfaceRaised,
-                    UIShapes.Corner.All, 12, UITheme.Outline, 0);
-                tile.sprite = UIArtDirection.Sheet(12);
-
-                // 초상화 — 철권식으로 타일 전체를 그림으로 채운다.
-                // 타일이 정사각형이고 초상화 원본도 정사각형이라 여백 없이 딱 맞는다.
-                Image art = UIBuild.Solid("Art", tile.transform, Color.white);
-                UIBuild.Anchor(art.rectTransform, new Vector2(0f, .24f), Vector2.one, 3f, 3f);
-                art.preserveAspect = true;
-                Sprite portrait = ScreenKit.PortraitWindow(LoadPortrait(unit.portrait), 1f);
-                if (portrait != null) art.sprite = portrait;
-                else art.enabled = false;
-                _tileArts[unit.id] = art;
-
-                // 이름표는 그림 위에 얹는다. 타일을 정사각형으로 유지하기 위해 자리를 따로 빼지 않는다.
-                Image nameStrip = UIBuild.Solid("NameStrip", tile.transform, Color.clear);
-                UIBuild.Anchor(nameStrip.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.20f), 3f, 3f);
-                nameStrip.raycastTarget = false;
-
-                TextMeshProUGUI label = UIBuild.Text("Name", tile.transform, IsLavoisierLocked(unit.id) ? $"미해금 · {unit.name}" : unit.name,
-                    UITheme.FontReadSmall, UITheme.TextPrimary, TextAlignmentOptions.Midline);
-                UIBuild.Anchor(label.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0.20f), 3f, 3f);
-
-                int rank = _recommended.IndexOf(unit.id);
-                // 대표가 정해졌을 때의 추천 순위만 표시한다.
-                if (rank >= 0)
+                bool locked=IsLavoisierLocked(unit.id);
+                if(locked&&!divider)
                 {
-                    Image badge = UIBuild.Solid("RecommendBadge", tile.transform, UITheme.Accent);
-                    UIBuild.Anchor(badge.rectTransform, new Vector2(0f, 0.82f), new Vector2(0.62f, 1f), 3f, 3f);
-                    badge.raycastTarget = false;
-                    TextMeshProUGUI badgeLabel = UIBuild.Text("RecommendLabel", badge.transform, $"★ 추천 {rank + 1}",
-                        UITheme.FontMicro, UITheme.TextOnAccent, TextAlignmentOptions.Center);
-                    UIBuild.Stretch(badgeLabel.rectTransform);
-                    badgeLabel.raycastTarget = false;
+                    while(slot%Columns!=0){UIBuild.Container("RosterSpacer",_grid);slot++;}
+                    var line=CompanionUI.Text("LockedDivider",_grid,"잠긴 동료",15,0,0,1000,30,CompanionUI.Hex("#4A5468"),true);
+                    line.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                    CompanionUI.Panel("LockedRule",line.transform,CompanionUI.Hex("#BAC4D3"),245,18,775,1);
+                    divider=true;
                 }
-
-                int captured = unit.id;
-                UIBuild.OnClick(tile.gameObject, () => OnTileClicked(captured));
-                AddHoverPreview(tile.gameObject, captured);
-
-                _tiles[unit.id] = tile;
-                _order.Add(unit.id);
-                if (_hovered == 0) _hovered = unit.id;
+                Image tile=UIBuild.Solid($"Unit{unit.id}",_grid,Color.white);
+                var art=CompanionUI.Portrait("Art",tile.transform,unit,5,5,138,150,locked);
+                UIBuild.Anchor(art.rectTransform,new Vector2(0,0),Vector2.one);
+                art.rectTransform.offsetMin=new Vector2(5,40);art.rectTransform.offsetMax=new Vector2(-5,-5);
+                _tileArts[unit.id]=art;
+                var label=UIBuild.Text("Name",tile.transform,unit.name,17,locked?CompanionUI.Hex("#5B6577"):UITheme.TextPrimary,TextAlignmentOptions.Center);
+                label.raycastTarget=false;
+                UIBuild.Anchor(label.rectTransform,Vector2.zero,new Vector2(1,0));label.rectTransform.offsetMin=new Vector2(3,0);label.rectTransform.offsetMax=new Vector2(-3,40);
+                if(locked)CompanionUI.Lock(art.transform,49,55);
+                else
+                {
+                    var band=UIBuild.Solid("InformationBand",art.transform,Color.white);
+                    band.color=Color.clear;band.raycastTarget=false;
+                    UIBuild.Anchor(band.rectTransform,Vector2.zero,new Vector2(1,0));band.rectTransform.pivot=new Vector2(.5f,0);band.rectTransform.sizeDelta=new Vector2(0,64);
+                    var shade=new Color(.024f,.04f,.08f,.86f);
+                    var fade=UIBuild.Solid("Fade",band.transform,Color.white);fade.sprite=UIShapes.VerticalGradient(64,Color.clear,shade);fade.type=Image.Type.Simple;fade.raycastTarget=false;
+                    UIBuild.Anchor(fade.rectTransform,new Vector2(0,1),Vector2.one);fade.rectTransform.pivot=new Vector2(.5f,1);fade.rectTransform.sizeDelta=new Vector2(0,36);
+                    var floor=UIBuild.Solid("TextGround",band.transform,shade);floor.raycastTarget=false;
+                    UIBuild.Anchor(floor.rectTransform,Vector2.zero,new Vector2(1,0));floor.rectTransform.pivot=new Vector2(.5f,0);floor.rectTransform.sizeDelta=new Vector2(0,28);
+                    var chipInk=CompanionUI.ElementInk(unit.element);chipInk=new Color(chipInk.r*.78f,chipInk.g*.78f,chipInk.b*.78f,1);
+                    var chip=CompanionUI.Panel("ElementChip",band.transform,chipInk,3,38,32,24);
+                    var e=CompanionUI.Text("Element",chip.transform,CompanionUI.Element(unit.element),14,0,0,32,24,Color.white,true);e.alignment=TextAlignmentOptions.Center;
+                    var role=CompanionUI.Text("RoleRow",band.transform,CompanionUI.Role(unit.id)+" · "+CompanionUI.Row(unit.id),14,39,38,92,24,Color.white);
+                    UIBuild.Anchor(role.rectTransform,new Vector2(0,1),Vector2.one);
+                    role.rectTransform.offsetMin=new Vector2(39,-62);role.rectTransform.offsetMax=new Vector2(-3,-38);
+                    foreach(var t in new[]{e,role}){var scaled=t.GetComponent<UIScaledText>();scaled.MinimumBaseSize=14;scaled.Apply();t.textWrappingMode=TextWrappingModes.NoWrap;}
+                }
+                var fresh=CompanionUI.Panel("NewUnlockBadge",art.transform,CompanionUI.Gold,6,6,64,24);
+                CompanionUI.Text("NewUnlockLabel",fresh.transform,"새 동료",12,4,0,60,24,UITheme.TextPrimary,true);
+                fresh.gameObject.SetActive(_newUnlockIds.Contains(unit.id));
+                var rec=CompanionUI.Panel("RecommendBadge",art.transform,Color.white,6,6,64,24,CompanionUI.Teal,2);
+                CompanionUI.Text("RecommendLabel",rec.transform,"★추천",12,5,0,58,24,CompanionUI.Hex("#137A68"),true);
+                rec.gameObject.SetActive(false);
+                var order=CompanionUI.Panel("OrderBadge",art.transform,CompanionUI.Teal,0,6,30,30);
+                order.rectTransform.anchorMin=order.rectTransform.anchorMax=new Vector2(1,1);order.rectTransform.anchoredPosition=new Vector2(-36,-6);
+                var n=CompanionUI.Text("Order",order.transform,"",17,0,0,30,30,Color.white,true);n.alignment=TextAlignmentOptions.Center;
+                order.gameObject.SetActive(false);
+                int captured=unit.id;UIBuild.OnClick(tile.gameObject,()=>OnTileClicked(captured));AddHoverPreview(tile.gameObject,captured);
+                _tiles[unit.id]=tile;_order.Add(unit.id);slot++;
+                if(_hovered==0&&!locked)_hovered=unit.id;
             }
 
-            _sizer.Count = units.Count;
+            _sizer.Count = slot;
             _sizer.Apply();
             _rosterScroll.verticalNormalizedPosition = 1f;
         }
@@ -455,79 +426,35 @@ namespace Managers.UI.Screens
             int picked = manager.Lineup.Count;
 
             SetTitle("출전 캐릭터 선택");
-            _phaseLabel.text = $"함께 여정을 떠날 동료를 선택하세요   {picked} / {MaxParty}";
-            _stepLabel.text = picked < MaxParty
-                ? "1~5명 편성 가능 · 첫 여정은 추천 동료로 5명 편성을 권장합니다"
-                : "5명 편성 완료 · 역할과 스킬을 확인하고 출발하세요";
-
-            foreach (KeyValuePair<int, Image> pair in _tiles)
+            foreach(var pair in _tiles)
             {
-                bool isSelected = manager.Lineup.Any(entry => entry.UnitId == pair.Key);
-                bool isLead = manager.LeadUnitId == pair.Key;
-                if (_tileArts.TryGetValue(pair.Key, out Image tileArt))
-                    tileArt.color = IsLavoisierLocked(pair.Key) ? new Color(.35f, .35f, .35f) : Color.white;
-
-                // 선택 표지는 모든 목록과 같다 — 옅은 군청 면 + 아래 3px 막대. 고르지 않은 후보는 흰 카드로 둔다.
-                UIArtDirection.SelectRow(pair.Value, isSelected, true, 12);
-                if (!isSelected) pair.Value.sprite = UIArtDirection.Sheet(12);
-                TextMeshProUGUI tileName = pair.Value.transform.Find("Name")?.GetComponent<TextMeshProUGUI>();
-                if (tileName != null)
-                {
-                    tileName.color = isSelected ? UITheme.AccentDim : UITheme.TextPrimary;
-                    tileName.fontStyle = isSelected ? FontStyles.Bold : FontStyles.Normal;
-                }
+                int index=manager.Lineup.ToList().FindIndex(entry=>entry.UnitId==pair.Key);
+                bool locked=IsLavoisierLocked(pair.Key),fresh=_newUnlockIds.Contains(pair.Key);
+                pair.Value.sprite=UIShapes.RoundedRect(12,locked?CompanionUI.Hex("#D9DFE8"):Color.white,
+                    fresh?CompanionUI.Gold:index>=0?CompanionUI.Teal:CompanionUI.Hex("#D2D8E3"),fresh||index>=0?3:1);
+                var art=_tileArts[pair.Key];
+                var badge=art.transform.Find("OrderBadge");badge.gameObject.SetActive(index>=0);
+                badge.GetComponentInChildren<TextMeshProUGUI>().text=(index+1).ToString();
+                art.transform.Find("RecommendBadge").gameObject.SetActive(picked>0&&!locked&&!fresh&&index<0&&_recommended.Contains(pair.Key));
             }
-
-            string recommendText = RecommendationSummary();
-            _summary.text = recommendText.Length > 0
-                    ? $"{Colored("추천 조합", UITheme.Accent)}  {recommendText}"
-                    : $"{Colored("편성 가이드", UITheme.Accent)}  서로 다른 역할을 조합해 빈틈을 보완하세요.";
-            _summary.gameObject.SetActive(true);
-            _rosterScroll.viewport.offsetMin = new Vector2(16f, 144f);
             _sizer.Apply();
-
-            RefreshPartyRail(manager);
-
-            // 버튼 상태 — 한 명이라도 고르면 떠날 수 있다.
-            SetButton(_primaryButton, "여정 시작", picked > 0);
-            SetButtonVisible(_backButton, picked > 0);
-            SetButtonVisible(_recommendButton, _recommended.Count > 0);
-            SetButton(_recommendButton, "★ 추천 동료 채우기", !IsRecommendationApplied(manager), onAccent: false);
+            var separator=_grid.Find("LockedDivider") as RectTransform;
+            if(separator!=null)
+            {
+                int open=Candidates().Count(u=>!IsLavoisierLocked(u.id));
+                float rowHeight=_grid.GetComponent<GridLayoutGroup>().cellSize.y+TileGap;
+                CompanionUI.At(separator,0,Mathf.CeilToInt(open/(float)Columns)*rowHeight,1000,36);
+            }
+            SetButton(_primaryButton,"여정 시작",picked>0);
+            _primaryButton.image.sprite=UIShapes.RoundedRect(14,picked>0?CompanionUI.Navy:CompanionUI.Hex("#C9D0DB"));
+            SetButtonVisible(_backButton,true);SetButtonVisible(_recommendButton,true);
+            SetButton(_backButton,"초기화",picked>0,false);
+            SetButton(_recommendButton,"추천 편성",picked==0?Candidates().Any(u=>CharacterSelectionManager.IsUnlocked(u)):_recommended.Count>0&&!IsRecommendationApplied(manager),false);
+            _backShadow.gameObject.SetActive(_backButton.interactable);_recommendShadow.gameObject.SetActive(_recommendButton.interactable);
+            Body.Find("HimikoSelectionHint").gameObject.SetActive(_newUnlockIds.Contains(82));
 
             RefreshPreview();
             PlaceCursor();
-        }
-
-        private void RefreshPartyRail(CharacterSelectionManager manager)
-        {
-            List<CharacterSelectionManager.LineupEntry> entries = manager.Lineup.Take(MaxParty).ToList();
-            for (int i = 0; i < _partySlots.Count; i++)
-            {
-                bool filled = i < entries.Count;
-                CharacterSelectionManager.LineupEntry entry = filled ? entries[i] : null;
-                int id = entry?.UnitId ?? 0;
-                UnitData unit = filled
-                    ? GameManager.Instance?.unitDataList?.units?.FirstOrDefault(candidate => candidate.id == id)
-                    : null;
-
-                Sprite portrait = unit != null ? LoadPortrait(unit.portrait) : null;
-                _partyArts[i].enabled = portrait != null;
-                if (portrait != null) _partyArts[i].sprite = portrait;
-                string variant = "";
-                _partyNames[i].text = filled
-                    ? (manager.LeadUnitId == id ? $"대표 · {UnitName(id)}{variant}" : $"{UnitName(id)}{variant}")
-                    : $"{i + 1}  비어 있음";
-                _partyNames[i].color = filled ? UITheme.TextPrimary : UITheme.TextMuted;
-                // 빈 칸은 초상화 자리가 비어 있어 아래 25%에 놓인 문구가 바닥에 붙어 보였다. 빈 칸만 가운데로 올린다.
-                UIBuild.Anchor(_partyNames[i].rectTransform,
-                    new Vector2(0.02f, filled ? 0.01f : 0f), new Vector2(0.98f, filled ? 0.25f : 1f));
-                // 찬 칸은 흰 카드, 빈 칸은 끼울 자리임이 보이는 옅은 홈. 대표는 이름 앞 "대표"로 구분한다.
-                _partySlots[i].sprite = filled
-                    ? UIArtDirection.Sheet(12)
-                    : UIShapes.RoundedRect(12, new Color(UITheme.Accent.r, UITheme.Accent.g, UITheme.Accent.b, 0.045f),
-                        new Color(UITheme.Accent.r, UITheme.Accent.g, UITheme.Accent.b, 0.16f), 1);
-                _partySlots[i].type = Image.Type.Sliced;
-            }
         }
 
         private void RefreshPreview()
@@ -565,11 +492,7 @@ namespace Managers.UI.Screens
             Color element = Effects.Vfx.ElementPalette.PastelColorFor(Effects.Vfx.ElementPalette.Parse(unit.element));
             _previewGlow.sprite = UIShapes.Glow(128, new Color(element.r, element.g, element.b, 0.30f));
             _previewGlow.enabled = portrait != null;
-            UnitTagCatalog.BuildChips(_tagStrip,
-                IsLavoisierLocked(unit.id)
-                    ? System.Array.Empty<UnitTagCatalog.Definition>()
-                    : UnitTagCatalog.Resolve(unit.archetypeTags),
-                UITheme.Accent);
+            _previewGlow.enabled = false;
             // 스탯 한 줄: Lv.1 공격 · 방어 · 속도. 롤처럼 기초값만 보여 주고 자세한 성장은 자료실에 맡긴다.
             string statText = $"공격 {unit.atkBase:0} · 방어 {unit.defBase:0} · 체력 {unit.hpBase:0} · 속도 {unit.speedBase:0}";
             var lines = new List<string>();
@@ -579,11 +502,13 @@ namespace Managers.UI.Screens
                 string summary = end >= 0 ? unit.tagline.Substring(0, end + 1) : unit.tagline;
                 lines.Add(Colored(summary, UITheme.TextPrimary));
             }
-            lines.Add($"{ElementName(unit.element)}   {statText}");
+            lines.Add(statText);
 
             if (IsLavoisierLocked(unit.id))
                 lines.Add(Colored(RoleText(unit), UITheme.TextMuted));
-            _previewInfo.text = string.Join("\n", lines);
+            _previewInfo.text = string.Join("\n\n", lines);
+            CompanionUI.At(_previewInfo.rectTransform,0,538,652,132);
+            CompanionUI.At(_detailButton.image.rectTransform,0,680,652,48);
             RefreshCardSelector(unit);
         }
 
@@ -609,7 +534,7 @@ namespace Managers.UI.Screens
         {
             _previewSlot.gameObject.SetActive(!_detailMode);
             _previewInfo.gameObject.SetActive(!_detailMode);
-            _tagStrip.gameObject.SetActive(!_detailMode);
+            _tagStrip.gameObject.SetActive(false);
             _cardLabel.gameObject.SetActive(false);
             _previousCardButton.gameObject.SetActive(false);
             _nextCardButton.gameObject.SetActive(false);
@@ -621,7 +546,7 @@ namespace Managers.UI.Screens
                 _previewName.rectTransform.offsetMin = new Vector2(24f, -94f);
                 _previewName.rectTransform.offsetMax = new Vector2(-24f, -48f);
             }
-            else AnchorFooter(_previewName.rectTransform, 234f, 278f);
+            else CompanionUI.At(_previewName.rectTransform,0,482,652,44);
 
             TextMeshProUGUI label = _detailButton.GetComponentInChildren<TextMeshProUGUI>();
             if (label != null) label.text = _detailMode ? "요약 보기  [Q]" : "기술 보기  [Q]";
@@ -857,7 +782,8 @@ namespace Managers.UI.Screens
             {
                 text.text = label;
                 text.color = !interactable ? UITheme.TextMuted
-                    : onAccent ? UITheme.TextOnAccent : UITheme.TextPrimary;
+                    : onAccent ? UITheme.TextOnAccent : CompanionUI.Navy;
+                if(!onAccent&&!interactable)text.color=CompanionUI.Hex("#596374");
             }
         }
 
@@ -868,7 +794,7 @@ namespace Managers.UI.Screens
         /// 먼저 담고, 빈자리는 최초 로스터만 쓰는 대체 조합으로 채운다. 해금이 덜 된 계정에서도
         /// 네 자리가 비지 않게 하려는 것이다.
         /// </summary>
-        private void BuildRecommendation(int leadUnitId)
+        private void BuildRecommendation(int leadUnitId, bool fillWithoutEntry = false)
         {
             _recommended.Clear();
             _recommendReason = "";
@@ -876,7 +802,7 @@ namespace Managers.UI.Screens
             if (leadUnitId <= 0) return;
 
             SynergyRecommendationData entry = SynergyCatalog.RecommendationFor(leadUnitId);
-            if (entry == null) return;
+            if(entry==null&&!fillWithoutEntry)return;
 
             var available = new HashSet<int>(Candidates()
                 .Where(unit => !IsLavoisierLocked(unit.id) && unit.id != leadUnitId)
@@ -885,15 +811,26 @@ namespace Managers.UI.Screens
             IEnumerable<int> Pick(SynergyLineupData lineup) =>
                 lineup?.members?.Where(available.Contains) ?? Enumerable.Empty<int>();
 
-            foreach (int id in Pick(entry.best).Concat(Pick(entry.basic)))
+            foreach (int id in Pick(entry?.best).Concat(Pick(entry?.basic)))
             {
                 if (_recommended.Count >= MaxParty - 1) break;
                 if (!_recommended.Contains(id)) _recommended.Add(id);
             }
 
+            // 잠금 때문에 지정 조합이 비면 같은 역할 데이터로 빈 자리를 채운다.
+            // 지정 후보 우선순위는 유지하고, 회복·방호·지원·딜러 순으로 열린 동료를 보충한다.
+            int RolePriority(int id)=>CompanionUI.Role(id) switch {"치유"=>0,"방호"=>1,"지원"=>2,_=>3};
+            foreach(int id in available.Where(id=>!_recommended.Contains(id)).OrderBy(RolePriority).ThenBy(SortOrder))
+            {
+                if(_recommended.Count>=MaxParty-1)break;
+                _recommended.Add(id);
+            }
+
             // 고점 조합이 통째로 들어갔으면 그 이유를, 아니면 대체 조합의 이유를 보여 준다.
-            bool bestComplete = entry.best?.members != null && entry.best.members.All(available.Contains);
-            SynergyLineupData shown = bestComplete ? entry.best : entry.basic ?? entry.best;
+            bool bestComplete = entry?.best?.members != null && entry.best.members.All(available.Contains);
+            SynergyLineupData shown = bestComplete ? entry.best : entry?.basic ?? entry?.best;
+            if (GameManager.Instance?.unitDataList?.units?.Any(unit =>
+                unit != null && !unit.enabled && shown?.members?.Contains(unit.id) == true) == true) return;
             _recommendReason = shown?.reason?.Trim() ?? "";
             _recommendArchetype = string.IsNullOrWhiteSpace(shown?.archetype)
                 ? ""
@@ -904,7 +841,14 @@ namespace Managers.UI.Screens
         private void ApplyRecommendation()
         {
             CharacterSelectionManager manager = CharacterSelectionManager.Instance;
-            if (manager == null || _recommended.Count == 0) return;
+            if (manager == null) return;
+
+            if(manager.Lineup.Count==0)
+            {
+                var seed=Candidates().FirstOrDefault(CharacterSelectionManager.IsUnlocked);
+                if(seed==null)return;
+                manager.AddHero(seed.id);BuildRecommendation(seed.id,true);RebuildGrid();
+            }
 
             int lead = manager.LeadUnitId;
             foreach (int id in Companions(manager)) manager.RemoveHero(id);
@@ -971,8 +915,18 @@ namespace Managers.UI.Screens
             // 해금한 캐릭터와, 해금 조건이 적힌 미해금 캐릭터(회색 타일)를 함께 띄운다.
             return units
                 .Where(unit => CharacterSelectionManager.IsUnlocked(unit) || CharacterSelectionManager.IsPendingUnlock(unit))
-                .OrderBy(unit => unit.id)
+                .OrderBy(unit => _newUnlockIds.Contains(unit.id)?0:CharacterSelectionManager.IsUnlocked(unit)?1:2)
+                .ThenBy(unit => SortOrder(unit.id))
+                .ThenBy(unit=>unit.id)
                 .ToList();
+        }
+
+        private static int SortOrder(int id)
+        {
+            int start=System.Array.IndexOf(new[]{81,101,4,3,1,64,160},id);
+            if(start>=0)return start;
+            int unlocked=SaveSystem.LoadTrainedCharacters().unlockedStarterUnitIds.IndexOf(id);
+            return unlocked>=0?7+unlocked:1000+id;
         }
 
         private static Sprite LoadPortrait(string spriteName)
@@ -1016,6 +970,7 @@ namespace Managers.UI.Screens
         /// 열·행 수가 부풀고 칸이 실제보다 작게 잡힌다.
         /// </summary>
         public int Count;
+        public int BreakAfter=-1;
 
         private GridLayoutGroup _layout;
         private RectTransform _rect;
@@ -1094,7 +1049,7 @@ namespace Managers.UI.Screens
 
             if (ScrollContent)
             {
-                float contentHeight = rows * (side + CaptionHeight) + Gap * (rows - 1) + _layout.padding.vertical;
+                float contentHeight = rows * (side + CaptionHeight) + Gap * (rows - 1) + _layout.padding.vertical + (BreakAfter>=0?48:0);
                 if (!Mathf.Approximately(_rect.sizeDelta.y, contentHeight))
                     _rect.sizeDelta = new Vector2(_rect.sizeDelta.x, contentHeight);
             }
@@ -1106,6 +1061,19 @@ namespace Managers.UI.Screens
                 _layout.cellSize = new Vector2(side, side + CaptionHeight);
             }
 
+
+            if(BreakAfter>=0)
+            {
+                _layout.enabled=false;
+                int i=0;int breakRow=Mathf.CeilToInt(BreakAfter/(float)columns);
+                foreach(Transform child in _rect)
+                {
+                    if(child.GetComponent<LayoutElement>()?.ignoreLayout==true||!child.gameObject.activeSelf)continue;
+                    int row=i/columns;
+                    CompanionUI.At((RectTransform)child,(i%columns)*(side+Gap),row*(side+CaptionHeight+Gap)+(row>=breakRow?48:0),side,side+CaptionHeight);
+                    i++;
+                }
+            }
 
             _appliedWidth = width;
             _appliedViewportHeight = viewportHeight;

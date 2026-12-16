@@ -5,7 +5,7 @@ namespace Core
     /// <summary>
     /// 정적 세이브 시스템. PlayerPrefs에 JSON으로 런 데이터를 저장/불러오기.
     /// </summary>
-    public static class SaveSystem
+    public static partial class SaveSystem
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         // 디버그 세션의 저장소. <b>쓰기만 격리되고 읽기는 copy-on-write다</b> —
@@ -30,7 +30,8 @@ namespace Core
                 Debug.LogWarning("[SaveSystem] 디버그 세션이 아닌데 빈 계정 시드를 요청했다 — 무시한다.");
                 return;
             }
-            DebugStrings[KeyTrainedCharacters] = JsonUtility.ToJson(new TrainedCharacterCollection());
+            DebugStrings[KeyTrainedCharacters] = JsonUtility.ToJson(new TrainedCharacterCollection { starterSwap20261129Applied = true });
+            DebugStrings[KeyAchievements] = "";
             DebugStrings[KeyJson] = "";
             DebugInts[KeyExists] = 0;
             Debug.Log("[SaveSystem] 디버그 계정을 비웠다 — 해금·완주 기록 없음에서 출발한다.");
@@ -71,6 +72,20 @@ namespace Core
 #endif
             PlayerPrefs.Save();
         }
+        // 단위 상태를 읽는 검사도 실제 런 로더와 동일한 누락/명시적0 구분을 사용한다.
+        internal static UnitSaveData ReadUnitRunState(string json)
+        {
+            var data = JsonUtility.FromJson<UnitSaveData>(json);
+            RestoreCommandSlotPresence(data, Newtonsoft.Json.Linq.JObject.Parse(json));
+            return data;
+        }
+        private static void RestoreCommandSlotPresence(UnitSaveData data, Newtonsoft.Json.Linq.JToken source)
+        {
+            if (data == null) return;
+            var slots = source?["commandSpellSlots"];
+            data.commandSpellSlots = slots is Newtonsoft.Json.Linq.JObject ? slots.ToObject<SpellSlotSaveData>() : null;
+        }
+
         private const string KeyJson   = "NTL_RunSave";
         private const string KeyExists = "NTL_HasSave";
         // 2026-09 전면 개편으로 유닛 ID의 뜻이 바뀌었다. 옛 해금 기록이 새 로스터에 비치지 않게 키를 새로 쓴다.
@@ -86,6 +101,7 @@ namespace Core
         /// <summary>현재 런 상태를 JSON으로 PlayerPrefs에 저장</summary>
         public static void SaveRun(RunSaveData data)
         {
+            LoadTrainedCharacters();
             string json = JsonUtility.ToJson(data, prettyPrint: false);
             WriteString(KeyJson, json);
             WriteInt(KeyExists, 1);
@@ -103,8 +119,16 @@ namespace Core
             }
             string json = ReadString(KeyJson, "{}");
             RunSaveData data;
-            try { data = JsonUtility.FromJson<RunSaveData>(json); }
-            catch (System.ArgumentException)
+            try
+            {
+                data = JsonUtility.FromJson<RunSaveData>(json);
+                // JsonUtility가 누락된 inline 객체도 remaining=0으로 만들므로 원문 존재 여부를 확인한다.
+                var heroes = Newtonsoft.Json.Linq.JObject.Parse(json)["heroUnits"] as Newtonsoft.Json.Linq.JArray;
+                if (data?.heroUnits != null && heroes != null)
+                    for (int i = 0; i < data.heroUnits.Count && i < heroes.Count; i++)
+                        RestoreCommandSlotPresence(data.heroUnits[i], heroes[i]);
+            }
+            catch (System.Exception error) when (error is System.ArgumentException or Newtonsoft.Json.JsonException)
             {
                 // 원본은 보존한다. 손상된 JSON 때문에 메인 메뉴/이어하기 전체가 중단되지는 않는다.
                 Debug.LogWarning("[SaveSystem] 저장 JSON이 손상되어 불러오지 못했습니다. 원본 저장은 보존합니다.");
@@ -154,19 +178,27 @@ namespace Core
         internal static void UpgradeProgression(RunSaveData data)
         {
             if (data == null) return;
-            if (data.version == 15)
+            if (data.version is < 15 or > 18) return;
+            if (data.version <= 17)
             {
-                data.currentStage = Managers.ProgressionLayout.FromLegacyEightSlot(data.currentStage);
+                // v15는 이미 8칸, v16~17은 매4묶음에 9/10 슬롯이 있었다.
+                data.currentStage = data.version == 15 ? Mathf.Max(1, data.currentStage)
+                    : Managers.ProgressionLayout.FromCheckpointStage(data.currentStage);
                 data.currentRound = Managers.ProgressionLayout.ThemeOf(data.currentStage);
-                data.version = 16;
+                data.currentThemeId = Managers.ProgressionLayout.BaiumThemeId;
+                // 비활성 사건의 예약만 버리고 이미 얻은 캐릭터/재화/사건 기록은 그대로 둔다.
+                data.pendingEventIds?.Clear();
+                data.version = 18;
             }
-            // 생명력 필드만 무시한다. 회복·재추첨 없이 나머지 스냅샷을 보존한다.
-            if (data.version == 16) data.version = 17;
+            // 기존 런은 끝날 때까지 5테마 순환을 유지한다. 누적 층·내용 슬롯·적 레벨은 옮기지 않는다.
+            data.themeRotationIds = new() { 24, 23, 21, 25, 26 };
+            data.version = 19;
         }
 
         /// <summary>저장 데이터 삭제 (게임오버 또는 런 완료 시)</summary>
         public static void DeleteSave()
         {
+            LoadTrainedCharacters();
             WriteString(KeyJson, "");
             WriteInt(KeyExists, 0);
             Flush();
@@ -178,13 +210,45 @@ namespace Core
         {
             string json = ReadString(KeyTrainedCharacters, "");
             TrainedCharacterCollection data;
+            bool accountParsed = true;
             try { data = string.IsNullOrEmpty(json) ? new TrainedCharacterCollection() : JsonUtility.FromJson<TrainedCharacterCollection>(json); }
             catch (System.ArgumentException)
             {
                 Debug.LogWarning("[SaveSystem] 계정 JSON이 손상되어 기본 계정으로 표시합니다. 원본 저장은 보존합니다.");
                 data = new TrainedCharacterCollection();
+                accountParsed = false;
             }
-            return Normalize(data);
+            data = Normalize(data);
+            // 손상 JSON은 위 catch에서 원본을 보존한다. 이관 결과로 덮어쓰지 않는다.
+            if (!string.IsNullOrEmpty(json) && !accountParsed) return data;
+            if (!data.starterSwap20261129Applied)
+            {
+                var achievements = ReadLegacyAchievementEvidence();
+                bool played = !string.IsNullOrEmpty(json) || HasSave() ||
+                    !string.IsNullOrEmpty(ReadString(KeyJson, "")) || achievements ||
+                    Managers.DataManager.LoadEnemyDataList()?.enemies?.Exists(e => e != null && HasDefeatedBoss(e.id)) == true;
+                UpgradeStarterRoster(data, played);
+                SaveTrainedCharacterCollection(data);
+            }
+            return data;
+        }
+
+        // 새 계정 판정도 한 번 저장한다. 이후 생긴 실적을 옛 계정으로 오인하지 않는다.
+        internal static void UpgradeStarterRoster(TrainedCharacterCollection data, bool played)
+        {
+            if (data.starterSwap20261129Applied) return;
+            if (played && !data.unlockedStarterUnitIds.Contains(21)) data.unlockedStarterUnitIds.Add(21);
+            data.starterSwap20261129Applied = true;
+        }
+
+        private static bool ReadLegacyAchievementEvidence()
+        {
+            AchievementAccount account;
+            try { account = JsonUtility.FromJson<AchievementAccount>(ReadString(KeyAchievements, "")); }
+            catch (System.ArgumentException) { return false; }
+            return account?.selectionHighlightIds?.Count > 0 || account?.entries?.Exists(e => e != null &&
+                (e.current > 0 || e.completed || e.rewardClaimed || e.presentationSeen || e.acknowledged ||
+                 e.countedRunIds?.Count > 0)) == true;
         }
 
         public static void AcknowledgeCharacterUnlock(int unitId)
@@ -235,6 +299,7 @@ namespace Core
         /// <summary>최초 기록이면 true. 이미 격파한 보스라면 false.</summary>
         public static bool MarkBossDefeated(int bossId)
         {
+            LoadTrainedCharacters();
             if (bossId <= 0 || HasDefeatedBoss(bossId)) return false;
             WriteInt(KeyBossDefeatedPrefix + bossId, 1);
             Flush();
@@ -247,7 +312,7 @@ namespace Core
             data ??= new TrainedCharacterCollection();
             data.unlockedStarterUnitIds ??= new System.Collections.Generic.List<int>();
             data.pendingCharacterUnlockIds ??= new System.Collections.Generic.List<int>();
-            data.unlockedStarterUnitIds.Sort();
+            // 추가된 순서를 편성 화면의 해금 순서로 보존한다. 기존 저장 ID는 재배열하지 않는다.
             return data;
         }
         private static void SaveTrainedCharacterCollection(TrainedCharacterCollection data)

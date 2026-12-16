@@ -171,7 +171,7 @@ namespace Managers.UI.DevTools
                 {
                     events++;game.SkipEventDialogue();
                     var ev=(StageEventData)typeof(GameManager).GetField("currentStageEvent",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(game);
-                    if(ev!=null){var choice=ev.choices.FirstOrDefault(c=>c.battleEnemyId==0&&c.grantUnitId==0);if(choice!=null)game.SelectEventChoice(choice.id);game.CompleteEventStage();}
+                    if(ev!=null){var choice=ev.choices.FirstOrDefault(c=>c.battleEnemyId==0&&c.grantUnitId==0);if(choice!=null)game.SelectEventChoice(choice.id);game.CancelRecruitForRoster(); game.CompleteEventStage();}
                     yield return WaitUnscaled(.12f);
                 }
                 yield return null;

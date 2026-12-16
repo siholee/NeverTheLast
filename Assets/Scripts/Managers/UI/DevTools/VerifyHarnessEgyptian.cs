@@ -26,7 +26,7 @@ namespace Managers.UI.DevTools
             var blood=set.ActivePassiveCodes.OfType<SetDesertBlood>().Single();
             void Check(string label,bool ok)=>YvCheck(label,"충족",ok?"충족":"미충족",ok);
             CfStats(set,"세트",1340,110,86,5.5f,90,6,70,5,74,5,94,120);
-            CfStats(isis,"이시스",1320,112,45,3,65,4.5f,100,7.2f,82,5.8f,96,140);
+            CfStats(isis,"이시스",1320,112,45,3,65,4.5f,100,7.2f,82,5.8f,96,120);
             CfStats(horus,"호루스",980,85,58,3.5f,90,6,50,4,70,5,108,100);
             Check("신규3인 원화·팩토리",new[]{set,isis,horus}.All(x=>x.ActiveNormalCode!=null&&x.ActiveUltimateCode!=null&&Helpers.SpriteResource.LoadPortrait(x.PortraitPath,out _)!=null));
             Check("자료실 출혈·소환·초월기 용어",GameGuideCatalog.Find("bleed")!=null&&GameGuideCatalog.Find("summon")!=null&&GameGuideCatalog.Find("ultimate")!=null);
@@ -51,7 +51,7 @@ namespace Managers.UI.DevTools
             foreach(var foe in AliveEnemies())foe.ResetCombatElements();
             int shield=isis.ShieldCurr;
             yield return NordAction(isis,Kind.Normal,s=>s.AdvanceAction(isis,1));
-            Check("이시스 전체 방270% 보호막",AliveAllies().All(x=>x.ShieldCurr>=Mathf.RoundToInt(isis.DefCurr*2.70f)));
+            Check("이시스 전체 방200% 보호막",AliveAllies().All(x=>x.ShieldCurr>=Mathf.RoundToInt(isis.DefCurr*2.00f)));
             int delta=isis.ShieldCurr-shield;shield=isis.ShieldCurr;
             YvAddTestStatus(isis,99911,"egypt_hp",new StatModifierEffect(BaseEnums.StatType.MaxHp,5000));
             yield return NordAction(isis,Kind.Normal,s=>s.AdvanceAction(isis,1));
@@ -155,7 +155,13 @@ namespace Managers.UI.DevTools
         {
             _yvFailures.Clear();_cfActionIdSequence=0;bool enabled=true;
             yield return YvPrepareScene(config,x=>enabled=x);DebugMode.AllyInvincible=false;DebugMode.EnemyInvincible=false;
-            var isis=CfAlly(125);var thoth=CfAlly(124);var pyg=CfAlly(20);var uchi=CfAlly(180);var writer=CfAlly(10);
+            var isis=CfAlly(125);
+            YvCheck("이시스 데이터 마나120·고유 피해0.5", "120/0.5", $"{isis.ManaMax}/{GameManager.Instance.unitDataList.units.Single(u=>u.id==125).damageOutputMultiplier}", isis.ManaMax==120 && Mathf.Approximately(GameManager.Instance.unitDataList.units.Single(u=>u.id==125).damageOutputMultiplier,.5f));
+            var thoth=CfAlly(124);var pyg=CfAlly(20);var uchi=CfAlly(180);var writer=CfAlly(10);
+            var damageTarget=AliveEnemies().First();
+            var summonDamage=new DamageContext(isis,100,BaseEnums.CodeType.Normal,new(){DamageTag.SummonAttack});
+            YvCheck("이시스 수호령·태양 단계 명의 피해0.5", ".5", isis.HostileDamageMultiplier(damageTarget,summonDamage).ToString(),
+                Mathf.Approximately(isis.HostileDamageMultiplier(damageTarget,summonDamage),.5f)&&Summons.Of(isis).All(g=>Mathf.Approximately(g.HostileDamageMultiplier(damageTarget,summonDamage),.5f)));
             var records=thoth.ActivePassiveCodes.OfType<ThothLivingRecords>().Single();var language=writer.ActivePassiveCodes.OfType<ShakespeareLanguage>().Single();
             void Check(string label,bool ok)=>YvCheck(label,"충족",ok?"충족":"미충족",ok);
             var scribe=records.SummonScribe();for(int i=0;i<3;i++)Summons.Create(uchi);

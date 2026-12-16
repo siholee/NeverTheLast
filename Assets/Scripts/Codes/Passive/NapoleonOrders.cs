@@ -17,7 +17,7 @@ namespace Codes.Passive
     ///
     ///   · 전투 시작 때 자신의 행동 게이지가 25% 앞당겨진다. 스케줄러가 라운드 시작 패시브 <b>뒤에</b> 행동치를 초기화하므로
     ///     직접 AdvanceAction하지 않고 자기 오라의 <see cref="BaseEffect.RoundStartActionAdjustment"/>로 넘긴다.
-    ///   · 필드에 있는 동안 아군 전원(자신 포함)의 일반 공격 피해 +15%. 일반 공격 태그가 붙은 직접 피해만 받으며
+    ///   · 필드에 있는 동안 아군 전원(자신 포함)의 일반 공격 피해 +20%. 일반 공격 태그가 붙은 직접 피해만 받으며
     ///     지휘 사격 · 수리야의 석양처럼 일반 공격 판정을 받는 특수행동 피해도 포함한다. 소환수 피해는 소환자 명의라 소환자의 오라를 쓴다.
     ///   · 오라는 같은 키 하나라 겹치지 않고, 나폴레옹이 쓰러지거나 라운드가 끝나면 걷힌다.
     /// </summary>
@@ -26,7 +26,7 @@ namespace Codes.Passive
         public const int AuraStatusId = 71611;
         public const string AuraKey = "napoleon_grand_army";
         public const float OpeningAdvance = 0.25f;
-        public const float NormalAttackBonus = 0.15f;
+        public const float NormalAttackBonus = 0.20f;
 
         private readonly List<Unit> _auraHolders = new();
         private Action<EventContext> _onDeath;
@@ -44,7 +44,7 @@ namespace Codes.Passive
         {
             if (Caster == null || _working) return;
             _working = true;
-            _onDeath = _ => ClearAura();
+            _onDeath = _ => StopCode();
             Caster.AddListener(BaseEnums.UnitEventType.OnDeath, _onDeath);
             ActionScheduler.AnyActionStarted += OnAnyActionStarted;
             ApplyAura();
@@ -70,7 +70,7 @@ namespace Codes.Passive
                 if (ally.HasStatusKey(AuraKey)) continue;
                 UnitStatus aura = BuffStatus.Create(AuraStatusId, AuraKey, CodeName, Caster, ally,
                     new GrandArmyEffect(Caster), duration: 0, isBeneficial: true,
-                    description: "나폴레옹이 필드에 있는 동안 일반 공격 피해 +15%.");
+                    description: "나폴레옹이 필드에 있는 동안 일반공격 피해 +20%.");
                 if (ally.TryAddStatus(aura) && !_auraHolders.Contains(ally)) _auraHolders.Add(ally);
             }
         }
@@ -88,7 +88,7 @@ namespace Codes.Passive
             if (unit != null && unit.IsEnemy == Caster?.IsEnemy && !unit.IsSummon && !unit.HasStatusKey(AuraKey)) ApplyAura();
         }
 
-        /// <summary>대육군의 지휘 — 보유자의 일반 공격 피해 +15%, 나폴레옹 본인은 개전 행동 게이지 25% 선행.</summary>
+        /// <summary>대육군의 지휘 — 보유자의 일반 공격 피해 +20%, 나폴레옹 본인은 개전 행동 게이지 25% 선행.</summary>
         private sealed class GrandArmyEffect : BaseEffect
         {
             private readonly Unit _napoleon;

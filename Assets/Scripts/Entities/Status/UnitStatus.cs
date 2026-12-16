@@ -1,3 +1,4 @@
+using Helpers;
 using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
@@ -87,6 +88,10 @@ namespace Entities.Status
         /// 효과 명중(특수공격력 대 특수방어력)을 이미 따로 굴렸는가. 참이면 상태를 붙일 때 다시 굴리지 않는다.
         /// </summary>
         public bool SkipEffectHitRoll { get; set; }
+        /// <summary>전투 규칙 상태. 일반 해제·정화는 거부하고 사망·전투 정리에서만 제거한다.</summary>
+        public bool IsBattleRule { get; set; }
+        /// <summary>단일 규칙 상태의 표시 중첩. -1이면 기존 상태 개수 표시를 사용한다.</summary>
+        public int DisplayStackCount { get; set; } = -1;
         /// <summary>이번 부여가 실제 추가·갱신을 끝냈는가. 명중/저항/중복 무시는 거짓.</summary>
         internal bool ApplicationSucceeded { get; set; }
 
@@ -278,7 +283,7 @@ namespace Entities.Status
                 }
             }
             
-            Debug.Log($"[상태] {Owner.UnitName}에게 '{StatusName}' 상태 적용 (지속: {Duration}턴, 효과 수: {Effects.Count})");
+            DevLog.Log($"[상태] {Owner.UnitName}에게 '{StatusName}' 상태 적용 (지속: {Duration}턴, 효과 수: {Effects.Count})");
         }
         
         /// <summary>
@@ -310,7 +315,7 @@ namespace Entities.Status
                 }
             }
             
-            Debug.Log($"[상태] {Owner.UnitName}에게서 '{StatusName}' 상태 제거");
+            DevLog.Log($"[상태] {Owner.UnitName}에게서 '{StatusName}' 상태 제거");
         }
         
         /// <summary>

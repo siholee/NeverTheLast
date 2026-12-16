@@ -14,6 +14,59 @@ namespace Managers
         public static RunManager Instance { get; private set; }
 
         public bool RunActive { get; private set; }
+        public int LastClassBossStage { get; private set; }
+        private const int LastGrowthStage = (Unit.MaxClassLevel - 1) * RoundManager.EncountersPerTheme;
+        public int ClassCap => Mathf.Min(1 + LastClassBossStage / RoundManager.EncountersPerTheme, Unit.MaxClassLevel);
+
+        internal bool HasClassReward(RoundManager rounds) => RunActive && ClassCap < Unit.MaxClassLevel &&
+            rounds != null && rounds.IsCurrentBossStage && !rounds.IsCurrentFixedBossStage &&
+            rounds.Stage > LastClassBossStage;
+
+        internal void AwardClassLevel(RoundManager rounds, Action complete)
+        {
+            if (!HasClassReward(rounds)) { complete(); return; }
+            LastClassBossStage = rounds.Stage;
+            ClassGrowthScreen.Open(GridManager.Instance.heroList, ClassCap, complete);
+        }
+        private string _achievementRunId;
+        private bool _achievementEligible;
+        private int _pendingAllyDotApplications;
+        private bool _achievementBattleActive;
+        private string _achievementBattleId;
+
+        public void BeginAchievementBattle(string eventId = null)
+        {
+            _pendingAllyDotApplications = 0;
+            _achievementBattleActive = RunActive;
+            _achievementBattleId = string.IsNullOrEmpty(_achievementRunId) ? null :
+                _achievementRunId + ":dot:" + GameManager.Instance?.RoundManager?.Stage + ":" + eventId;
+        }
+
+        private void OnAchievementNegativeStatus(Entities.Unit grantor, Entities.Unit target, Entities.Status.UnitStatus status)
+        {
+            if (!_achievementBattleActive || !RunActive || !_achievementEligible || grantor == null || grantor.IsEnemy ||
+                target == null || !target.IsEnemy || status?.Effects == null || !status.Effects.Any(e => e.EffectObject?.IsDamageOverTime == true)) return;
+            if (_pendingAllyDotApplications < int.MaxValue) _pendingAllyDotApplications++;
+        }
+
+        public void FlushAchievementBattle()
+        {
+            if (!_achievementBattleActive) return;
+            _achievementBattleActive = false;
+            // 전투 직전 저장을 재개해도 같은 전투의 진행을 중복 가산하지 않는다.
+            AchievementSystem.RecordAllyDamageOverTimeApplied(_achievementBattleId, _pendingAllyDotApplications, _achievementEligible);
+            _pendingAllyDotApplications = 0;
+        }
+        private readonly List<int> _departureUnitIds = new();
+
+        public void RecordDeparture(IEnumerable<int> ids)
+        {
+            if (!RunActive || _departureUnitIds.Count > 0) return;
+            _departureUnitIds.AddRange(ids.Distinct());
+        }
+
+        private void RecordAchievementEnd() => AchievementSystem.RecordRunEnded(
+            _achievementRunId, _departureUnitIds, _achievementEligible);
 
         private readonly HashSet<string> _triggeredEventIds = new();
 
@@ -32,6 +85,7 @@ namespace Managers
             {
                 Instance = this;
                 DontDestroyOnLoad(gameObject);
+                Unit.AnyNegativeStatusGranted += OnAchievementNegativeStatus;
             }
             else
             {
@@ -41,21 +95,32 @@ namespace Managers
 
         private void OnDestroy()
         {
+            Unit.AnyNegativeStatusGranted -= OnAchievementNegativeStatus;
             if (Instance == this)
             {
                 Instance = null;
             }
         }
 
-        public void StartRun(bool clearSavedRun = true)
+        public void StartRun(bool clearSavedRun = true, bool achievementEligible = false)
         {
+            LastClassBossStage = 0;
             RunActive = true;
+            _achievementRunId = Guid.NewGuid().ToString("N");
+            _achievementEligible = achievementEligible;
+            _achievementBattleActive = false;
+            _pendingAllyDotApplications = 0;
+            _departureUnitIds.Clear();
             _triggeredEventIds.Clear();
+            GameManager.Instance?.RoundManager?.RestoreThemeRotation(null);
             if (clearSavedRun) SaveSystem.DeleteSave();
         }
 
         public void EndFailedRun()
         {
+            if (RunActive) RecordAchievementEnd();
+            _achievementBattleActive = false;
+            _pendingAllyDotApplications = 0;
             RunActive = false;
             SaveSystem.DeleteSave();
         }
@@ -104,7 +169,15 @@ namespace Managers
         private void RestoreRun(RunSaveData save)
         {
             SaveSystem.UpgradeProgression(save);
+            int previousBoss = ProgressionLayout.StageOf(ProgressionLayout.ThemeOf(save.currentStage), 1) - 1;
+            LastClassBossStage = Mathf.Min(LastGrowthStage, save.lastClassBossStage > 0 ? save.lastClassBossStage : previousBoss);
             RunActive = true;
+            _achievementRunId = save.achievementRunId;
+            _achievementEligible = save.achievementEligible;
+            _achievementBattleActive = false;
+            _pendingAllyDotApplications = 0;
+            _departureUnitIds.Clear();
+            _departureUnitIds.AddRange(save.departureUnitIds ?? new List<int>());
             GameManager.Instance.KillCount = save.killCount;
             RestoreInventory(save);
             _triggeredEventIds.Clear();
@@ -114,6 +187,7 @@ namespace Managers
             }
 
             RoundManager roundManager = GameManager.Instance.RoundManager;
+            roundManager.RestoreThemeRotation(save.themeRotationIds);
             roundManager.InitializeStage(Mathf.Max(1, save.currentStage));
 
             // 편성을 짜기 전에 테마부터 되돌린다. LoadRound가 테마를 보고 적을 세우므로
@@ -126,6 +200,7 @@ namespace Managers
             RestoreHeroes(save.heroUnits);
             roundManager.LoadRound(Mathf.Max(1, save.currentStage));
 
+            GameManager.Instance.RestoreThemeStory(save);
             GameManager.Instance.EnterNextStageAfterLoad();
             GameManager.Instance.RestorePreparationState(
                 save.restUsedThisPreparation,
@@ -148,6 +223,7 @@ namespace Managers
             bool hasNextRound = GameManager.Instance.RoundManager.TryLoadNextRound();
             if (!hasNextRound)
             {
+                RecordAchievementEnd();
                 RunActive = false;
                 SaveSystem.DeleteSave();
                 GameManager.Instance.gameState = BaseClasses.BaseEnums.GameState.RunComplete;
@@ -164,7 +240,12 @@ namespace Managers
         /// <summary>새 테마 진입은 전원 부활·완전 회복의 안전 지점이다. 초월 자원은 기존처럼 비운다.</summary>
         private static void RecoverPartyOnThemeTransition(int previousRound)
         {
-            if (GameManager.Instance.RoundManager.Round == previousRound) return;
+            if (GameManager.Instance.RoundManager.Round == previousRound ||
+                GameManager.Instance.RoundManager.CurrentThemeHasTag("Baium") ||
+                GameManager.Instance.RoundManager.CurrentThemeHasTag("Legion") ||
+                GameManager.Instance.RoundManager.CurrentThemeHasTag("Odyssey") ||
+                GameManager.Instance.RoundManager.CurrentThemeHasTag("Japan") ||
+                GameManager.Instance.RoundManager.CurrentThemeHasTag("Colosseum")) return;
 
             GameManager.Instance.RecoverPartyForThemeTransition();
         }
@@ -187,6 +268,13 @@ namespace Managers
             var roundManager = GameManager.Instance.RoundManager;
             return new RunSaveData
             {
+                lastClassBossStage = LastClassBossStage,
+                achievementRunId = _achievementRunId,
+                achievementEligible = _achievementEligible,
+                departureUnitIds = _departureUnitIds.ToList(),
+                pendingThemeStoryId = GameManager.Instance.PendingThemeStoryId,
+                themeStoryCompanion = GameManager.Instance.ThemeStoryCompanion,
+                themeStoryDeclined = GameManager.Instance.ThemeStoryDeclined,
                 currentStage = roundManager?.Stage ?? 1,
                 currentRound = roundManager?.Round ?? 1,
                 killCount = GameManager.Instance.KillCount,
@@ -201,6 +289,7 @@ namespace Managers
                 heroUnits = BuildHeroSaveData(),
                 triggeredEventIds = _triggeredEventIds.ToList(),
                 currentThemeId = roundManager?.CurrentThemeId ?? 0,
+                themeRotationIds = roundManager?.CaptureThemeRotation() ?? new List<int>(),
                 pendingEventIds = GameManager.Instance.EventScheduler?.BuildSaveData() ?? new List<string>(),
                 valuables = GameManager.Instance.inventoryManager?.Valuables?.ToList() ?? new List<ValuableHolding>(),
             };

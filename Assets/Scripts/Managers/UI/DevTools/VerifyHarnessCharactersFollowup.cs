@@ -320,7 +320,7 @@ namespace Managers.UI.DevTools
             }
 
             // ── 1. 스탯 · 데이터 ──
-            CfStats(napoleon, "나폴레옹", 1000, 90, 78, 5, 80, 5.2f, 62, 4.6f, 70, 5, 90, 140);
+            CfStats(napoleon, "나폴레옹", 1000, 90, 78, 5, 80, 5.2f, 62, 4.6f, 70, 5, 90, 120);
             CfStats(loki, "로키", 1050, 94, 100, 6.4f, 84, 5.6f, 64, 4.6f, 68, 4.8f, 98, 140);
             UnitData lokiData = GameManager.Instance.unitDataList.units.FirstOrDefault(unit => unit.id == CfLokiId);
             YvCheck("로키 노르드 · 바람 · 해금 · 원화", "Nord / Anemo / Unlocked / LOKI",
@@ -358,22 +358,23 @@ namespace Managers.UI.DevTools
             float auraDot = CfModifier(surya, NapoleonOrders.AuraKey, effect => effect.OutgoingDamageModifier(surya, probeTarget,
                 new DamageContext(surya, 100, BaseEnums.CodeType.Effect, new List<int>()) { IsDamageOverTime = true }));
             float auraOther = CfModifier(surya, NapoleonOrders.AuraKey, effect => effect.OutgoingDamageModifier(marie, probeTarget, CfNormalProbe(marie)));
-            YvCheck("오라 일반 공격 +15%만", "1.15 / 추가 1 / 지속 1 / 보유자 외 1", $"{auraNormal:F3}/{auraAdditional:F3}/{auraDot:F3}/{auraOther:F3}",
-                Near(auraNormal, 1.15f) && Near(auraAdditional, 1f) && Near(auraDot, 1f) && Near(auraOther, 1f));
+            YvCheck("오라 일반 공격 +20%만", "1.20 / 추가 1 / 지속 1 / 보유자 외 1", $"{auraNormal:F3}/{auraAdditional:F3}/{auraDot:F3}/{auraOther:F3}",
+                Near(auraNormal, 1.20f) && Near(auraAdditional, 1f) && Near(auraDot, 1f) && Near(auraOther, 1f));
 
             // ── 3. 지휘 참여자 ──
+            foreach (Unit existing in Summons.Of(uchi).ToList()) existing.Die(null);
             Unit clone = Summons.Create(uchi);
             List<Unit> participants = NapoleonCommand.Participants(napoleon);
-            var expected = new HashSet<Unit> { loki, surya, marie, fenrir, clone };
-            YvCheck("지휘 참여자", "로키 · 수리야 · 마리 · 펜리르 · 분신 (나폴레옹 · 우치 분신술 제외)",
+            var expected = new HashSet<Unit> { loki, surya, fenrir, clone };
+            YvCheck("지휘 참여자", "로키 · 수리야 · 펜리르 · 분신 (나폴레옹 · 치유 마리 · 우치 분신술 제외)",
                 string.Join(",", participants.Select(unit => unit.UnitName)),
                 participants.Count == expected.Count && participants.All(expected.Contains) && !participants.Contains(uchi) &&
                 clone != null && participants.Contains(clone) && !participants.Contains(napoleon));
             if (clone != null && clone.isActive) clone.Die(null);
-            marie.isControlled = true;
-            bool controlledExcluded = !NapoleonCommand.Participants(napoleon).Contains(marie);
-            marie.isControlled = false;
-            YvCheck("제어된 아군 제외", "마리 제외", controlledExcluded.ToString(), controlledExcluded);
+            surya.isControlled = true;
+            bool controlledExcluded = !NapoleonCommand.Participants(napoleon).Contains(surya);
+            surya.isControlled = false;
+            YvCheck("제어된 아군 제외", "수리야 제외", controlledExcluded.ToString(), controlledExcluded);
 
             // ── 4. 대상 선정 ──
             foreach (Unit enemy in foes) enemy.RestoreHpOutsideCombat(enemy.HpMax);
@@ -406,7 +407,7 @@ namespace Managers.UI.DevTools
             b.RemoveStatusByKey("verify_cf_priority");
             YvCheck("복구 후 원래 대상", a.UnitName, NapoleonCommand.PickTarget(napoleon)?.UnitName, NapoleonCommand.PickTarget(napoleon) == a);
 
-            // ── 5. 일제 사격: 실제 일반 공격 전달 · 최종 50% · 참여자 무행동 ──
+            // ── 5. 일제 사격: 실제 일반 공격 전달 · 최종 60% · 참여자 무행동 ──
             foreach (Unit unit in new[] { loki, surya, marie }) CfNoCrit(unit);
             // 표식 · 원소 부착은 효과 명중을 굴린다. 적중 후처리 유지를 결정적으로 보려고 명중만 확정한다.
             CfEnsureEffectHit(surya, foes);
@@ -414,24 +415,22 @@ namespace Managers.UI.DevTools
             execution.Consume(a);
             foreach (Unit unit in AliveAllies()) unit.ClearUltimateResource();
             int Scaled(float atk, float ratio) => Mathf.Max(1, Mathf.RoundToInt(atk * ratio));
-            int expectMarie = Scaled(marie.StatValue(BaseEnums.StatType.Attack), .60f);
             int expectLoki = Scaled(loki.StatValue(BaseEnums.StatType.Attack), LokiTrickWind.AttackRatio);
             int expectSurya = Scaled(surya.StatValue(BaseEnums.StatType.Attack), SuryaNameBullet.AttackRatio);
             int expectFenrir = Scaled(loki.StatValue(BaseEnums.StatType.Attack), FenrirClaw.AttackRatio);
             int volleysBefore = volley.VolleysPerformed;
-            var fireCodes = new[] { loki, surya, marie, fenrir }.Select(unit => unit.ActiveNormalCode as BaseNormalCode).ToList();
+            var fireCodes = new[] { loki, surya, fenrir }.Select(unit => unit.ActiveNormalCode as BaseNormalCode).ToList();
             var manaBefore = new[] { loki, surya, marie }.ToDictionary(unit => unit, unit => unit.ManaCurr);
             using (var log = new CfLog(new[] { napoleon, loki, surya, marie, uchi, fenrir }))
             {
                 yield return CfRun(s => s.AdvanceAction(napoleon, 1), () => log.Did(napoleon, Kind.Special));
                 List<DamageResolvedContext> hits = log.Dealt.Where(hit => hit.Target == a && hit.DamageContext.HasTag(DamageTag.NormalAttack)).ToList();
-                DamageResolvedContext marieHit = hits.FirstOrDefault(hit => hit.Attacker == marie);
                 DamageResolvedContext suryaHit = hits.FirstOrDefault(hit => hit.Attacker == surya);
                 DamageResolvedContext lokiHit = hits.FirstOrDefault(hit => hit.Attacker == loki && !hit.DamageContext.HasTag(DamageTag.SummonAttack));
                 DamageResolvedContext fenrirHit = hits.FirstOrDefault(hit => hit.Attacker == loki && hit.DamageContext.HasTag(DamageTag.SummonAttack));
                 YvCheck("나폴레옹 일반 1 → 특수 1", "N 1 / SP 1 / 일제사격 1", $"{log.StartedCount(napoleon, Kind.Normal)}/{log.StartedCount(napoleon, Kind.Special)}/{volley.VolleysPerformed - volleysBefore}",
                     log.StartedCount(napoleon, Kind.Normal) == 1 && log.StartedCount(napoleon, Kind.Special) == 1 && volley.VolleysPerformed - volleysBefore == 1);
-                YvCheck("나폴레옹 직접 피해 0 · 일반행동 마나 +20", "0 / " + Mathf.RoundToInt(Unit.ManaPerNormalAction * napoleon.ManaEfficiencyCurr),
+                YvCheck("나폴레옹 직접 피해 0 · 일반행동 마나 +12", "0 / " + Mathf.RoundToInt(Unit.ManaPerNormalAction * napoleon.ManaEfficiencyCurr),
                     log.Dealt.Count(hit => hit.Attacker == napoleon) + " / " + napoleon.ManaCurr,
                     log.Dealt.All(hit => hit.Attacker != napoleon) && napoleon.ManaCurr == Mathf.RoundToInt(Unit.ManaPerNormalAction * napoleon.ManaEfficiencyCurr) &&
                     log.NormalResolved.GetValueOrDefault(napoleon) == 1);
@@ -440,34 +439,28 @@ namespace Managers.UI.DevTools
                     new[] { loki, surya, marie, fenrir }.Sum(unit => log.NormalResolved.GetValueOrDefault(unit)),
                     new[] { loki, surya, marie, fenrir }.All(unit => log.StartedCount(unit, Kind.Normal) == 0 && log.NormalResolved.GetValueOrDefault(unit) == 0) &&
                     log.Started.All(entry => entry.Unit == napoleon));
-                YvCheck("참여자 마나 변화 0", "0/0/0",
+                YvCheck("지휘 추가 충전 없음 · 지휘관 일반행동의 동료 충전만", "2/2/2 (각 마나 효율 적용)",
                     string.Join("/", manaBefore.Select(pair => pair.Key.ManaCurr - pair.Value)),
-                    manaBefore.All(pair => pair.Key.ManaCurr == pair.Value));
+                    manaBefore.All(pair => pair.Key.ManaCurr == Mathf.Min(pair.Key.ManaMax, pair.Value +
+                        Mathf.RoundToInt(Unit.ManaPerOtherAllyAction * pair.Key.ManaEfficiencyCurr))));
                 YvCheck("참여자 행동 게이지 불변", "시작 = 끝",
                     string.Join(",", log.ProgressAtVolleyStart.Select(pair => $"{pair.Key.UnitName}:{pair.Value:F3}->{log.ProgressAtVolleyEnd.GetValueOrDefault(pair.Key, -9f):F3}")),
                     log.ProgressAtVolleyStart.Count > 0 && log.ProgressAtVolleyStart.All(pair => Near(pair.Value, log.ProgressAtVolleyEnd.GetValueOrDefault(pair.Key, -9f), 0.0001f)));
-                YvCheck("고정 대상에 4명 · 각 1회", "마리 · 수리야 · 로키 · 펜리르 → " + a.UnitName,
-                    string.Join(",", hits.Select(hit => hit.Attacker.UnitName + (hit.DamageContext.HasTag(DamageTag.SummonAttack) ? "(펜리르)" : ""))),
-                    hits.Count == 4 && marieHit != null && suryaHit != null && lokiHit != null && fenrirHit != null &&
-                    log.Dealt.Where(hit => hit.DamageContext.HasTag(DamageTag.NormalAttack)).All(hit => hit.Target == a));
-                YvCheck("일반 공격 · 공격 형태 태그 유지", "사격/사격/베기/베기+소환",
-                    $"{Tags(marieHit?.DamageContext)} | {Tags(suryaHit?.DamageContext)} | {Tags(lokiHit?.DamageContext)} | {Tags(fenrirHit?.DamageContext)}",
-                    marieHit?.DamageContext.HasTag(DamageTag.Shot) == true && suryaHit?.DamageContext.HasTag(DamageTag.Shot) == true &&
-                    lokiHit?.DamageContext.HasTag(DamageTag.Slash) == true && fenrirHit?.DamageContext.HasTag(DamageTag.Slash) == true &&
-                    hits.All(hit => hit.DamageContext.CodeType == BaseEnums.CodeType.Normal));
-                YvCheck("원시 피해 100% · 컨텍스트 최종 배율 50%", $"{expectMarie}/{expectSurya}/{expectLoki}/{expectFenrir}",
-                    $"{marieHit?.DamageContext.Damage}/{suryaHit?.DamageContext.Damage}/{lokiHit?.DamageContext.Damage}/{fenrirHit?.DamageContext.Damage}",
-                    marieHit?.DamageContext.Damage == expectMarie && suryaHit?.DamageContext.Damage == expectSurya &&
-                    lokiHit?.DamageContext.Damage == expectLoki && fenrirHit?.DamageContext.Damage == expectFenrir &&
-                    hits.All(hit => Near(hit.DamageContext.OutgoingDamageMultiplier, .50f)));
-                YvCheck("적중 후처리 유지(수리야 표식 +1 · 마리 얼음)", "표식 1 / 얼음 부착",
-                    execution.Marks(a) + " / " + log.Elements.Any(entry => entry.Source == marie && entry.Target == a && entry.Element == BaseEnums.UnitElement.Cryo),
-                    execution.Marks(a) == 1 && log.Elements.Any(entry => entry.Source == marie && entry.Target == a && entry.Element == BaseEnums.UnitElement.Cryo));
-                YvCheck("전원 전달 동안 나폴레옹 시전 유지", "참여자 피해 시점 모두 isCasting",
-                    string.Join(",", log.CommanderCastingAtHit), log.CommanderCastingAtHit.Count >= 4 && log.CommanderCastingAtHit.All(value => value));
-                YvCheck("일제사격 결과 · 지휘 범위 해제", "4건 · 적중 4 · 취소 없음 · 범위 0",
-                    $"{log.VolleyEnds.FirstOrDefault().Attacks}/{log.VolleyEnds.FirstOrDefault().Hits}/{log.VolleyEnds.FirstOrDefault().Cancelled}/{fireCodes.Count(code => code != null && code.IsCommanded)}",
-                    log.VolleyEnds.Count == 1 && log.VolleyEnds[0].Attacks == 4 && log.VolleyEnds[0].Hits == 4 && !log.VolleyEnds[0].Cancelled &&
+                YvCheck("고정 대상에 공격형 3명 · 치유 마리 제외", "수리야 · 로키 · 펜리르 → " + a.UnitName,
+                    string.Join(",", hits.Select(hit => hit.Attacker.UnitName)),
+                    hits.Count == 3 && suryaHit != null && lokiHit != null && fenrirHit != null &&
+                    log.Dealt.Where(hit => hit.DamageContext.HasTag(DamageTag.NormalAttack)).All(hit => hit.Target == a) && log.Dealt.All(hit => hit.Attacker != marie));
+                YvCheck("일반 공격 · 공격 형태 태그 유지", "사격/베기/베기+소환", string.Join(",", hits.Select(hit => Tags(hit.DamageContext))),
+                    suryaHit?.DamageContext.HasTag(DamageTag.Shot) == true && lokiHit?.DamageContext.HasTag(DamageTag.Slash) == true &&
+                    fenrirHit?.DamageContext.HasTag(DamageTag.Slash) == true && hits.All(hit => hit.DamageContext.CodeType == BaseEnums.CodeType.Normal));
+                YvCheck("원시 피해 100% · 컨텍스트 최종 배율 60%", "각 원본 피해 / 0.60", string.Join(",", hits.Select(hit => hit.DamageContext.Damage)),
+                    suryaHit?.DamageContext.Damage == expectSurya && lokiHit?.DamageContext.Damage == expectLoki && fenrirHit?.DamageContext.Damage == expectFenrir &&
+                    hits.All(hit => Near(hit.DamageContext.OutgoingDamageMultiplier, .60f)));
+                YvCheck("적중 후처리 유지(수리야 표식 +1)", "표식 1", execution.Marks(a).ToString(), execution.Marks(a) == 1);
+                YvCheck("전원 전달 동안 나폴레옹 시전 유지", "참여자 피해 시점 모두 isCasting", string.Join(",", log.CommanderCastingAtHit),
+                    log.CommanderCastingAtHit.Count >= 3 && log.CommanderCastingAtHit.All(value => value));
+                YvCheck("일제사격 결과 · 지휘 범위 해제", "3건 · 적중3 · 취소없음 · 범위0", log.VolleyEnds.Count.ToString(),
+                    log.VolleyEnds.Count == 1 && log.VolleyEnds[0].Attacks == 3 && log.VolleyEnds[0].Hits == 3 && !log.VolleyEnds[0].Cancelled &&
                     fireCodes.All(code => code != null && !code.IsCommanded));
                 YvCheck("특수행동 피해는 추격 방아쇠 아님(자유 추격 0)", "추격 0", log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted).ToString(),
                     log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted) == 0);
@@ -484,9 +477,9 @@ namespace Managers.UI.DevTools
             {
                 yield return CfRun(s => s.AdvanceAction(napoleon,1), () => log.Did(napoleon,Kind.Special));
                 DamageResolvedContext cloneHit = log.Dealt.FirstOrDefault(hit => hit.Attacker == uchi && hit.DamageContext.HasTag(DamageTag.SummonAttack));
-                YvCheck("분신 지휘 원본 일격·실제 소멸·별도행동 없음", "소환일격1 / 최종.5 / 실제사망 / 분신 일반0",
+                YvCheck("분신 지휘 원본 일격·실제 소멸·별도행동 없음", "소환일격1 / 최종.6 / 실제사망 / 분신 일반0",
                     $"{cloneHit?.DamageContext.OutgoingDamageMultiplier} / {commandedCloneDied} / {log.StartedCount(commandedClone,Kind.Normal)}",
-                    cloneHit != null && cloneHit.Target == a && Near(cloneHit.DamageContext.OutgoingDamageMultiplier,.5f) &&
+                    cloneHit != null && cloneHit.Target == a && Near(cloneHit.DamageContext.OutgoingDamageMultiplier,.6f) &&
                     commandedCloneDied && log.StartedCount(commandedClone,Kind.Normal)==0 && log.NormalResolved.GetValueOrDefault(commandedClone)==0);
             }
             Unit.AnyUnitDied -= CloneDeath;
@@ -494,17 +487,18 @@ namespace Managers.UI.DevTools
             // 실제 세이 N1(고정55 + 방어50%)을 빌려 최종 배율을 공통 HP피해까지 검증한다.
             var flatCode = new SeiGroundLeveling(new NormalCodeContext { Caster=marie });
             int flatRaw = Mathf.Max(1,Mathf.RoundToInt(55f + marie.StatValue(BaseEnums.StatType.Defense)*.5f));
+            // 땅고르기 적중 뒤 방어 감소가 붙기 전의 방어력으로 비교한다.
+            float armor = a.StatValue(BaseEnums.StatType.Defense);
             using (var log = new CfLog(new[] { napoleon,marie }))
             {
                 yield return CfRun(s => s.EnqueueSpecial(napoleon,"cf_flat","고정값 포함 지휘",() =>
                 { napoleon.isCasting=true; napoleon.StartCoroutine(CfFixtureCommand(flatCode,a,napoleon)); }), () => log.Did(napoleon,Kind.Special));
                 DamageResolvedContext hit = log.Dealt.FirstOrDefault(item => item.Attacker==marie && item.DamageContext.HasTag(DamageTag.Spell) && item.DamageContext.HasTag(DamageTag.NormalAttack));
-                float armor = a.StatValue(BaseEnums.StatType.Defense);
                 float k = UnitStats.ArmorConstant(marie.Level);
-                int expectedFlat = Mathf.Max(1,Mathf.RoundToInt(flatRaw*.5f*1.15f*k/(k+armor)));
-                YvCheck("고정55 포함 원시100%·최종50%·실제HP피해", $"raw{flatRaw} / scale.5 / damage{expectedFlat}",
+                int expectedFlat = Mathf.Max(1,Mathf.RoundToInt(flatRaw*.6f*1.20f*k/(k+armor)));
+                YvCheck("고정55 포함 원시100%·최종60%·실제HP피해", $"raw{flatRaw} / scale.6 / damage{expectedFlat}",
                     $"{hit?.DamageContext.Damage} / {hit?.DamageContext.OutgoingDamageMultiplier} / {hit?.DamageDealt}",
-                    hit != null && hit.DamageContext.Damage==flatRaw && Near(hit.DamageContext.OutgoingDamageMultiplier,.5f) && hit.DamageDealt==expectedFlat);
+                    hit != null && hit.DamageContext.Damage==flatRaw && Near(hit.DamageContext.OutgoingDamageMultiplier,.6f) && hit.DamageDealt==expectedFlat);
             }
             var endedScope = new CommandedAttackScope(napoleon,marie,a);
             endedScope.End();
@@ -546,30 +540,30 @@ namespace Managers.UI.DevTools
                 var shouldAdvance = AliveAllies().Concat(new[] { fenrir }).ToList();
                 YvCheck("U 마나 소모 · 실제 버프 완료", "마나 0 · 완료", napoleon.ManaCurr + " / " + battery.CompletedNormally,
                     napoleon.ManaCurr == 0 && battery.CompletedNormally);
-                YvCheck("U 아군 전원 버프 1개 · 피해 없음", "전원 1 / 피해 0",
+                YvCheck("U 아군 전원 버프 1개 · 일제사격", "전원 1 / 특수 1",
                     string.Join(",", AliveAllies().Select(unit => unit.GetAllStatuses().Count(s => s.Key == NapoleonGrandBattery.BuffKey))) + " / " + log.Dealt.Count,
-                    AliveAllies().All(unit => unit.GetAllStatuses().Count(s => s.Key == NapoleonGrandBattery.BuffKey) == 1) && log.Dealt.Count == 0);
-                YvCheck("U 1 + 치피 50% × 30%", "1.15 · 추가행동 1 · 오라와 독립 1.3225",
-                    $"{ult:F3} · {ultAdditional:F3} · {ult * aura:F4}",
-                    Near(battery.SnapshotBonus, napoleon.StatValue(BaseEnums.StatType.CritDamage) * .30f) && Near(ult, 1.15f) &&
-                    Near(ultAdditional, 1f) && Near(ult * aura, 1.15f * 1.15f));
+                    AliveAllies().All(unit => unit.GetAllStatuses().Count(s => s.Key == NapoleonGrandBattery.BuffKey) == 1) && log.StartedCount(napoleon, Kind.Special) == 1);
+                float power = napoleon.StatValue(BaseEnums.StatType.SpecialAttack);
+                float expectedBonus = NapoleonGrandBattery.BaseBonus + NapoleonGrandBattery.PowerBonus * power / (power + UnitStats.ArmorConstant(napoleon.Level));
+                YvCheck("U 특공 비례 · 일반공격만 · 오라와 독립", expectedBonus.ToString("F3"), ult.ToString("F3"),
+                    Near(battery.SnapshotBonus, expectedBonus) && Near(ult, 1f + expectedBonus) && Near(ultAdditional, 1f) && Near(ult * aura, (1f + expectedBonus) * 1.20f));
                 YvCheck("U 행동 게이지 20% 앞당김(늦춤 없음)", "아군 5 + 펜리르",
                     string.Join(",", advanced.Select(unit => unit.UnitName)) + " / 늦춤 " + log.OrderAdjusted.Count(entry => !entry.Advanced),
                     shouldAdvance.All(advanced.Contains) && log.OrderAdjusted.All(entry => entry.Advanced) && battery.RemainingNormals == 2);
             }
-            YvAddTestStatus(napoleon, CfCritId, "verify_cf_crit", new StatModifierEffect(BaseEnums.StatType.CritDamage, 0.5f));
+            YvAddTestStatus(napoleon, CfCritId, "verify_cf_crit", new StatModifierEffect(BaseEnums.StatType.SpecialAttack, 500f));
             using (var log = new CfLog(new[] { napoleon }))
                 yield return CfRun(s => napoleon.FillUltimateResource(), () => log.Did(napoleon, Kind.Ultimate));
             float raised = battery.SnapshotBonus;
             using (var log = new CfLog(new[] { napoleon }))
                 yield return CfRun(s => napoleon.FillUltimateResource(), () => log.Did(napoleon, Kind.Ultimate));
-            YvCheck("U 같은 출처 갱신 · 자기 증폭 없음", "치피 100% → 0.30 · 재시전 0.30 · 아군별 1개",
+            YvCheck("U 같은 출처 갱신 · 자기 증폭 없음", "특공 증가 반영 · 동일 값 · 아군별 1개",
                 $"{raised:F3} · {battery.SnapshotBonus:F3} · " + string.Join(",", AliveAllies().Select(unit => unit.GetAllStatuses().Count(s => s.Key == NapoleonGrandBattery.BuffKey))),
-                Near(raised, .30f) && Near(battery.SnapshotBonus, .30f) &&
+                raised > NapoleonGrandBattery.BaseBonus && Near(battery.SnapshotBonus, raised) &&
                 AliveAllies().All(unit => unit.GetAllStatuses().Count(s => s.Key == NapoleonGrandBattery.BuffKey) == 1));
             napoleon.RemoveStatusByKey("verify_cf_crit");
             float snapshotKept = CfModifier(surya, NapoleonGrandBattery.BuffKey, effect => effect.OutgoingDamageModifier(surya, a, CfNormalProbe(surya)));
-            YvCheck("U 스냅샷(치피가 내려도 유지)", "1.30", snapshotKept.ToString("F3"), Near(snapshotKept, 1.30f));
+            YvCheck("U 스냅샷(특공이 내려도 유지)", (1f + raised).ToString("F3"), snapshotKept.ToString("F3"), Near(snapshotKept, 1f + raised));
 
             // ── 8. 지속: 나폴레옹 일반행동 2회, 두 번째 일제사격까지 ──
             using (var log = new CfLog(new[] { napoleon }))
@@ -657,22 +651,21 @@ namespace Managers.UI.DevTools
 
             YvAddTestStatus(loki,99978,"verify_cf_conditionalcrit",new CfForcedCritical(prey));
             float baseCrit = loki.StatValue(BaseEnums.StatType.CritDamage);
-            float marieCritBonus = marie.StatValue(BaseEnums.StatType.CritDamage)*.40f;
             int critClaw = Mathf.Max(1,Mathf.RoundToInt(Mathf.Max(0,Mathf.RoundToInt(loki.StatValue(BaseEnums.StatType.Attack)*FenrirClaw.AttackRatio))*(1f+baseCrit+.25f)));
             using (var log = new CfLog(new[] { fenrir }))
             {
                 yield return CfRun(s=>s.AdvanceAction(fenrir,1),()=>log.Did(fenrir,Kind.Normal));
                 var hit=log.Dealt.FirstOrDefault(item=>item.Attacker==loki && item.DamageContext.HasTag(DamageTag.SummonAttack));
-                YvCheck("펜리르 일반 치명: 로키 조건부치피·마리 추공오라 제외", critClaw.ToString(),hit?.DamageContext.Damage.ToString(),
+                YvCheck("펜리르 일반 치명: 로키 조건부치피", critClaw.ToString(),hit?.DamageContext.Damage.ToString(),
                     hit!=null && hit.DamageContext.IsCrit && hit.DamageContext.Damage==critClaw);
             }
-            int critBite = Mathf.Max(1,Mathf.RoundToInt(Mathf.Max(0,Mathf.RoundToInt(loki.StatValue(BaseEnums.StatType.Attack)*LokiUnboundWolf.FollowUpRatio))*(1f+baseCrit+.25f+marieCritBonus)));
+            int critBite = Mathf.Max(1,Mathf.RoundToInt(Mathf.Max(0,Mathf.RoundToInt(loki.StatValue(BaseEnums.StatType.Attack)*LokiUnboundWolf.FollowUpRatio))*(1f+baseCrit+.25f)));
             using (var log = new CfLog(new[] { marie,fenrir }))
             {
                 yield return CfRun(s=>s.EnqueueAdditional(marie,"cf_actorcrit","실제펜리르 추공치명",()=>CfHit(marie,prey,CfAdditionalTags)),
                     ()=>log.Did(marie,Kind.Additional)&&wolf.PendingCount==0);
                 var hit=log.Dealt.FirstOrDefault(item=>item.Attacker==loki && item.DamageContext.HasTag(DamageTag.SummonAttack));
-                YvCheck("펜리르 추가행동 치명: 로키 효과+실제펜리르 마리오라", $"{critBite} / 마리+.20p",hit?.DamageContext.Damage.ToString(),
+                YvCheck("펜리르 추가행동 치명: 로키 조건부치피", critBite.ToString(),hit?.DamageContext.Damage.ToString(),
                     hit!=null && hit.DamageContext.IsCrit && hit.DamageContext.Damage==critBite && log.StartedCount(fenrir,Kind.Additional)==1);
             }
             // 조건부 치명은 사냥감 한 대상만 강제한다. 앞선 지휘가 쌓은 수리야 종언탄 준비도는 치명 검사의 표적 선정에 섞지 않는다.
@@ -693,9 +686,9 @@ namespace Managers.UI.DevTools
             {
                 yield return CfRun(s=>s.AdvanceAction(napoleon,1),()=>log.Did(napoleon,Kind.Special));
                 var hit=log.Dealt.FirstOrDefault(item=>item.Attacker==loki && item.DamageContext.HasTag(DamageTag.SummonAttack));
-                YvCheck("지휘 펜리르 치명: 소유자 효과·최종.5·마리추공오라 제외",critClaw.ToString(),
+                YvCheck("지휘 펜리르 치명: 소유자 효과·최종.6",critClaw.ToString(),
                     $"{hit?.DamageContext.Damage} / 대상 {hit?.Target?.UnitName}#{hit?.Target?.GetEntityId()} / 치명 {hit?.DamageContext.IsCrit}",
-                    hit!=null && hit.Target==prey && hit.DamageContext.IsCrit && hit.DamageContext.Damage==critClaw && Near(hit.DamageContext.OutgoingDamageMultiplier,.5f));
+                    hit!=null && hit.Target==prey && hit.DamageContext.IsCrit && hit.DamageContext.Damage==critClaw && Near(hit.DamageContext.OutgoingDamageMultiplier,.6f));
             }
             loki.RemoveStatusByKey("verify_cf_conditionalcrit");
             using(var reset=new CfLog(new[]{fenrir}))
@@ -771,9 +764,9 @@ namespace Managers.UI.DevTools
                     wolf.Flex == LokiUnboundWolf.FlexMax && log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted) == 0);
             }
             YvAddTestStatus(prey, CfPriorityId, "verify_cf_priority", new TrioPriority());
-            using (var log = new CfLog(new[] { marie, fenrir }))
+            using (var log = new CfLog(new[] { surya, fenrir }))
             {
-                yield return CfRun(s => s.AdvanceAction(marie, 1), () => log.Did(marie, Kind.Normal) && wolf.PendingCount == 0);
+                yield return CfRun(s => s.AdvanceAction(surya, 1), () => log.Did(surya, Kind.Normal) && wolf.PendingCount == 0);
                 YvCheck("자유 추격은 일반행동 피해도 연다", "수락(자유) 1 · 실행 1 · 자유 1 남음",
                     $"{log.Hunts.Count(entry => entry.Kind == LokiUnboundWolf.HuntEvent.Accepted && entry.Flex)} · {log.HuntCount(LokiUnboundWolf.HuntEvent.Fired)} · {wolf.Flex}",
                     log.Hunts.Count(entry => entry.Kind == LokiUnboundWolf.HuntEvent.Accepted && entry.Flex) == 1 &&
@@ -800,9 +793,9 @@ namespace Managers.UI.DevTools
                     wolf.Flex == LokiUnboundWolf.FlexMax && log.HuntCount(LokiUnboundWolf.HuntEvent.CapReached) == 1 &&
                     log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted) == 0);
             }
-            using (var log = new CfLog(new[] { marie, fenrir }))
+            using (var log = new CfLog(new[] { surya, fenrir }))
             {
-                yield return CfRun(s => s.AdvanceAction(marie, 1), () => log.Did(marie, Kind.Normal) && wolf.PendingCount == 0);
+                yield return CfRun(s => s.AdvanceAction(surya, 1), () => log.Did(surya, Kind.Normal) && wolf.PendingCount == 0);
                 YvCheck("자유 추격도 차례 사이 3회 상한", "상한 1 · 수락 0 · 자유 2 유지",
                     $"{log.HuntCount(LokiUnboundWolf.HuntEvent.CapReached)} · {log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted)} · {wolf.Flex}",
                     log.HuntCount(LokiUnboundWolf.HuntEvent.CapReached) == 1 && log.HuntCount(LokiUnboundWolf.HuntEvent.Accepted) == 0 && wolf.Flex == 2);
@@ -916,7 +909,7 @@ namespace Managers.UI.DevTools
                 yield break;
             }
             var volley = napoleon.ActiveSpecialCode as NapoleonGrandVolley;
-            var sabahCode = sabah.ActiveNormalCode as SabahLightningSlash;
+            var sabahCode = sabah.ActiveNormalCode as BaseNormalCode;
             var shiCode = shi.ActiveNormalCode as ShiGhostSlash;
             Unit[] melee = { shi, sabah, bastet, jean };
             List<Unit> participants = NapoleonCommand.Participants(napoleon);
@@ -927,11 +920,11 @@ namespace Managers.UI.DevTools
             Unit a = foes[0];
             a.ModifyHp(60000);
 
-            // 사바흐 박자: 실제 일반행동 두 번 뒤 다음은 번개 베기(대체행동) 차례
+            // 새 사바흐의 일반행동과 지휘 사격은 스택/실행 문맥을 구분한다.
             for (int i = 0; i < 2; i++)
                 using (var log = new CfLog(new[] { sabah }))
                     yield return CfRun(s => s.AdvanceAction(sabah, 1), () => log.Did(sabah, Kind.Normal));
-            bool substituteBefore = sabahCode != null && sabahCode.IsSubstituteAction;
+            bool substituteBefore = sabahCode != null;
             string sabahNameBefore = sabahCode?.CodeName;
             shi.AddCombatResource(ShiFinalBell.ResourceId, 2 - shi.GetCombatResource(ShiFinalBell.ResourceId));
             foreach (Unit unit in AliveAllies()) unit.ClearUltimateResource();
@@ -955,13 +948,13 @@ namespace Managers.UI.DevTools
                     string.Join(" | ", normals.Where(hit => hit.Attacker != shi).Select(hit => hit.Attacker.UnitName + ":" + Tags(hit.DamageContext))),
                     normals.Where(hit => hit.Attacker == bastet || hit.Attacker == jean).All(hit => hit.DamageContext.HasTag(DamageTag.ContactAttack) && hit.DamageContext.HasTag(DamageTag.Strike)) &&
                     normals.Any(hit => hit.Attacker == bastet) && normals.Any(hit => hit.Attacker == jean));
-                YvCheck("사바흐 대체행동 차례여도 단일 검격 · 박자 보존", "단일 1회 · 대체 차례 유지 · 이름 복구",
+                YvCheck("사바흐 지휘 사격 단일 검격 · 코드 복원", "단일 1회 · 코드·이름 보존",
                     $"{sabahHits.Count}({Tags(sabahHits.FirstOrDefault()?.DamageContext)}) · {sabahCode?.IsSubstituteAction} · {sabahCode?.CodeName}",
                     substituteBefore && sabahHits.Count == 1 && sabahHits[0].DamageContext.HasTag(DamageTag.SingleTarget) &&
-                    sabahCode.IsSubstituteAction && sabahCode.CodeName == sabahNameBefore);
+                    ReferenceEquals(sabah.ActiveNormalCode, sabahCode) && sabahCode.CodeName == sabahNameBefore);
                 YvCheck("시 멸참 실제 경로(원시100% · 최종50% · 만종 누적3)", $"{expectShi} · 만종 3",
                     $"{shiHit?.DamageContext.Damage} · {shi.GetCombatResource(ShiFinalBell.ResourceId)}",
-                    shiHit != null && shiHit.DamageContext.Damage == expectShi && Near(shiHit.DamageContext.OutgoingDamageMultiplier,.5f) && shi.GetCombatResource(ShiFinalBell.ResourceId) == 3);
+                    shiHit != null && shiHit.DamageContext.Damage == expectShi && Near(shiHit.DamageContext.OutgoingDamageMultiplier,.6f) && shi.GetCombatResource(ShiFinalBell.ResourceId) == 3);
                 YvCheck("근접 전달 동안 나폴레옹 시전 유지 · 범위 해제", "모두 isCasting · 범위 0",
                     string.Join(",", log.CommanderCastingAtHit) + " · " + melee.Count(unit => (unit.ActiveNormalCode as BaseNormalCode)?.IsCommanded == true),
                     log.CommanderCastingAtHit.Count >= 4 && log.CommanderCastingAtHit.All(value => value) &&

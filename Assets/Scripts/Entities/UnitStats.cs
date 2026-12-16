@@ -10,6 +10,7 @@ namespace Entities
     ///
     /// 2026-09 개편으로 5스탯 · 훈련 강화 · 주/부 스탯 배율을 모두 걷어냈다. 지금은 롤과 같다.
     ///
+    ///   적 최대 체력은 60_enemies의 초반 성장 설정을 적용하며 후반 성장 항은 그대로 더한다.
     ///   기초 스탯 = 기초값 + 성장치 × (레벨 − 1)
     ///   최종 스탯 = 기초 스탯 × (1 + 퍼센트 보정 합) + 고정 보정 합       (체력 · 공격 · 방어 계열 · 속도)
     ///   최종 스탯 = 기초 스탯 + 고정 보정 합                             (치명타 확률 · 치명타 피해)
@@ -44,6 +45,9 @@ namespace Entities
         // 레벨 1의 값과 레벨당 성장치. 인덱스는 BaseEnums.StatType 순서다.
         [SerializeField] private float[] baseValues = new float[StatCount];
         [SerializeField] private float[] growthValues = new float[StatCount];
+        private EarlyHpGrowthData earlyHpGrowth;
+        private int lateGrowthStartLevel;
+        private float[] lateGrowthValues;
 
         public void Initialize(Unit owner)
         {
@@ -66,6 +70,17 @@ namespace Entities
         {
             if (data == null) return;
             EnsureArrays();
+            earlyHpGrowth = (data as EnemyData)?.earlyHpGrowth;
+            lateGrowthStartLevel = 0;
+            lateGrowthValues = null;
+            if (data is EnemyData { lateGrowthStartLevel: > 0, lateGrowth: { Count: > 0 } } enemy)
+            {
+                lateGrowthStartLevel = enemy.lateGrowthStartLevel;
+                lateGrowthValues = new float[StatCount];
+                for (int i = 0; i < StatCount; i++)
+                    if (enemy.lateGrowth.TryGetValue((BaseEnums.StatType)i, out float growth))
+                        lateGrowthValues[i] = growth;
+            }
 
             for (int i = 0; i < StatCount; i++)
             {
@@ -84,6 +99,7 @@ namespace Entities
             EnsureArrays();
             baseValues[(int)stat] = baseValue;
             growthValues[(int)stat] = growth;
+            if (lateGrowthValues != null) lateGrowthValues[(int)stat] = 0f;
         }
 
         public float BaseValue(BaseEnums.StatType stat)
@@ -103,10 +119,23 @@ namespace Entities
         /// Level 1이 성장분 0이다. 적의 Level은 스테이지가, 아군의 Level은 누적 EXP가 정한다.
         /// </summary>
         public float LeveledBase(BaseEnums.StatType stat)
+            => LeveledBase(stat, _owner != null ? _owner.Level : 1);
+
+        /// <summary>표시·검증용 지정 레벨 계산도 실제 유닛과 같은 경로를 쓴다.</summary>
+        public float LeveledBase(BaseEnums.StatType stat, int level)
         {
             EnsureArrays();
-            int growthLevels = Mathf.Max(0, (_owner != null ? _owner.Level : 1) - 1);
-            return baseValues[(int)stat] + growthValues[(int)stat] * growthLevels;
+            int index = (int)stat;
+            float growthLevels = Mathf.Max(0, level - 1);
+            if (stat == BaseEnums.StatType.MaxHp && earlyHpGrowth != null)
+            {
+                int until = Mathf.Max(1, earlyHpGrowth.untilLevel);
+                growthLevels = Mathf.Min(growthLevels, until - 1) * earlyHpGrowth.scale + Mathf.Max(0, level - until);
+            }
+            float value = baseValues[index] + growthValues[index] * growthLevels;
+            if (lateGrowthValues != null)
+                value += lateGrowthValues[index] * Mathf.Max(0, level - lateGrowthStartLevel);
+            return value;
         }
 
         /// <summary>퍼센트 보정을 받는 스탯인가. 치명타 두 스탯은 이미 비율이라 가산만 받는다.</summary>

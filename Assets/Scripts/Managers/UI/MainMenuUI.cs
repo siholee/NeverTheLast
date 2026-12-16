@@ -1,3 +1,4 @@
+using System.Linq;
 using Core;
 using Helpers;
 using Managers.UI.Core;
@@ -13,6 +14,8 @@ namespace Managers.UI
     {
         private SettingsUI _settings;
         private Screens.WikiScreen _wiki;
+        private Screens.AchievementsScreen _achievements;
+        private Button _achievementTile;
         private CanvasGroup _lobbyContent;
         private void Start()
         {
@@ -30,7 +33,7 @@ namespace Managers.UI
                 GraphicRaycaster raycaster = old.GetComponent<GraphicRaycaster>();
                 if (raycaster != null) raycaster.enabled = false;
             }
-            Screens.CharacterUnlockDialog.ShowPending();
+            Screens.AchievementPresentation.ShowPending();
         }
 
         // 로비는 창 안의 버튼 목록이 아니라 원화 + 독립된 작전 타일이다.
@@ -82,33 +85,83 @@ namespace Managers.UI
             Copy(root, "Role", "대지를 고르는 수호자", 18f, UITheme.TextSecondary, .052f, .20f, .28f, .242f);
 
             RunSaveData save = SaveSystem.HasSave() ? SaveSystem.LoadRun() : null;
-            string continuation = save == null ? "저장된 여정이 없습니다" :
-                $"스테이지 {save.currentRound} · {ProgressionLayout.SlotOf(save.currentStage)}라운드";
             RectTransform terminal = UIBuild.Container("LobbyTerminal", root);
-            UIBuild.Anchor(terminal, new Vector2(.57f, .235f), new Vector2(.955f, .74f));
-            Copy(terminal, "TerminalLabel", "여정", 18f, UITheme.Accent, 0f, 1.035f, .5f, 1.105f, true);
-            Copy(terminal, "TerminalMode", "무한 모드", 16f, UITheme.TextSecondary, .77f, 1.035f, 1f, 1.105f);
-            terminal.Find("TerminalMode").GetComponent<TextMeshProUGUI>().alignment = TextAlignmentOptions.MidlineRight;
-            // 저장 유무에 따라 가장 큰 타일에는 지금 실행 가능한 주 행동을 둔다.
-            LobbyTile(terminal, save != null ? "Continue" : "NewRun",
-                save != null ? "여정 이어가기" : "새로운 여정",
-                save != null ? continuation : "해금한 동료 최대 다섯과 함께", UIIcon.Route,
-                save != null ? OnContinue : OnNewGame, 0f, .59f, 1f, 1f, true, true);
-            LobbyTile(terminal, save != null ? "NewRun" : "Continue",
-                save != null ? "새로운 여정" : "여정 이어가기",
-                save != null ? "새로운 편성으로 출발" : continuation, UIIcon.Party,
-                save != null ? OnNewGame : OnContinue, 0f, .285f, .57f, .56f, false, save != null);
-            LobbyTile(terminal, "Wiki", "자료실", "전투 · 동료 · 코드", UIIcon.Guide,
-                () => (_wiki ??= new Screens.WikiScreen()).ShowArticle("home"),
-                .59f, .285f, 1f, .56f, false, true);
-            LobbyTile(terminal, "Settings", "설정", "화면과 사운드", UIIcon.Menu,
-                OnSettings, 0f, .08f, .57f, .255f, false, true, true);
-            Button quit = LobbyTile(terminal, "Quit", "게임 종료", "", UIIcon.Close,
-                OnQuit, .59f, .08f, 1f, .255f, false, true, true);
+            Screens.CompanionUI.At(terminal,1100,262,744,642);
+            Copy(terminal,"TerminalLabel","여정",18,UITheme.Accent,0,1,.5f,1.055f,true);
+            Copy(terminal,"TerminalMode","무한 모드",16,UITheme.TextSecondary,.77f,1,1,1.055f);
+            terminal.Find("TerminalMode").GetComponent<TextMeshProUGUI>().alignment=TextAlignmentOptions.MidlineRight;
+            var newRun=LobbyTile(terminal,"NewRun","새로운 여정","해금한 동료 최대 다섯과 함께",UIIcon.Route,
+                ()=>OnNewGame(),0,0,1,1,true,true);
+            Screens.CompanionUI.At(newRun.image.rectTransform,0,38,744,206);
+            var resume=LobbyTile(terminal,"Continue","여정 이어가기","",UIIcon.Arrow,OnContinue,0,0,1,1,false,save!=null);
+            Screens.CompanionUI.At(resume.image.rectTransform,0,260,744,168);
+            Copy(resume.transform,"SaveTitle","여정 이어가기",28,save==null?UITheme.TextMuted:UITheme.TextPrimary,.038f,.68f,.75f,.94f,true);
+            resume.transform.Find("Heading").gameObject.SetActive(false);resume.transform.Find("TileMotif").gameObject.SetActive(false);
+            if(save==null) Copy(resume.transform,"SaveSummary","저장된 여정이 없습니다",16,UITheme.TextMuted,.038f,.18f,.95f,.54f);
+            else
+            {
+                var arrow=UIBuild.Icon("Arrow",resume.transform,UIIcon.Arrow,Screens.CompanionUI.Navy);
+                UIBuild.Anchor(arrow.rectTransform,new Vector2(.925f,.73f),new Vector2(.965f,.91f));
+                Copy(resume.transform,"SaveSummary",SaveSummary(save),22,UITheme.Accent,.038f,.28f,.41f,.62f,true);
+                Copy(resume.transform,"SavePhase",SavePhase(save),15,UITheme.TextSecondary,.038f,.08f,.44f,.34f);
+                var units=DataManager.LoadUnitDataList()?.units;
+                int i=0;
+                foreach(var hero in save.heroUnits.OrderBy(u=>u.isBench).Take(5))
+                {
+                    var unit=units?.FirstOrDefault(u=>u.id==hero.unitId);
+                    var frame=UIBuild.Solid("SavePartyFrame"+i,resume.transform,Color.white);
+                    frame.sprite=UIShapes.RoundedRect(16,Color.white);frame.pixelsPerUnitMultiplier=2;
+                    Screens.CompanionUI.At(frame.rectTransform,366+i*70,83,62,62);
+                    frame.raycastTarget=false;frame.gameObject.AddComponent<Mask>().showMaskGraphic=false;
+                    Screens.CompanionUI.Portrait("SaveParty"+i,frame.transform,unit,0,0,62,62);
+                    var edge=UIBuild.Solid("PortraitEdge",frame.transform,Color.white);
+                    edge.sprite=UIShapes.RoundedRect(16,Color.clear,new Color(29/255f,42/255f,78/255f,.18f),3);
+                    edge.pixelsPerUnitMultiplier=2;edge.raycastTarget=false;UIBuild.Stretch(edge.rectTransform);i++;
+                }
+            }
+            _achievementTile=LobbyTile(terminal,"Achievements","도전과제","",UIIcon.Guide,
+                ()=>{(_achievements??=new Screens.AchievementsScreen()).Show();RefreshAchievements();},0,0,1,1,false,true);
+            Screens.CompanionUI.At(_achievementTile.image.rectTransform,0,444,364,112);
+            _achievementTile.transform.Find("TileMotif").gameObject.SetActive(false);
+            var wiki=LobbyTile(terminal,"Wiki","자료실","전투 · 동료 · 코드",UIIcon.Guide,
+                ()=> (_wiki??=new Screens.WikiScreen()).ShowArticle("home"),0,0,1,1,false,true);
+            Screens.CompanionUI.At(wiki.image.rectTransform,380,444,364,112);
+            var settings=LobbyTile(terminal,"Settings","설정","화면과 사운드",UIIcon.Menu,OnSettings,0,0,1,1,false,true,true);
+            Screens.CompanionUI.At(settings.image.rectTransform,0,572,364,84);
+            var quit=LobbyTile(terminal,"Quit","게임 종료","",UIIcon.Close,OnQuit,0,0,1,1,false,true,true);
+            Screens.CompanionUI.At(quit.image.rectTransform,380,572,364,84);
             quit.gameObject.SetActive(!Application.isMobilePlatform);
+            RefreshAchievements();
             Copy(root, "Version", $"NEVER THE LAST   /   DEMO {Application.version}", 14f,
                 UITheme.TextSecondary, .046f, .035f, .45f, .075f);
             return canvas;
+        }
+
+        internal static string SaveSummary(RunSaveData save)
+        {
+            string theme=DataManager.LoadStageThemeDataList()?.stageThemes?.FirstOrDefault(t=>t.id==save.currentThemeId)?.name??"여정";
+            return theme+" · "+ProgressionLayout.Label(save.currentStage);
+        }
+        internal static string SavePhase(RunSaveData save)=> (save.pendingThemeStoryId>0?"이야기":"준비 단계")+" · 골드 "+save.gold;
+        private void RefreshAchievements()
+        {
+            if(_achievementTile==null)return;
+            var all=AchievementSystem.GetAll();var next=all.FirstOrDefault(e=>!e.Completed);
+            var rewards=DataManager.LoadUnitDataList()?.units?.Where(u=>next?.RewardUnitIds.Contains(u.id)==true).ToArray();
+            var unit=rewards?.FirstOrDefault();
+            foreach(var key in new[]{"AchievementSummary","RewardPreview","NewAchievementDot"})
+            {var old=_achievementTile.transform.Find(key);if(old!=null){old.gameObject.SetActive(false);old.SetParent(null,false);Destroy(old.gameObject);}}
+            Screens.CompanionUI.Text("AchievementSummary",_achievementTile.transform,
+                $"달성 {all.Count(e=>e.Completed)} / {all.Count} · "+(next==null?"모두 달성":"다음 해금 "+string.Join(" · ",rewards?.Select(u=>u.name)??Enumerable.Empty<string>())),
+                15,26,72,310,48,UITheme.TextSecondary);
+            if(unit!=null)
+            {
+                var art=Screens.CompanionUI.Portrait("RewardPreview",_achievementTile.transform,unit,284,20,58,58,true);
+                art.color=new Color(.62f,.62f,.62f,1);
+                Screens.CompanionUI.Lock(art.transform,19,19,20);
+            }
+            var dot=Screens.CompanionUI.Panel("NewAchievementDot",_achievementTile.transform,Screens.CompanionUI.Gold,342,10,12,12);
+            dot.sprite=UIShapes.Disc(24,Screens.CompanionUI.Gold);dot.gameObject.SetActive(all.Any(e=>e.Unconfirmed));
         }
 
         private static void Copy(Transform parent, string key, string text, float size, Color ink,
@@ -127,7 +180,7 @@ namespace Managers.UI
         {
             Button button = UIBuild.Button(key, parent, "", action, primary);
             UIBuild.Anchor(button.image.rectTransform, new Vector2(left, bottom), new Vector2(right, top));
-            button.image.sprite = UIShapes.RoundedRect(3, primary ? UITheme.Accent : new Color(.97f, .985f, 1f, .96f),
+            button.image.sprite = UIShapes.RoundedRect(10, primary ? UITheme.Accent : new Color(.97f, .985f, 1f, .96f),
                 primary ? Color.clear : UITheme.MetalSilver, primary ? 0 : 1);
             button.interactable = enabled;
             UIBuild.Elevate(button.image, 8, .12f, 5);
@@ -137,12 +190,13 @@ namespace Managers.UI
                 primary ? new Color(ink.r, ink.g, ink.b, .18f)
                     : new Color(UITheme.Accent.r, UITheme.Accent.g, UITheme.Accent.b, enabled ? .52f : .20f));
             motif.sprite = UILineIcons.Get(icon, 192);
+            motif.gameObject.SetActive(false);
             UIBuild.Anchor(motif.rectTransform, new Vector2(.73f, .20f), new Vector2(.95f, .80f));
             Copy(button.transform, "Heading", title, primary ? 32f : compact ? 22f : 25f, ink,
                 .055f, compact ? .30f : .41f, .85f, compact ? .83f : .82f, true);
             if (!string.IsNullOrEmpty(description))
-                Copy(button.transform, "Description", description, primary ? 18f : 16f, ink,
-                    .055f, compact ? .13f : .16f, .91f, compact ? .35f : .41f);
+                Copy(button.transform, "Description", description, primary ? 18f : compact ? 14f : 16f, ink,
+                    .055f, compact ? .08f : .16f, .91f, compact ? .39f : .41f);
             if (primary)
             {
                 Image arrow = UIBuild.Icon("Arrow", button.transform, UIIcon.Arrow, ink);
@@ -155,14 +209,15 @@ namespace Managers.UI
             return button;
         }
 
-        private static void OnNewGame()
+        public static void OnNewGame(int preselect=0)
         {
             if (SaveSystem.HasSave())
-                Screens.ConfirmDialog.Ask("새로운 여정", "진행 중인 여정을 정리하고 새로 시작할까요?", "새로 시작", BeginNewGame);
-            else BeginNewGame();
+                Screens.ConfirmDialog.Ask("새로운 여정", "진행 중인 여정을 정리하고 새로 시작할까요?", "새로 시작", ()=>BeginNewGame(preselect));
+            else BeginNewGame(preselect);
         }
-        private static void BeginNewGame()
+        private static void BeginNewGame(int preselect=0)
         {
+            GameStartIntent.SelectionUnitId=preselect;
             SaveSystem.DeleteSave();
             GameStartIntent.Current = GameStartIntent.Intent.NewGame;
             GameManager.LoadBattleScene();
@@ -188,7 +243,7 @@ namespace Managers.UI
 #else
             bool escape = Input.GetKeyDown(KeyCode.Escape);
 #endif
-            if (!escape || _wiki?.IsVisible != true) return;
+            if (!escape || (_wiki?.IsVisible != true && _achievements?.IsVisible != true)) return;
             if (GuideTermTooltip.TryDismiss()) return;
             Screens.ModalScreen.TryEscapeTop();
         }

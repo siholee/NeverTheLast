@@ -36,13 +36,18 @@ namespace Combat
         public static AttackTargetResolution Prepare(Unit attacker, IReadOnlyList<Unit> selected,
             BaseEnums.CodeType codeType, IReadOnlyList<int> damageTags, string attackKey = null)
         {
-            var result = selected?.Where(unit => unit != null && unit.isActive).ToList()
+            selected = attacker?.ResolveCommandTargets(selected, codeType, damageTags) ?? selected;
+            var result = selected?.Where(unit => unit != null && unit.isActive && !unit.IsLegionCommander).ToList()
                          ?? new List<Unit>();
             bool directAttack = IsDirectAttack(attacker, codeType, damageTags);
             int actionId = Managers.GameManager.Instance?.ActionScheduler?.CurrentActionId ?? -1;
             if (!directAttack || result.Count == 0)
                 return new AttackTargetResolution(attacker, result, codeType, damageTags,
                     attackKey, actionId, directAttack);
+
+            Codes.Passive.Reward.NewRewardCode.BeginAdditionalAttack(attacker, damageTags);
+            result = Codes.Passive.Reward.NewRewardCode.RandomizeTargets(attacker, result, damageTags);
+            result.RemoveAll(unit => unit == null || !unit.isActive || unit.IsLegionCommander);
 
             var context = new AttackTargetRoutingContext(attacker, result, codeType, damageTags,
                 attackKey, actionId);
@@ -51,11 +56,23 @@ namespace Combat
             {
                 Unit original = result[i];
                 if (original == null || !original.isActive) continue;
+                if (result.Count == 1 && Codes.Command.MartialCommands.TryCover(context, original, out var guardian))
+                {
+                    result[i] = guardian;
+                    var cover = new RedirectEvent
+                    {
+                        Attacker = attacker, Protected = original, RedirectedTo = guardian,
+                        AttackKey = attackKey, ActionId = actionId
+                    };
+                    redirects.Add(cover);
+                    TargetRedirected?.Invoke(cover);
+                    continue;
+                }
                 foreach (PassiveCode passive in original.ActivePassiveCodes)
                 {
                     if (passive is not IAttackTargetInterceptor interceptor) continue;
                     Unit replacement = interceptor.Redirect(context, original);
-                    if (replacement == null || replacement == original || !replacement.isActive) continue;
+                    if (replacement == null || replacement == original || !replacement.isActive || replacement.IsLegionCommander) continue;
                     result[i] = replacement;
                     var redirect = new RedirectEvent
                     {
@@ -78,7 +95,7 @@ namespace Combat
         internal static bool TryMarkPreAttackHandled(AttackTargetRoutingContext context, Unit owner)
         {
             if (context == null || owner == null) return false;
-            string key = $"{context.ActionId}:{context.AttackKey}:{owner.GetInstanceID()}";
+            string key = $"{context.ActionId}:{context.AttackKey}:{UnityEngine.EntityId.ToULong(owner.GetEntityId())}";
             return HandledPreAttackKeys.Add(key);
         }
 

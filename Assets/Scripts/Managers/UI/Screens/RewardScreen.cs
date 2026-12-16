@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
@@ -18,10 +18,7 @@ namespace Managers.UI.Screens
         /// <summary>선택 카드와 대상 지정에 같은 전면 공간을 사용한다.</summary>
         private const float PickerHeight = 994f;
 
-        /// <summary>선택 카드 사이 간격(기준 해상도 px).</summary>
-        private const float RowGap = 18f;
-
-        protected override Color BackdropTint => new Color(.77f,.84f,.92f,.98f);
+        protected override bool FullScreenPresentation => true;
         protected override string CanvasName => "RewardCanvas";
         protected override int SortingOrder => 70;
         protected override bool AlignToScreenFrame => false;
@@ -30,7 +27,7 @@ namespace Managers.UI.Screens
         protected override Vector2 AnchorMin => new(0.03f, 0.04f);
         protected override Vector2 AnchorMax => new(0.97f, 0.96f);
 
-        private readonly List<Card> _cards = new();
+        private readonly List<RewardChoiceCard> _cards = new();
         private List<RewardDef> _rewards = new();
         private RectTransform _cardsRoot;
         private ScrollRect _cardsScroll;
@@ -45,39 +42,54 @@ namespace Managers.UI.Screens
         private TextMeshProUGUI _selectionHint;
         private int _selectedIndex=-1;
 
+        private RectTransform _heading;
+        private TextMeshProUGUI _ticketBadge, _pageLabel;
+        private Button _previousPage, _nextPage;
+        private int _firstVisible=-1;
         protected override void Build()
         {
-            _cardsRoot = UIBuild.ScrollArea("RewardCards", Body, out _cardsScroll);
-            RectTransform viewport = (RectTransform)_cardsScroll.transform;
-            UIBuild.Stretch(viewport);
-            viewport.offsetMin = new Vector2(0f, 92f);
-            viewport.offsetMax = new Vector2(0f, -12f);
-            _cardsScroll.vertical=false;
+            _heading=UIBuild.Container("RewardHeading",Body);UIBuild.Stretch(_heading);
+            RewardPresentation.Text("Victory",_heading,"☆  전투 승리",18,RewardPresentation.Hex("E6C77E"),215,76,800,28,true);
+            RewardPresentation.Text("Title",_heading,"보상 선택",48,Color.white,215,110,1100,70,true);
+            _cardsRoot=UIBuild.ScrollArea("RewardCards",Body,out _cardsScroll);
+            RewardPresentation.Place((RectTransform)_cardsScroll.transform,195,196,1610,682);
+            _cardsScroll.vertical=false;_cardsScroll.horizontal=true;
             _cardsScroll.verticalScrollbar.gameObject.SetActive(false);
-            for (int i = 0; i < RewardManager.MaxRewardCount; i++)
-            {
-                _cards.Add(new Card(_cardsRoot, i, SelectCard));
-            }
-
-            _footer=UIBuild.Container("RewardFooter",Body);
-            UIBuild.Anchor(_footer,Vector2.zero,new Vector2(1,0));
-            _footer.pivot=new Vector2(.5f,0); _footer.sizeDelta=new Vector2(0,72);
-            _selectionHint=UIBuild.Text("SelectionHint",_footer,"보상을 한 가지 선택하세요.",21,UITheme.TextSecondary,TextAlignmentOptions.MidlineLeft);
-            UIBuild.Anchor(_selectionHint.rectTransform,Vector2.zero,new Vector2(.55f,1),6,0);
-            _reroll=UIBuild.Button("Reroll",_footer,"다시 굴리기",OnReroll,false,21);
-            UIBuild.Pin(_reroll.image.rectTransform,new Vector2(1,.5f),new Vector2(260,52),new Vector2(-272,0));
+            _cardsRoot.anchorMin=_cardsRoot.anchorMax=new Vector2(0,1);_cardsRoot.pivot=new Vector2(0,1);
+            for(int i=0;i<RewardManager.MaxRewardCount;i++)_cards.Add(new RewardChoiceCard(_cardsRoot,i,SelectCard));
+            _previousPage=RewardPresentation.Button("PreviousRewards",_heading,"‹",()=>ScrollPage(-1),110,494,60);
+            _nextPage=RewardPresentation.Button("NextRewards",_heading,"›",()=>ScrollPage(1),1820,494,60);
+            _previousPage.gameObject.AddComponent<CanvasGroup>();
+            _nextPage.gameObject.AddComponent<CanvasGroup>();
+            _pageLabel=RewardPresentation.Text("RewardPosition",_heading,"",18,Color.white,765,876,390,32,true);
+            _pageLabel.alignment=TextAlignmentOptions.Center;
+            _cardsScroll.onValueChanged.AddListener(_=>RefreshScrollPosition());
+            _footer=UIBuild.Container("RewardFooter",Body);UIBuild.Stretch(_footer);
+            _selectionHint=RewardPresentation.Text("SelectionHint",_footer,"",18,Color.white,900,882,805,32);
+            _selectionHint.alignment=TextAlignmentOptions.Right;
+            RewardPresentation.Button("ViewDeck",_footer,"덱 보기",()=>GameManager.Instance?.uiManager?.ShowCodex(),855,930,220);
+            _reroll=RewardPresentation.Button("Reroll",_footer,"다시 굴리기",OnReroll,1095,930,250);
             _rerollLabel=_reroll.GetComponentInChildren<TextMeshProUGUI>();
-            _confirm=UIBuild.Button("ConfirmReward",_footer,"선택 확정",()=>OnPick(_selectedIndex),true,22);
-            UIBuild.Pin(_confirm.image.rectTransform,new Vector2(1,.5f),new Vector2(240,52),new Vector2(-8,0));
+            _rerollLabel.rectTransform.offsetMax=new Vector2(-58,_rerollLabel.rectTransform.offsetMax.y);
+            var badge=RewardPresentation.Surface("TicketBadge",_reroll.transform,198,24,34,28,RewardPresentation.Gold,8);
+            _ticketBadge=RewardPresentation.Text("TicketCount",badge.transform,"0",16,RewardPresentation.Navy,0,0,34,28,true);_ticketBadge.alignment=TextAlignmentOptions.Center;
+            _confirm=RewardPresentation.Button("ConfirmReward",_footer,"카드를 고르세요",()=>OnPick(_selectedIndex),1365,930,340,true);
             _confirm.interactable=false;
-            _continue=UIBuild.Button("FinishRoyalReward",_footer,"보상 선택 마치기",()=>GameManager.Instance?.rewardManager?.FinishRewardSelection(),false,20);
-            UIBuild.Pin(_continue.image.rectTransform,new Vector2(1,.5f),new Vector2(260,52),new Vector2(-272,0));
+            _continue=RewardPresentation.Button("FinishRoyalReward",_footer,"보상 선택 마치기",()=>GameManager.Instance?.rewardManager?.FinishRewardSelection(),1095,930,250);
             _continue.gameObject.SetActive(false);
-
-            _targetPicker = new UnitTargetPicker(Body, OnTargetPicked, ShowRewardCards, "보상 목록으로 돌아가기");
-            _codeFlow = new RewardCodeFlow(Body, ShowRewardCards, SetTitle, "보상 목록으로 돌아가기");
+            _targetPicker=new UnitTargetPicker(Body,OnTargetPicked,ShowRewardCards,"보상 목록으로 돌아가기");
+            _codeFlow=new RewardCodeFlow(Body,ShowRewardCards,SetTitle,"보상 목록으로 돌아가기",rewardPresentation:true);
+            var navigation=_footer.gameObject.AddComponent<RewardNavigation>();
+            navigation.Move=direction=>
+            {
+                if(_rewards.Count==0)return;
+                int index=(_selectedIndex+(direction.x<0?-1:1)+_rewards.Count)%_rewards.Count;
+                SelectCard(index);
+                if(_rewards.Count>3) { _cardsScroll.StopMovement();_cardsScroll.horizontalNormalizedPosition=Mathf.Clamp01(index/(float)(_rewards.Count-1));RefreshScrollPosition(); }
+            };
+            navigation.Submit=()=>{if(_confirm.interactable)_confirm.onClick.Invoke();};
+            navigation.Info=()=>GameManager.Instance?.uiManager?.ShowCodex();
         }
-
         /// <summary>리롤 티켓 1장으로 선택지를 다시 굴린다(운명의 주사위, Detail_17 §6).</summary>
         private void OnReroll()
         {
@@ -96,9 +108,9 @@ namespace Managers.UI.Screens
             int tickets = GameManager.Instance?.inventoryManager?.rerollTicketCount ?? 0;
             _reroll.gameObject.SetActive(true);
             _reroll.interactable=tickets>0;
-            if(tickets>0)_reroll.image.sprite=UIShapes.RoundedRect(10,Color.white,UITheme.Accent,1);
+
             FitContentHeight(994f);
-            if (_rerollLabel != null) _rerollLabel.text=$"다시 굴리기 · {tickets}장";
+            if (_ticketBadge != null) _ticketBadge.text=tickets.ToString();
             TooltipTrigger.Attach(_reroll.gameObject,()=>"리롤 티켓",()=>new[]{UITooltip.Line.Note("티켓 1장을 사용하여 모든 보상 선택지를 다시 뽑습니다.",UITheme.TextSecondary)},UITheme.Accent);
 
         }
@@ -113,12 +125,13 @@ namespace Managers.UI.Screens
             _selectedIndex=-1;
 
             int shown=Mathf.Min(_rewards.Count,_cards.Count);
+            _cardsScroll.StopMovement();
+            ((RectTransform)_cardsScroll.transform).sizeDelta=new Vector2(shown>3?1610:1530,682);
             base.Show();
             FitContentHeight(994f);
             Canvas.ForceUpdateCanvases();
-            float cardHeight=Mathf.Min(640f,_cardsScroll.viewport.rect.height);
-            _cardsRoot.sizeDelta=new Vector2(0,cardHeight);
-            _cardsRoot.anchoredPosition=new Vector2(0,-Mathf.Max(0,(_cardsScroll.viewport.rect.height-cardHeight)*.5f));
+            _cardsRoot.sizeDelta=new Vector2(shown<=3?1530:shown*510,676);
+            _cardsRoot.anchoredPosition=Vector2.zero;
             for(int i=0;i<_cards.Count;i++)
             {
                 if(i<shown)_cards[i].Layout(i,0,Mathf.Max(1,shown),1);
@@ -126,16 +139,38 @@ namespace Managers.UI.Screens
                 _cards[i].SetSelected(false);
             }
 
+            _firstVisible=-1;RefreshScrollPosition();
             ShowRewardCards();
             Show();
         }
 
+        private void ScrollPage(int direction)
+        {
+            _cardsScroll.StopMovement();
+            float overflow=_cardsRoot.rect.width-_cardsScroll.viewport.rect.width;
+            if(overflow<=0)return;
+            _cardsScroll.horizontalNormalizedPosition=Mathf.Clamp01(_cardsScroll.horizontalNormalizedPosition+direction*1530f/overflow);
+            RefreshScrollPosition();
+        }
+        private void RefreshScrollPosition()
+        {
+            bool overflow=_rewards.Count>3;
+            _previousPage.gameObject.SetActive(overflow);_nextPage.gameObject.SetActive(overflow);_pageLabel.gameObject.SetActive(overflow);
+            if(!overflow)return;
+            float position=Mathf.Clamp01(_cardsScroll.horizontalNormalizedPosition);
+            _previousPage.interactable=position>.001f;_nextPage.interactable=position<.999f;
+            _previousPage.GetComponent<CanvasGroup>().alpha=_previousPage.interactable?1f:.3f;
+            _nextPage.GetComponent<CanvasGroup>().alpha=_nextPage.interactable?1f:.3f;
+            int first=Mathf.Clamp(Mathf.RoundToInt(position*(_rewards.Count-3)),0,_rewards.Count-3);
+            if(first==_firstVisible)return;
+            _firstVisible=first;_pageLabel.text=$"{first+1}–{first+3} / {_rewards.Count}";
+        }
         private void SelectCard(int index)
         {
             if(index<0||index>=_rewards.Count || !GameManager.Instance.rewardManager.CanClaimReward(_rewards[index]))return;
             _selectedIndex=index;
-            for(int i=0;i<_cards.Count;i++)_cards[i].SetSelected(i==index);
-            _selectionHint.text=_rewards[index].displayName+" · 선택됨";
+            for(int i=0;i<_cards.Count;i++)_cards[i].SetSelected(i==index,true);
+
             RefreshPurchaseState();
         }
 
@@ -148,7 +183,8 @@ namespace Managers.UI.Screens
             _codeFlow.Note = PurchaseNote(reward);
             if (reward.IsCodeReward)
             {
-                _cardsRoot.gameObject.SetActive(false);
+                _cardsScroll.gameObject.SetActive(false);
+                _heading.gameObject.SetActive(false);
                 _footer.gameObject.SetActive(false);
                 // 보상 비교와 대상 선택은 같은 전면 공간에서 이어진다.
                 FitContentHeight(PickerHeight);
@@ -177,7 +213,7 @@ namespace Managers.UI.Screens
 
             _pendingTargetReward = reward;
             _footer.gameObject.SetActive(false);
-            _cardsRoot.gameObject.SetActive(false);
+            _cardsScroll.gameObject.SetActive(false);
             FitContentHeight(PickerHeight);
             SetTitle(reward.displayName + " — 대상 선택");
             string note = PurchaseNote(reward);
@@ -258,12 +294,13 @@ namespace Managers.UI.Screens
         {
             _pendingTargetReward = null;
             SetTitle(Title);
-            if (_cardsRoot != null) _cardsRoot.gameObject.SetActive(true);
+            if (_cardsScroll != null) _cardsScroll.gameObject.SetActive(true);
+            _heading.gameObject.SetActive(true);
             _targetPicker?.SetActive(false);
             _codeFlow?.Hide();
             _footer.gameObject.SetActive(true);
             _confirm.interactable=_selectedIndex>=0;
-            _selectionHint.text=_selectedIndex>=0?_rewards[_selectedIndex].displayName+" · 선택됨":"보상을 한 가지 선택하세요.";
+
             if (_reroll != null) RefreshReroll();
             RefreshPurchaseState();
         }
@@ -289,249 +326,9 @@ namespace Managers.UI.Screens
             _reroll.interactable=manager.CanRerollSelection && (GameManager.Instance.inventoryManager?.rerollTicketCount??0)>0;
             bool selected=_selectedIndex>=0 && manager.CanClaimReward(_rewards[_selectedIndex]);
             _confirm.interactable=selected;
-            _confirm.GetComponentInChildren<TextMeshProUGUI>().text=paid?"추가 구매":"선택 확정";
-            _selectionHint.text=paid?$"왕실의 구매권 · {manager.PaidRewardCount}/2 구매 · 보유 {GameManager.Instance.inventoryManager.Gold:N0}G":
-                _selectedIndex>=0?_rewards[_selectedIndex].displayName+" · 선택됨":"무료 보상을 한 가지 선택하세요.";
+            _confirm.GetComponentInChildren<TextMeshProUGUI>().text=!selected?"카드를 고르세요":paid?$"추가 구매 · {manager.SelectionPrice(_rewards[_selectedIndex]):N0}G":_rewards[_selectedIndex].IsCodeReward?"받을 아군 고르기 →":"받기";
+            _selectionHint.text=paid?$"왕실의 구매권 · {manager.PaidRewardCount}/2 구매 · 보유 {GameManager.Instance.inventoryManager.Gold:N0}G":"";
         }
 
-        // ── 표시할 값 뽑기 ───────────────────────────────────────────
-
-        private readonly struct Row
-        {
-            public readonly string Label;
-            public readonly string Value;
-            public readonly Color Color;
-
-            public Row(string label, string value, Color color)
-            {
-                Label = label;
-                Value = value;
-                Color = color;
-            }
-        }
-
-        private static List<Row> StatRows(RewardDef reward)
-        {
-            var rows = new List<Row>();
-            if (reward == null) return rows;
-
-            if (reward.IsCodeReward)
-            {
-                // 코드 카드는 태그 칩이 "누구에게 맞는가"를, 상위 표시가 "지금 사다리를 오를 수 있는가"를 먼저 말한다(Detail_17 §3 · §2.3).
-                rows.Add(new Row("코드", $"T{Mathf.Max(1, reward.tier)} 보상 코드", UITheme.Rarity(Mathf.Max(1, reward.tier))));
-                string tags = string.Join(" · ", UnitTagCatalog.Resolve(Codes.Base.RewardCodeCatalog.TagsOf(reward.codeId))
-                    .Select(tag => tag.Name));
-                if (tags.Length > 0) rows.Add(new Row("태그", tags, UITheme.Accent));
-                string lower = LowerHeldByParty(reward.codeId);
-                if (lower != null) rows.Add(new Row("▲ 상위", lower + " 대체", UITheme.Positive));
-                int upper = Codes.Base.RewardCodeCatalog.UpperOf(reward.codeId);
-                if (upper > 0) rows.Add(new Row("상위 코드", RewardCodeFlow.NameOf(upper), UITheme.TextMuted));
-                return rows;
-            }
-
-            if (reward.item != null)
-            {
-                if (reward.item.IsFood)
-                    rows.Add(new Row("공용 식량", $"+{reward.item.foodValue}", UITheme.Accent));
-                else if (reward.item.IsValuable)
-                    rows.Add(new Row("판매품", "공용 주머니", UITheme.Positive));
-                return rows;
-            }
-
-            // 즉시 적용 보상. RewardManager.ApplyRewardEffect의 우선순위를 그대로 따라간다 —
-            // 카드가 실제로 일어날 일만 약속하게 하려는 것이다.
-            if (reward.fullHealParty)
-            {
-                rows.Add(new Row("파티 전체", "완전 회복", UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.fullReviveParty)
-            {
-                rows.Add(new Row("파티 전체", "체력 100%로 부활", UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.revivePercent > 0f)
-            {
-                rows.Add(new Row("지정 아군", $"체력 {Mathf.RoundToInt(reward.revivePercent * 100f)}%로 부활", UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.fullHealTarget)
-            {
-                rows.Add(new Row("지정 아군", "완전 회복", UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.healPercent > 0f)
-            {
-                rows.Add(new Row("지정 아군", $"+{Mathf.RoundToInt(reward.healPercent * 100f)}%", UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.healAmount > 0)
-            {
-                rows.Add(new Row("파티 회복", "+" + reward.healAmount, UITheme.Hp));
-                return rows;
-            }
-
-            if (reward.randomTokenAmount > 0)
-            {
-                rows.Add(new Row("무작위 토큰", reward.randomTokenAmount + "개", UITheme.Accent));
-                return rows;
-            }
-
-            if (reward.rerollTicketBonus > 0)
-            {
-                rows.Add(new Row("리롤권", "+" + reward.rerollTicketBonus, UITheme.Accent));
-                return rows;
-            }
-
-            return rows;
-        }
-
-        /// <summary>파티 누군가 가진 하위 코드의 이름. 없으면 null — 상위 카드에 "▲ 상위: ○○"를 띄운다.</summary>
-        private static string LowerHeldByParty(int codeId)
-        {
-            foreach (Unit hero in RewardCodeFlow.Party())
-            {
-                int lower = hero.RewardCodeIds.FirstOrDefault(owned => Codes.Base.RewardCodeCatalog.IsUpperOf(codeId, owned));
-                if (lower > 0) return $"{hero.UnitName}의 {RewardCodeFlow.NameOf(lower)}";
-            }
-            return null;
-        }
-
-        private static string FitText(RewardDef reward)
-        {
-            ItemData item = reward?.item;
-            if (item == null) return "";
-            return item.IsFood
-                ? $"긴 휴식 비용 {GameManager.LongRestFoodCost}에 보탠다."
-                : "획득 즉시 공용 인벤토리에 보관된다.";
-        }
-
-        private static string Hex(Color color) => ColorUtility.ToHtmlStringRGB(color);
-
-        /// <summary>등급 · 부위 · 분류를 한 줄로. 세 장이 같은 자리에서 비교된다.</summary>
-        private static string MetaLine(RewardDef reward)
-        {
-            int tier = Mathf.Max(1, reward.tier);
-            var parts = new List<string> { $"TIER {tier}" };
-
-            if (!string.IsNullOrWhiteSpace(reward.item?.category)) parts.Add(ItemTooltip.CategoryName(reward.item.category));
-            if (reward.isRare) parts.Add("RARE");
-
-            return string.Join(" · ", parts);
-        }
-
-        /// <summary>한 줄에 놓인 선택 카드. 긴 설명은 카드 안에서 읽고 최종 획득은 공용 버튼으로 확정한다.</summary>
-        private sealed class Card
-        {
-            private readonly Image _root, _art, _tile, _selection;
-            private readonly TextMeshProUGUI _name, _meta, _summary;
-            private readonly ScrollRect _descriptionScroll;
-            public Card(Transform parent,int index,Action<int> onPick)
-            {
-                _root=UIBuild.Solid($"Reward{index}",parent,Color.white);
-                _root.sprite=UIArtDirection.Sheet(12);
-                UIBuild.OnClick(_root.gameObject,()=>onPick(index));
-                UICardReveal.Attach(_root.gameObject,index);
-                _tile=UIBuild.Solid("ArtTile",_root.transform,Color.white);
-                _tile.sprite=UIArtDirection.Seal(1); _tile.type=Image.Type.Simple;_tile.preserveAspect=true;_tile.raycastTarget=false;
-                UIBuild.Pin(_tile.rectTransform,new Vector2(.5f,1),new Vector2(112,112),new Vector2(0,-38));
-                _art=UIBuild.Solid("Art",_tile.transform,UITheme.Accent);
-                _art.type=Image.Type.Simple;_art.preserveAspect=true;_art.raycastTarget=false;
-                UIBuild.Pin(_art.rectTransform,new Vector2(.5f,.5f),new Vector2(52,52),Vector2.zero);
-                _name=UIBuild.Text("Name",_root.transform,"",25,UITheme.TextPrimary,TextAlignmentOptions.Midline,true);
-                _name.fontStyle=FontStyles.Bold;
-                GameTermLinks.Attach(_name, preferParentClick: true);
-                PlaceTop(_name.rectTransform,160,82,24);
-                _meta=UIBuild.Text("Meta",_root.transform,"",20,UITheme.TextMuted,TextAlignmentOptions.Midline);
-                PlaceTop(_meta.rectTransform,246,34,24);
-                GameTermLinks.Attach(_meta, preferParentClick: true);
-                Image rule=UIBuild.Divider("Rule",_root.transform);
-                PlaceTop(rule.rectTransform,302,1,32); rule.raycastTarget=false;
-                RectTransform content=UIBuild.ScrollArea("RewardDescription",_root.transform,out _descriptionScroll);
-                UIBuild.Stretch((RectTransform)_descriptionScroll.transform,28,0);
-                ((RectTransform)_descriptionScroll.transform).offsetMin=new Vector2(28,30);
-                ((RectTransform)_descriptionScroll.transform).offsetMax=new Vector2(-28,-324);
-                _summary=UIBuild.Text("Summary",content,"",22,UITheme.TextPrimary,TextAlignmentOptions.TopLeft,true);
-                _summary.overflowMode=TextOverflowModes.Overflow;
-                _summary.richText=true;
-                GameTermLinks.Attach(_summary, preferParentClick: true);
-                PlaceTop(_summary.rectTransform,0,0,8);
-                _selection=UIBuild.Solid("Selected",_root.transform,UITheme.Accent);
-                _selection.sprite=UIShapes.RoundedRect(18,Color.white);
-                UIBuild.Pin(_selection.rectTransform,new Vector2(1,1),new Vector2(36,36),new Vector2(-20,-20));
-                _selection.raycastTarget=false;
-                var check=UIBuild.Icon("Check",_selection.transform,UIIcon.Check,Color.white);
-                UIBuild.Stretch(check.rectTransform,9,9);
-                _selection.gameObject.SetActive(false);
-            }
-            private static void PlaceTop(RectTransform rect,float top,float height,float pad)
-            {
-                UIBuild.Anchor(rect,new Vector2(0,1),Vector2.one);
-                rect.pivot=new Vector2(.5f,1);
-                rect.offsetMin=new Vector2(pad,-top-height);rect.offsetMax=new Vector2(-pad,-top);
-            }
-            public void Layout(int column,int row,int columns,int rows)
-            {
-                RectTransform rect=_root.rectTransform;
-                rect.anchorMin=new Vector2(column/(float)columns,0);rect.anchorMax=new Vector2((column+1f)/columns,1);
-                rect.offsetMin=new Vector2(RowGap*.5f,4);rect.offsetMax=new Vector2(-RowGap*.5f,-4);
-            }
-            public void SetSelected(bool selected)
-            {
-                _root.sprite=selected?UIShapes.RoundedRect(12,Color.Lerp(Color.white,UITheme.Accent,.10f),UITheme.Accent,1):UIArtDirection.Sheet(12);
-                _selection.gameObject.SetActive(selected);
-            }
-            public void SetPurchaseState(bool claimed, int price)
-            {
-                var click=_root.GetComponent<Button>(); if(click!=null)click.interactable=!claimed;
-                _root.color=claimed?new Color(.78f,.82f,.88f,1):Color.white;
-                _meta.text=claimed?"획득 완료":price>0?$"상점 가격 · {price:N0}G":_meta.text;
-            }
-            public void Bind(RewardDef reward)
-            {
-                _root.gameObject.SetActive(reward!=null);
-                if(reward==null)return;
-                var reveal=_root.GetComponent<UICardReveal>();
-                reveal.Replay();
-                _name.text=reward.displayName;
-                _meta.text=reward.IsCodeReward ? $"T{reward.tier} · 보상 코드" : MetaLine(reward);
-                List<Row> stats=StatRows(reward);
-                _summary.text=reward.IsCodeReward ? reward.description+"\n\n"+string.Join("\n",stats.Where(r=>r.Label!="코드").Select(r=>$"<color=#{ColorUtility.ToHtmlStringRGB(UITheme.TextSecondary)}>{r.Label}</color>  {r.Value}"))+"\n"+FitText(reward) :
-                    reward.description+"\n\n"+string.Join("\n",stats.Select(r=>$"{r.Label}  {r.Value}"))+"\n"+FitText(reward);
-                Canvas.ForceUpdateCanvases();
-                float width=Mathf.Max(100,_descriptionScroll.viewport.rect.width-16);
-                float height=_summary.GetPreferredValues(_summary.text,width,0).y;
-                _summary.rectTransform.sizeDelta=new Vector2(-16,height);
-                // 짧은 설명은 본문 영역 중앙에 두고, 긴 설명은 위에서 시작해 내부 스크롤한다.
-                _summary.rectTransform.anchoredPosition = new Vector2(0, -Mathf.Max(0, (_descriptionScroll.viewport.rect.height - height) * .5f));
-                _descriptionScroll.content.sizeDelta=new Vector2(0,Mathf.Max(_descriptionScroll.viewport.rect.height,height+12));
-                _descriptionScroll.verticalNormalizedPosition=1;
-                _art.sprite=reward.IsCodeReward ? UILineIcons.Get(UIArtDirection.CodeIcon(reward.codeId)) :
-                    reward.item!=null ? ItemTooltip.LoadArt(reward.item) :
-                    string.IsNullOrWhiteSpace(reward.artPath) ? null : Resources.Load<Sprite>(reward.artPath);
-                bool lineIcon = reward.IsCodeReward;
-                if (_art.sprite == null)
-                {
-                    // 원화가 없는 소모품도 빈 각인이 아니라 기능을 읽을 수 있는 공용 기호를 쓴다.
-                    UIIcon fallback = reward.item?.IsTonic == true || reward.item?.IsNectar == true ? UIIcon.Flask :
-                        reward.item?.IsCodeTool == true ? UIIcon.Growth :
-                        reward.IsHealingReward || reward.IsRevivalReward ? UIIcon.Heart : UIIcon.Supply;
-                    _art.sprite = UILineIcons.Get(fallback);
-                    lineIcon = true;
-                }
-                _art.enabled=_art.sprite!=null;
-                _art.color=lineIcon ? UITheme.Accent : Color.white;
-                // 코드는 선 기호를 각인 안에, 물건 그림은 각인을 채우게 둔다.
-                _art.rectTransform.sizeDelta=lineIcon ? new Vector2(52f,52f) : new Vector2(84f,84f);
-                _tile.sprite=UIArtDirection.Seal(Mathf.Max(1,reward.tier));
-                _tile.raycastTarget=false;
-            }
-
-        }
     }
 }

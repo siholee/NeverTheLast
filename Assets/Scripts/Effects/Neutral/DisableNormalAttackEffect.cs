@@ -1,3 +1,4 @@
+using Helpers;
 using BaseClasses;
 using Effects.Base;
 using Entities;
@@ -24,12 +25,12 @@ namespace Effects.Neutral
 
         public override void OnApply()
         {
-            if (Target != null) Debug.Log($"[행동불가] {Target.UnitName}의 일반행동이 비활성화되었습니다.");
+            if (Target != null) DevLog.Log($"[행동불가] {Target.UnitName}의 일반행동이 비활성화되었습니다.");
         }
 
         public override void OnRemove()
         {
-            if (Target != null) Debug.Log($"[행동불가] {Target.UnitName}의 일반행동이 활성화되었습니다.");
+            if (Target != null) DevLog.Log($"[행동불가] {Target.UnitName}의 일반행동이 활성화되었습니다.");
         }
     }
 }

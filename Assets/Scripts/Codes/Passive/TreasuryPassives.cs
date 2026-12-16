@@ -14,7 +14,7 @@ namespace Codes.Passive
         public MansaRoyalWarrant(PassiveCodeContext context) : base(context) => CodeName = "왕실의 구매권";
         private int _turns;
         private bool _listening;
-        private string Key => "mansa_procession_" + Caster.GetInstanceID();
+        private string Key => "mansa_procession_" + EntityId.ToULong(Caster.GetEntityId());
         public override void CastCode()
         {
             StopCode(); Caster.AddListener<EventContext>(BaseEnums.UnitEventType.OnNormalActionResolved, OnNormal);
@@ -62,10 +62,10 @@ namespace Codes.Passive
         private void OnTreasury(Unit actor, int delta)
         {
             if (actor != Caster || delta >= 0 || !PartyTreasury.CanUse(Caster)) return;
-            Stacks = Mathf.Min(12, Stacks - delta);
+            Stacks = Mathf.Min(15, Stacks - delta);
             var status=BuffStatus.Create(72201, "ishtar_magazine", CodeName, Caster, Caster,
                 new MagazineEffect(this), duration: 0, isBeneficial: true,
-                description: $"초월기 피해 +{Stacks * 4}%. 다음 자기 일반행동 종료 시 소멸.");
+                description: $"초월기 피해 +{Stacks * 6}%. 다음 자기 일반행동 종료 시 소멸.");
             status.AffectedVfxPartId=Effects.Vfx.StatusAffectedVfx.SuppressPartId;Caster.AddStatus(status);
         }
         private void OnDeath(EventContext _) => StopCode();
@@ -81,7 +81,7 @@ namespace Codes.Passive
             private readonly IshtarGoldenMagazine _source;
             public MagazineEffect(IshtarGoldenMagazine source) : base(0) => _source = source;
             public override bool IsBeneficial => true;
-            public override float UltimateDamageBonus(Unit actor) => actor == Target ? .04f * _source.Stacks : 0;
+            public override float UltimateDamageBonus(Unit actor) => actor == Target ? .06f * _source.Stacks : 0;
         }
     }
 }

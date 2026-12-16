@@ -70,6 +70,7 @@ namespace Codes.Base
                 yield return Deliver(target);
             }
 
+            OnBeforeActionResolved();
             NotifyActionResolved();
             StopCode();
         }
@@ -135,9 +136,10 @@ namespace Codes.Base
 
         /// <summary>적중 직후의 캐릭터별 후처리 훅(원소 부여 등).</summary>
         protected virtual void OnAttackResolved(Unit target, DamageContext context) { }
+        protected virtual void OnBeforeActionResolved() { }
 
         /// <summary>
-        /// 일반행동이 실제로 끝났음을 알린다. 마나 +20이 여기서 들어온다(<see cref="Unit.ManaPerNormalAction"/>).
+        /// 일반행동이 실제로 끝났음을 알린다. 파티 마나 충전은 실제 일반행동 문맥에서 이 이벤트를 받는다.
         /// 시전만 하고 방해받은 경우에는 발행하지 않는다.
         /// </summary>
         protected void NotifyActionResolved()

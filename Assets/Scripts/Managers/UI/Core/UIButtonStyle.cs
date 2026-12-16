@@ -1,4 +1,4 @@
-﻿using Managers.UI.Theme;
+using Managers.UI.Theme;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,11 +25,17 @@ namespace Managers.UI.Core
         /// 남색 제목 띠처럼 짙은 바탕 위 버튼. 호버 · 누름 막을 흰색으로 칠한다(글자가 없는 원형 닫기도 반응이 보이게).
         /// </summary>
         public bool LightFeedback;
+        /// <summary>여러 줄 버튼이 면/글자를 직접 관리할 때도 공통 hover·누름 모션은 유지한다.</summary>
+        public bool CustomAppearance;
         /// <summary>짙은 행동 버튼은 청색광으로 밝기를 올려 호버 중에도 군청 채도를 유지한다.</summary>
         public Color LightFeedbackTint=Color.white;
+        // 화면별 비활성 표현. 지정하지 않은 기존 버튼은 공통 규칙을 유지한다.
+        public Sprite DisabledSurfaceOverride;
+        public Color? DisabledInkOverride;
         private Image _feedback;
         private float _feedbackAmount, _feedbackTarget;
         private bool _hovered, _selected, _pressed;
+        public bool IsHovered => _hovered;
         private float _pressScale = 1f;
         private UIFeedbackScale _motionScale;
         private void Feedback(float amount)
@@ -42,6 +48,7 @@ namespace Managers.UI.Core
             _feedback.sprite=UIShapes.RoundedRect(Mathf.RoundToInt(radius),Color.white);
             _feedback.type=Image.Type.Sliced;_feedback.raycastTarget=false;
             UIBuild.Stretch(_feedback.rectTransform);
+            if(CustomAppearance) _feedback.transform.SetSiblingIndex(1);
         }
         public void OnPointerEnter(PointerEventData e){_hovered=true;Feedback(.075f);}
         public void OnPointerExit(PointerEventData e){_hovered=false;_pressed=false;Feedback(_selected ? .075f : 0f);}
@@ -88,14 +95,16 @@ namespace Managers.UI.Core
             _feedbackAmount=Mathf.MoveTowards(_feedbackAmount,_feedbackTarget,Time.unscaledDeltaTime*2f);
             if(_feedback!=null){Color ink=LightFeedback?LightFeedbackTint:(_enabledLabelColor.grayscale>.6f && _enabledLabelColor.a>.5f)?Color.white:UITheme.Accent;ink.a=_feedbackAmount;_feedback.color=ink;}
 
+            if (CustomAppearance) return;
+
             if (on)
             {
                 if (!_shownEnabled)
                 {
                     _shownEnabled = true;
-                    if (_enabledSprite != null && _button.image.sprite == DisabledSprite) _button.image.sprite = _enabledSprite;
+                    if (_enabledSprite != null && _button.image.sprite == (DisabledSurfaceOverride ?? DisabledSprite)) _button.image.sprite = _enabledSprite;
                     // 화면 코드가 켜면서 글자색을 새로 칠했으면 그쪽이 맞다. 꺼진 색 그대로일 때만 되돌린다.
-                    if (_label != null && _label.color == UITheme.TextDisabled) _label.color = _enabledLabelColor;
+                    if (_label != null && _label.color == (DisabledInkOverride ?? UITheme.TextDisabled)) _label.color = _enabledLabelColor;
                 }
 
                 _enabledSprite = _button.image.sprite;
@@ -105,8 +114,8 @@ namespace Managers.UI.Core
 
             if (!_shownEnabled) return;
             _shownEnabled = false;
-            _button.image.sprite = DisabledSprite;
-            if (_label != null) _label.color = UITheme.TextDisabled;
+            _button.image.sprite = DisabledSurfaceOverride ?? DisabledSprite;
+            if (_label != null) _label.color = DisabledInkOverride ?? UITheme.TextDisabled;
         }
     }
 }

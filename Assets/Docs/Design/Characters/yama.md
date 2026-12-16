@@ -1,6 +1,6 @@
 # 야마 · ID 61
 
-최종 갱신: **2026-10-20**
+최종 갱신: **2026-11-26**
 
 [아군 목록·성장값](../Detail_08_Confirmed_Characters.md) · [고유 코드 색인](../Detail_11_Code_Catalog.md)
 
@@ -22,7 +22,7 @@
 
 ### 스탯 · 편성
 
-Unlocked · Electro · `[Vedic, Lokapala]` · `[Domination, Special, Burst, Swift]` · 주문형 · 마나 120.
+Locked (도전과제로 해금 예정) · Electro · `[Vedic, Lokapala]` · `[Domination, Special, Burst, Swift]` · 주문형 · 마나 120.
 
 | 체력 | 공격 | 특공 | 방어 | 특방 | 속도 | 치확 | 치피 |
 | --- | --- | --- | --- | --- | --- | --- | --- |

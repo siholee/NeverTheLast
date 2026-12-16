@@ -16,6 +16,9 @@ namespace Effects.Vfx
         private sealed class WeaknessPresentation { public int Frame = -1; public int Elements; }
         private static readonly ConditionalWeakTable<Unit, WeaknessPresentation> WeaknessFrames = new();
         public static IEnumerator Single(string key, Unit caster, Unit target, Action onImpact)
+            => CardMotion.ContactSequence(caster, new[] { target }, SingleCore(key, caster, target, onImpact), area: false, enabled: key == "agni.normal");
+
+        private static IEnumerator SingleCore(string key, Unit caster, Unit target, Action onImpact)
         {
             if(key is "surya.normal" or "surya.finale" or "surya.follow_up" or "surya.focused_follow_up" or "marie.normal")
             {

@@ -110,32 +110,33 @@ units:
     name: 아그리파
     type: Unlocked
     element: Geo
-    mainStat: Defense
+    mainStat: CritDamage
     topStat: Speed
     row: Front
-    roles: [SHIELD, ULT_BATTERY, AMP_DMG]
-    supportValue: { combat: 5, training: 0 }
+    roles: [SHIELD, ULT_BATTERY, AMP_CRIT, ACT_ACCEL, AMP_DMG]
+    supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: SHIELD, text: "개전 방80%·일반 방40%·초월 방160% 전원 누적 보호막" }
-      - { key: ULT_BATTERY, text: "마나120 초월기로 다른 마나형 아군 최대 마나20% 충전" }
-      - { key: AMP_DMG, text: "보호막을 가진 아군 초월기 피해+20%" }
+      - { key: SHIELD, text: "대지의 방패 — 마나40, 전원 시전자 방어200% 보호막" }
+      - { key: ULT_BATTERY, text: "자신 제외 마나형 아군 최대마나20% 회복, 타 아군 초월마다 자신 마나20" }
+      - { key: AMP_CRIT, text: "필드 아군 초월기 치명타 피해에 현재 치피30% 가산" }
+      - { key: ACT_ACCEL, text: "전격전 — 슬롯2, 자신 제외 아군1명 행동100% 당김" }
+      - { key: AMP_DMG, text: "승리를 위한 포석 — 전원 공격·특공+20% 3턴" }
     wants: [DPS_AOE, ACT_ACCEL, HEAL]
-    caution: "일반행동은 비공격. 자신·상시·중첩 자원을 충전하지 않으며 바위 부착 없음."
+    caution: "검격은 번개 부착·스택 무효. 자기·스택·상시 자원은 초월기로 회복하지 않는다."
   - id: 101
     name: 옥타비아
     type: Unlocked
     element: Hydro
-    mainStat: Attack
-    topStat: SpecialAttack
+    mainStat: SpecialAttack
+    topStat: CritDamage
     row: Rear
-    roles: [DPS_AOE, BULWARK, ELEM_APPLY]
-    supportValue: { combat: 2, training: 0 }
+    roles: [DPS_AOE, ELEM_APPLY]
+    supportValue: { combat: 1, training: 0 }
     provides:
-      - { key: DPS_AOE, text: "아군 공격 대상마다 무한 포위, 초월기로 대상별 소비·폭발" }
-      - { key: BULWARK, text: "현재 특공30%만큼 전원 특방 증가" }
-      - { key: ELEM_APPLY, text: "초월기 광역 물 부착, 통상 효과 명중" }
-    wants: [EXTRA_ACT, SUMMON, ULT_BATTERY, AMP_CRIT, HEAL]
-    caution: "다단은 같은 행동·대상1회. 표식은 옥타비아 특공 명중, 직접 화력은 공격·치명 투자."
+      - { key: DPS_AOE, text: "광역 주문과 특공 비례 초월기. 필요마나100만 소모·잔여 유지" }
+      - { key: ELEM_APPLY, text: "땅고르기 바위25%·눈보라 얼음25%, 공통 효과 명중" }
+    wants: [ACT_ACCEL, ULT_BATTERY, AMP_CRIT, HEAL, SHIELD]
+    caution: "주문 슬롯6은 런 동안 유지. 초월 필요마나100·최대200, 특공·치명에 투자."
   - id: 21
     name: 테세우스
     type: Unlocked
@@ -157,13 +158,13 @@ units:
     mainStat: SpecialAttack
     topStat: Attack
     row: Rear
-    roles: [ELEM_APPLY, DEF_SHRED, BULWARK, AMP_DMG, MULTIHIT]
+    roles: [ELEM_APPLY, DEF_SHRED, AMP_DMG, AMP_REACT]
     supportValue: { combat: 5, training: 0 }
     provides:
-      - { key: ELEM_APPLY, text: "일반6회 바운스·초월기 전체 번개 부착, 각 타격 공통 효과 명중" }
-      - { key: BULWARK, text: "아군의 적 번개 부착마다 전원 피격15% 경감1회 누적" }
-      - { key: AMP_DMG, text: "번개 반응마다 전원 공격 피해20% 증가1회 누적" }
-      - { key: DEF_SHRED, text: "초월기 적 전체 방어력20% 감소, 일반행동2회" }
+      - { key: ELEM_APPLY, text: "전자포 단일·테슬라 코일 전체 번개 부착, 공통 특공/특방 명중" }
+      - { key: AMP_REACT, text: "필드에서 모든 번개 포함 반응 수치20% 증폭" }
+      - { key: AMP_DMG, text: "번개 아군에 니콜 공격력15% 가산, 교류 발전기는 맞은 적마다 공격8%·최대40% 2턴" }
+      - { key: DEF_SHRED, text: "유도 화살 방어·특공20% 감소2턴·회피 버프 제거, 테슬라 코일은 번개 속성에게 받는 피해20% 증가3턴" }
     wants: [ELEM_APPLY, HEAL, EXTRA_ACT]
     caution: "후열 전용 권장. 중첩은 강도 대신 사용 횟수. 지속·반응·덧붙는·분담 피해에는 적용/소비하지 않는다."
   - id: 164
@@ -176,9 +177,9 @@ units:
     roles: [DOT, DPS_ST, DPS_AOE]
     supportValue: { combat: 2, training: 0 }
     provides:
-      - { key: DOT, text: "맹독 자연 발동 시 독안 전부 소비, 독안당 특공150% 맹독 파열. 독안은 상한 없는 중립 표식으로 정화·해제 불가. 정산에는 파열하지 않음." }
+      - { key: DOT, text: "맹독 최초 부여·실제 피해마다 중립 독안+1. 개화·정원은 독안당 특공40% 고정 피해 후 삭제. 슬롯4." }
     wants: [DOT, HEAL, ACT_ACCEL]
-    caution: "단일 공80% 피해, 맹독 부여 성공 시 독안+1. 풀 부착 없음."
+    caution: "공유 상처 벌리기·단일 개화·전체 독무. 독안은 디버프 수에 포함하지 않는다."
   - id: 165
     name: 아탈란테
     type: Unlocked
@@ -186,12 +187,12 @@ units:
     mainStat: Attack
     topStat: SpecialAttack
     row: Rear
-    roles: [DOT, EXTRA_ACT, AMP_DMG]
+    roles: [DOT, DPS_ST, AMP_DMG]
     supportValue: { combat: 2, training: 0 }
     provides:
-      - { key: DOT, text: "특공에 비례해 아군 맹독·출혈 피해35~55% 증폭. 맹독·출혈 자연 발동 후 생존 적에게 공110% 추가행동 추격. 자기 일반행동 사이4회." }
+      - { key: DOT, text: "아군 공격력에 자신의 공격력15% 가산. 아군 맹독은 자신의 치확으로 치명, 치피50% 고정. 짧은 휴식당1회 행동 폭증." }
     wants: [DOT, HEAL, ACT_ACCEL]
-    caution: "단일 공110% 피해와 맹독, 추격은 공110%·치명 가능. 풀 부착 없음."
+    caution: "사격·독화살과 같은 차례 일반행동2회. 직접 맹독은 특공/특방 명중. 풀 부착 없음."
   - id: 166
     name: 네이트
     type: Unlocked
@@ -202,9 +203,9 @@ units:
     roles: [DEF_SHRED, ELEM_APPLY, AMP_DMG]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: DEF_SHRED, text: "감전된 적에게 촉진: 특공에 비례해 특수방어력22~32% 감소. 감전/네이트 이탈 시 종료. 풀+번개 과성장과 별개." }
+      - { key: DEF_SHRED, text: "감전 DOT는 자신의 치확으로 치명50% 고정. 화살은 감전 적만 공격·특방20% 감소2턴. 실은 특공30% 고정 가산, 물·번개45%2턴." }
     wants: [DOT, HEAL, ACT_ACCEL]
-    caution: "단일 특공90% 피해와 전기 부착."
+    caution: "공유 전자포·주문 슬롯4. 초월은 필드 아군 특공 합80% 전체 특수피해."
   - id: 167
     name: 에레쉬키갈
     type: Unlocked
@@ -215,9 +216,9 @@ units:
     roles: [HEAL, BULWARK, DOT]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: HEAL, text: "아군이 적에게 지속피해를 주면 전원 자신의 최대체력1.2% 치유. 실제 행동당3회, 한 원본 틱의 파생 피해는 중복 회복 없음." }
+      - { key: HEAL, text: "아군의 실제 적 지속피해마다 전원 자신의 최대HP2% 치유, 실제 행동당3회·원본틱 파생 중복 제외. 초월은 대상 최대HP25%·정화·DOT25% 증가3턴." }
     wants: [DOT, HEAL, ACT_ACCEL]
-    caution: "단일 자신의 최대체력6% 피해와 출혈. 불 부착 없음."
+    caution: "디버프 수 비례 특공 피해, 치유 감소·버프 제거. 스스로 출혈을 공급하지 않는다."
 
   - id: 163
     name: 에비스
@@ -255,16 +256,15 @@ units:
     type: Unlocked
     element: Pyro
     mainStat: Attack
-    topStat: Attack
+    topStat: SpecialAttack
     row: Rear
     roles: [DPS_ST, MULTIHIT]
     supportValue: { combat: 0, training: 0 }
     provides:
-      - { key: DPS_ST, text: "마나100 자동 초월기. 적1명이면 최대5발을 집중" }
-      - { key: MULTIHIT, text: "동료 추가공격마다 일광+2. 3당 바운스+1, 탄별 공160%·치명·불 부착" }
-    wants: [EXTRA_ACT, ELEM_APPLY, AMP_DMG, AMP_CRIT, ULT_BATTERY, HEAL]
-    caution: "마나와 일광은 별개. 과충전은 적은 탄수·자투리 손실, 저충전은 일광 상한 낭비. 공·특공·치명과 물/얼음 공급을 함께 맞춘다. 바운스는 전원 광역이 아니다."
-
+      - { key: DPS_ST, text: "공격력55% 3연사, 마나100으로 일반행동3회 동안70% 5연사" }
+      - { key: MULTIHIT, text: "탄별 치명·불 부착. 얼음·풀 대상에게 일반공격 피해+30%" }
+    wants: [ELEM_APPLY, AMP_DMG, AMP_CRIT, ACT_ACCEL, HEAL, SHIELD]
+    caution: "공·치명은 직접 피해, 특공은 부착·증폭을 높인다. 강화 기간은 자신의 실제 일반행동으로 소모한다."
   - id: 123
     name: 세트
     type: Unlocked
@@ -384,14 +384,14 @@ units:
     mainStat: Defense
     topStat: Defense
     row: Front
-    roles: [BULWARK, SHIELD, AMP_DMG, MULTIHIT, EXTRA_ACT, DEF_SHRED]
+    roles: [SHIELD, AMP_DMG, MULTIHIT, EXTRA_ACT, ELEM_APPLY]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: AMP_DMG, text: "창세의 노래 — 시전 피해+25%, 집중 중 방어력25% 고정 피해 및 받는 피해25% 감소" }
-      - { key: MULTIHIT, text: "빅뱅 — 창세의 결정 7개로 무작위 적에게 바위 조각 7발, 이어서 아군 전체에 125 + 방어력 7.5% 보호막" }
-      - { key: SHIELD, text: "창세의 노래 — 아군 전체에 1200 + 레벨×48 + 방어력720% 보호막" }
+      - {"key":"AMP_DMG","text":"창세의 노래 — 짧은 휴식2회, 전원 가하는 피해+25% 3턴"}
+      - {"key":"MULTIHIT","text":"결정7 추가행동 바운스7회. 초월 빅뱅은 마나만 소모"}
+      - {"key":"SHIELD","text":"대지의 방패 — 마나40, 전원 시전자 방어200% 보호막"}
     wants: [TAUNT, DPS_ST]
-    caution: "첫 빅뱅은 궁극기의 보호막이 깔린 뒤에야 쌓이기 시작한다. 일반행동은 방어력25% 감소. 빅뱅 전체에서 1회만 기본20%×특공/특방 바위 부착을 시도한다. 집중이 끊겨도 시전 보호막·피해 증가 버프는 남는다."
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
 
   - id: 2
     name: 시
@@ -419,10 +419,10 @@ units:
     roles: [BULWARK, SHIELD, ELEM_APPLY]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: SHIELD, text: "전투 시작 방180%·초월기 방400% 전원 보호막" }
-      - { key: ELEM_APPLY, text: "일반 단일·초월 전체 풀 부착으로 과성장 연계" }
+      - {"key":"SHIELD","text":"단일 방어200%·공유 대지의 방패 전원 방어200%·유산 방어300% 보호막"}
+      - {"key":"AMP_REACT","text":"필드 풀 반응+20%, 풀·바위 아군 특공·특방에 가우디 방어20% 가산"}
     wants: [HEAL, ELEM_APPLY]
-    caution: "회복·도발·직접 특방 감소는 없다. 풀 부착은 공통 효과 명중을 따른다."
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
 
   - id: 3
     name: 사바흐
@@ -431,14 +431,13 @@ units:
     mainStat: SpecialAttack
     topStat: Speed
     row: Rear
-    roles: [DPS_ST, DPS_AOE, ULT_BATTERY, ELEM_APPLY]
+    roles: [DPS_ST, DPS_AOE, ELEM_APPLY]
     supportValue: { combat: 3, training: 0 }
     provides:
-      - { key: DPS_ST, text: "검격 — 110 + 특공 100% 특수피해의 단일 접촉 베기" }
-      - { key: DPS_AOE, text: "아즈라엘 — 디버프 연계로 모은 7중첩을 소모해 적 전체를 한 번씩 공격" }
-      - { key: ELEM_APPLY, text: "번개 베기 — 일반행동 3번째마다 최대 3명에게 번개 원소 부착" }
+      - {"key":"DPS_ST","text":"검격 기본1스택·실제 디버프 부여/갱신 행동당1스택"}
+      - {"key":"DPS_AOE","text":"대상 디버프당 직접 피해15% 증가, 최대3개·45%"}
     wants: [ELEM_APPLY, DOT, HEAL, SHIELD, AMP_DMG]
-    caution: "아즈라엘은 공용 마나로 차지 않는다. 아군의 해로운 상태 부여·갱신과 지속피해 틱이 있어야 회전한다."
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
 
   - id: 7
     name: 잔
@@ -478,14 +477,13 @@ units:
     mainStat: SpecialAttack
     topStat: SpecialAttack
     row: Rear
-    roles: [DEF_SHRED, CONTROL, AMP_DMG]
+    roles: [DEF_SHRED, AMP_DMG]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: DEF_SHRED, text: "맹화의 제전 — 집중 2턴 동안 아군 전체 방어 무시 20%" }
-      - { key: CONTROL, text: "맹화 3중첩 — 행동을 빼앗지 않고 집중만 중단" }
-      - { key: AMP_DMG, text: "맹화 3중첩 — 받는 피해 +15% 2턴" }
-    wants: [ACT_ACCEL, MULTIHIT]
-    caution: "유효 스탯: 속도 = 특수공격력 > 방어력. 맹화 폭발은 특공 계수. 맹화 1~2중첩은 디버프로 세지 않고, 3중첩 폭발의 취약만 디버프 하나로 센다."
+      - { key: DEF_SHRED, text: "불타는 대지 — 히미코3턴 동안 적 행동마다 방어-20% 1턴 판정" }
+      - { key: AMP_DMG, text: "태양의 사제 — 받는 피해+20% 3턴. 디버프3회마다 맹화 고정 피해" }
+    wants: [ACT_ACCEL, DOT]
+    caution: "주문 슬롯4, 짧은 휴식+1·긴 휴식 전부. 맹화는 중립 표식, 폭발만 순간 디버프 성공1회다."
 
   - id: 20
     name: 피그말리온
@@ -544,14 +542,14 @@ units:
     mainStat: SpecialAttack
     topStat: SpecialAttack
     row: Rear
-    roles: [AMP_DMG, DEF_SHRED, ELEM_APPLY, SPECIAL]
+    roles: [AMP_DMG, DEF_SHRED, ELEM_APPLY, ACT_ACCEL]
     supportValue: { combat: 3, training: 0 }
     provides:
-      - { key: AMP_DMG, text: "바람이 남긴 길 — 자기 확산이 퍼뜨린 원소의 취약(+15%, 같은 원소 유닛의 직접 공격) · 태풍의 눈 — 일곱 원소 취약 +25%" }
-      - { key: DEF_SHRED, text: "만류의 회랑 — 적 전체 방어력 -20%(특수방어력은 그대로)" }
-      - { key: ELEM_APPLY, text: "돌풍 — 바람 부착(다른 원소가 붙은 적이면 확산)" }
-    wants: [ELEM_APPLY, DPS_ST, SPECIAL]
-    caution: "확산할 다른 원소가 없으면 특성 취약이 생기지 않는다. 취약은 공격자의 고유 원소로 판정해 지속피해 · 반응 중심 파티는 직접 지원을 덜 받는다. 취약 · 방깍은 효과 명중이라 특수방어력이 높은 적에게는 빗나간다."
+      - {"key":"ACT_ACCEL","text":"서풍 — 마나40, 아군1명 행동50% 앞당김"}
+      - {"key":"DEF_SHRED","text":"바람 반응의 원래 적 대상 방어-20% 2턴"}
+      - {"key":"DPS_AOE","text":"태풍 전체 공격·자유로운 방랑자 받는 피해 증가2턴"}
+    wants: [ELEM_APPLY, DPS_ST]
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
 
   - id: 62
     name: 아그니
@@ -667,31 +665,31 @@ units:
     name: 마리 테레즈
     type: Unlocked
     element: Cryo
-    mainStat: Attack
-    topStat: CritDamage
+    mainStat: CritDamage
+    topStat: Speed
     row: Rear
-    roles: [HEAL, AMP_DMG]
+    roles: [HEAL, AMP_CRIT]
     supportValue: { combat: 5, training: 0 }
     provides:
-      - { key: HEAL, text: "행동을 마친 동료 치유, HP 30% 이하 긴급 치유" }
-      - { key: AMP_DMG, text: "자신의 치명타 피해에 비례한 아군 추가행동 치명타 피해" }
-    wants: [EXTRA_ACT]
-    caution: "공격력 치유사로 기본 방어와 체력이 낮다. 후열 배치가 필요하다."
+      - {"key":"HEAL","text":"부상 치료35%·치유의 노래25%·혁명의 메아리30% 대상 최대HP 치유"}
+      - {"key":"AMP_CRIT","text":"필드 아군 치피에 마리 치피20%, 자신의 턴 사이1회 HP40% 이하 아군25% 추가 치유"}
+    wants: [ACT_ACCEL, HEAL, SHIELD]
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
   - id: 161
     name: 나폴레옹
     type: Unlocked
     element: Hydro
-    mainStat: CritDamage
+    mainStat: SpecialAttack
     topStat: Speed
     row: Rear
-    roles: [DPS_ST, AMP_DMG, ACT_ACCEL]
-    supportValue: { combat: 4, training: 0 }
+    roles: [AMP_DMG, ACT_ACCEL]
+    supportValue: { combat: 5, training: 0 }
     provides:
-      - { key: AMP_DMG, text: "필드 아군의 일반공격 피해 증가, 초월기는 자신의 치명타 피해에 비례한 추가 증폭" }
-      - { key: DPS_ST, text: "처리하기 쉬운 적을 지정해 공격형 일반행동 아군·소환수가 일제 사격. 각 원래 일반공격의 최종 피해 50%" }
-      - { key: ACT_ACCEL, text: "전투 시작 자신 선행, 초월기로 아군 행동을 앞당긴다" }
-    wants: [AMP_DMG, MULTIHIT, HEAL, SHIELD]
-    caution: "일제 사격은 나폴레옹의 특수행동 1회다. 참여자의 턴·일반행동 완료·행동 게이지·일반행동 마나는 발생하지 않는다."
+      - { key: AMP_DMG, text: "일반공격 피해+20% 오라와 특공 비례 초월 지원" }
+      - { key: MULTIHIT, text: "공격형 일반행동 아군·소환수의 현재 일반공격을60%로 지휘. 연사·원소·표식 유지" }
+      - { key: ACT_ACCEL, text: "개전 자신25% 선행. 마나120 초월기는 일제사격 예약·아군20% 선행" }
+    wants: [MULTIHIT, HEAL, SHIELD]
+    caution: "치유·지원 일반행동은 지휘에 참여하지 않는다. 특공과 속도로 공격형 일반행동 파티를 지원한다."
   - id: 80
     name: 로키
     type: Unlocked
@@ -711,14 +709,14 @@ units:
     name: 츠쿠요미
     type: Unlocked
     element: Electro
-    mainStat: SpecialAttack
+    mainStat: Defense
     topStat: SpecialAttack
     row: Front
     roles: [DOT, AMP_DMG, BULWARK, SHIELD]
     supportValue: { combat: 5, training: 0 }
     provides:
-      - { key: BULWARK, text: "높은 체력·방어로 전열 피격을 분산. 개전 방어력35%·초월50% 전체 보조 보호막. 별도 도발·피해 분담은 없음." }
-      - { key: SHIELD, text: "개전 1회 방어력35%·초월 방어력50%의 전체 보조 보호막. 특공은 지속피해 증폭, 방어력은 보호막을 강화." }
+      - { key: BULWARK, text: "높은 체력·방어로 전열 피격을 분산. 개전·장막 방어300%·초월550% 전체 보호막. 별도 도발·피해 분담은 없음." }
+      - { key: SHIELD, text: "개전 1회·짧은 휴식 장막 방어300%·초월 방어550%의 전체 보호막. 특공은 지속피해 증폭, 방어력은 보호막을 강화." }
       - { key: DOT, text: "저주는 생성자 일반행동마다 특수공격력 50% 피해" }
       - { key: AMP_DMG, text: "특공 비례 오라로 모든 지속피해와 야마 즉시 발동 증폭" }
     wants: [DOT, ACT_ACCEL]
@@ -731,13 +729,13 @@ units:
     mainStat: Attack
     topStat: MaxHp
     row: Front
-    roles: [DPS_AOE, BULWARK, SHIELD]
+    roles: [DPS_ST, DPS_AOE, BULWARK]
     supportValue: { combat: 3, training: 0 }
     provides:
-      - { key: DPS_AOE, text: "체력 60% 이상에서 최대 체력 20%를 소모해 초월기 전체 피해 강화" }
-      - { key: SHIELD, text: "직접 공격한 행동마다 아군 전체 방어력 12% 보호막" }
+      - {"key":"SHIELD","text":"공격 적중 시 행동당1회 전원 방어20% 보호막2턴 갱신"}
+      - {"key":"TAUNT","text":"화염의 장벽 — 우선도+100·받는 피해30% 감소2턴"}
     wants: [HEAL, AMP_CRIT, AMP_DMG]
-    caution: "일반 공격 비중이 낮다. 높은 고점을 내려면 체력·공격력·치명타를 함께 확보해야 한다."
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
   - id: 82
     name: 프레이아
     type: Unlocked
@@ -748,10 +746,10 @@ units:
     roles: [HEAL, AMP_DMG]
     supportValue: { combat: 4, training: 0 }
     provides:
-      - { key: HEAL, text: "일반행동 전체 치유 · 추가/특수/초월기 행동 후 짤힐 · 온기를 소모하는 긴급 치유" }
-      - { key: AMP_DMG, text: "본인이 실제 회복한 HP에 비례해 온기를 저장하고 전체 피해를 최대 30% 증가" }
+      - {"key":"HEAL","text":"돌아오는 봄 — 대상 턴 시작 프레이아 최대HP6% 회복3턴·공유 치유의 노래"}
+      - {"key":"AMP_DMG","text":"마나100 브리싱가멘 — 온기 전부 사용, 전원 피해·치피3턴 증가"}
     wants: [BULWARK, DPS_AOE]
-    caution: "다른 치유사가 부족한 체력을 먼저 채우면 온기가 쌓이지 않는다. 과잉 치유와 자신의 긴급 치유는 저장하지 않는다."
+    caution: "공유 기술 정의와 비용은 21_command_skills.yaml. 자동 명령 정책의 성능은 실행 검증 필요."
 
   - id: 200
     name: 만사 무사
@@ -785,13 +783,13 @@ units:
     element: Anemo
     mainStat: SpecialAttack
     topStat: SpecialAttack
-    row: Front
-    roles: [BULWARK, TOUGHNESS, AMP_TOUGH, ELEM_APPLY]
+    row: Rear
+    roles: [TOUGHNESS, AMP_TOUGH, ELEM_APPLY, HEAL]
     provides:
       - { key: TOUGHNESS, text: "죽음마저 속인 자 — 적 강인도를 생성해 살아 있는 적의 처치 연계를 연다." }
       - { key: AMP_TOUGH, text: "비탄의 연주 — 특수공격력에 비례하여 아군 전체 강인도 삭감 효율 증가." }
     wants: [EXECUTE, DPS_ST]
-    caution: "잔향·격파 피해·행동 지연 없음. 사망·벤치에서는 강인도를 제공하지 않는다."
+    caution: "무료 선율 강인도15·마나30 현60. 짧은 휴식 위로는 전원 최대HP10% 치유·정화1. 잔향·격파 피해·행동 지연 없음. 사망·벤치에서는 강인도를 제공하지 않는다."
 
   - id: 22
     name: 오리온
@@ -866,11 +864,17 @@ archetypes:
     partners: [7, 123, 83, 82]
     counterplay: "반격 기회 소진 뒤의 적 가속은 위험하다. 방깎과 피해 감소의 명중을 위해 특공을 확보하고 치피·속도를 함께 투자한다."
   - id: SUNLIGHT_VOLLEY
-    name: 일광 바운스 편성
-    core: [40, 7, 122]
-    description: "잔·바스테트의 실제 추가공격을 일광으로 저장하고 마나100에 바운스 초월기로 방출한다."
-    partners: [83, 82, 66, 100]
-    counterplay: "추가공격 공급·물/얼음 부착·유지력·충전 지원이5칸을 경쟁한다. 탄별 반응이며 충전을 무조건 올리면 일광이 덜 모인다."
+    name: 태양 연사 편성
+    core: [40, 161, 160]
+    description: "아마테라스의 강화 일반공격을 나폴레옹이 지휘하고 마리가 치유·얼음 재료를 지원한다."
+    partners: [83, 45, 60, 82]
+    counterplay: "치유·방호와 얼음·풀 공급을 확보한다. 탄별 부착·반응이며 지휘는 강화 기간을 소모하지 않는다."
+  - id: ROMAN_ULT_CYCLE
+    name: 로마 초월기 순환
+    core: [100, 21, 101, 62, 82]
+    partners: []
+    description: "아그리파가 보호막을 유지하며 초월 피해와 마나를 지원한다. 테세우스의 저비용 초월과 파장이 아그니 추공·옥타비아 방출를 열고, 아그니의 판돈과 프레이아의 온기가 폭발 피해를 높인다."
+    counterplay: "분쇄자전은 테세우스의 단일 초월과 프레이아의 치유에 의존한다. 불과 물의 부착은 서로 소거될 수 있으므로 직접 피해와 초월 회전을 우선한다."
   - id: ISIS_SUMMON_CORE
     name: 수호령의 소환 전열
     core:
@@ -897,7 +901,7 @@ archetypes:
     name: 일륜 격파 편성
     core: [120, 25]
     partners: [2, 100, 101, 82]
-    description: "오르페우스가 강인도·삭감 효율, 호루스가 격파 소사 연쇄를 담당한다. 시는 처치/격파 행동, 아그리파는 개전 방호·충전, 옥타비아는 추공 대상마다 포위를 제공한다."
+    description: "오르페우스가 강인도·삭감 효율, 호루스가 격파 소사 연쇄를 담당한다. 시는 처치/격파 행동, 아그리파는 보호막·초월 치명·충전, 옥타비아는 광역 주문과 초월 피해를 제공한다."
 
   - id: SUMMON_THEATRE
     name: 언어와 기록의 소환극
@@ -925,19 +929,19 @@ archetypes:
   - id: FENRIR_PURSUIT
     name: 펜리르 추격 편성
     core: [80, 7, 122]
-    description: "잔·바스테트의 추가행동을 사냥감에 모아 펜리르 추격을 열고 마리 테레즈가 치명타 피해와 유지력을 지원한다."
+    description: "잔·바스테트의 추가행동을 사냥감에 모아 펜리르 추격을 열고 마리 테레즈가 단일 치유와 긴급지원으로 유지력을 지원한다."
     partners: [160, 1]
     counterplay: "추가행동이 사냥감을 빗겨가면 추격이 끊긴다. 자유 추격 소진 뒤에는 일반공격만으로 계속 추격할 수 없다."
   - id: LOKAPALA_GATE
     name: 로카팔라 묶음 편성
     core: [65, 64, 63, 66, 60]
-    description: "인드라의 팔방의 소집이 바유 → 바루나 → 쿠베라 → 인드라 → 찬드라 순으로 특수행동을 연다. 바유의 방깍과 데바의 왕 +25% 위에서 쿠베라가 모아 둔 골드로 친다."
+    description: "인드라의 팔방의 소집이 바루나 → 쿠베라 → 인드라 → 찬드라 순으로 특수행동을 연다. 바유는 일반 바람 반응 방어 감소와 초월기 취약을 지원하며 특수행동에 참여하지 않는다."
     partners: []
     counterplay: "인드라가 쓰러지면 묶음을 열 수 없다. 골드를 쓰면 골드 러쉬가 약해진다."
   - id: LOKAPALA_SHOCK
     name: 로카팔라 감전 편성
     core: [61, 64, 63, 66, 60]
-    description: "바루나의 물과 인드라 · 야마의 번개가 만나 감전이 생기고, 야마의 선고(+30%)와 지속피해 즉시 발동이 그 위에 얹힌다. 묶음 순서는 바유(-100) → 바루나(-50) → 인드라(+50) → 야마(+75) → 찬드라(+100)이다."
+    description: "바루나의 물과 인드라 · 야마의 번개가 만나 감전이 생기고, 야마의 선고(+30%)와 지속피해 즉시 발동이 그 위에 얹힌다. 묶음 순서는 바루나(-50) → 인드라(+50) → 야마(+75) → 찬드라(+100)이다."
     partners: []
     counterplay: "인드라가 쓰러지면 묶음을 열 수 없다. 반응 지속피해는 특수방어력으로 경감되고 보호막을 우회한다."
   - id: LOKAPALA_SUN
@@ -949,7 +953,7 @@ archetypes:
   - id: VEDIC_FIRE
     name: 베다 불길 편성
     core: [62, 63, 64, 66]
-    description: "바루나의 물을 바유가 퍼뜨리고, 인드라의 팔방의 소집에서 아그니가 인드라의 표 한 장을 보류해 물이 붙은 적을 중심으로 집중 포격한다. 순서는 바유(-100) → 바루나(-50) → 아그니(+25) → 인드라(+50) → 찬드라(+100)."
+    description: "바루나의 물을 바유가 퍼뜨리고, 인드라의 팔방의 소집에서 아그니가 인드라의 표 한 장을 보류해 물이 붙은 적을 중심으로 집중 포격한다. 순서는 바루나(-50) → 아그니(+25) → 인드라(+50) → 찬드라(+100)."
     partners: [60]
     counterplay: "인드라가 쓰러지면 묶음을 열 수 없다. 불+물은 상쇄다. 연소는 풀, 융해는 얼음 공급을 확인한다."
   - id: SUMMON_CYCLE
@@ -973,7 +977,7 @@ archetypes:
   - id: JEAN_ICE_CARRY
     name: 얼음 반격 지휘
     core: [7, 161, 160]
-    description: "잔에게 기수와 공격·타격·추가행동·반격 코드를 집중하고, 나폴레옹의 일반공격 지휘와 마리의 추가행동 치피로 얼음 반격을 강화한다."
+    description: "잔에게 기수와 공격·타격·추가행동·반격 코드를 집중하고, 나폴레옹의 일반공격 지휘와 마리의 긴급 치유로 반격 요원을 유지한다."
     partners: [64, 82]
     counterplay: "직접 피격을 모아야 한다. 적의 간접 피해와 반격 기회 소진에 약하며, 초반부터 유지력을 과투자하면 화력이 부족하다."
   - id: REWORK_FIVE
@@ -987,7 +991,7 @@ archetypes:
     core: [3, 4, 167]
     description: "전열 가우디·에레쉬키갈, 후열 사바흐. 남은 후열은 세이·바유·히미코 중 두 명으로 비교한다. 풀+번개 과성장과 디버프로 사바흐 특공 특수피해를 지원한다."
     partners: [1, 64, 44]
-    counterplay: "검토 후보. 바유 초월 방깎은 사바흐 특수피해를 직접 키우지 않는다. 바유 원소 취약과 히미코 맹화 취약·방어 스탯 무시는 특수피해에 유효하다."
+    counterplay: "검토 후보. 바유 초월 방깎은 사바흐 특수피해를 직접 키우지 않는다. 바유 원소 취약과 히미코 초월 받는 피해 증가는 특수피해에 유효하다."
   - id: SABAH_DUAL_DEBUFFER
     name: 사바흐 이중 디버퍼
     core: [3, 4, 64, 44, 167]
@@ -1012,7 +1016,7 @@ archetypes:
     - 80
     - 1
     - 82
-    description: 오리온 전열·바스테트 경호로 피격을 모으고 마리가 추가행동 치명타 피해와 유지력을 지원한다.
+    description: 오리온 전열·바스테트 경호로 피격을 모으고 마리가 치유와 긴급지원으로 유지력을 지원한다.
     counterplay: 지속피해 위주 적과 제어에 취약하며 피격이 부족하면 광역 반격이 늦다.
   - id: SKADI_FROST
     name: 설원의 전열
@@ -1031,7 +1035,7 @@ archetypes:
     core: [7, 122, 162, 1, 168]
     partners: [1, 22]
     description: "잔의 얼음 반격과 니콜의 광역 번개로 초전도를 열고 아스톨포의 공격력 치유·반격 치피를 연결한다."
-    counterplay: "아스톨포와 니콜은 후열. 적 가속은 위험을 동반하며 경감 중첩은 피격 횟수로 소모된다."
+    counterplay: "아스톨포와 니콜은 후열. 번개 반응 증폭은 적 유발에도 적용되며 주문 슬롯은 휴식으로 회복한다."
 
 recommendations:
   - mainId: 100
@@ -1039,21 +1043,25 @@ recommendations:
     axis: 초월기 순환
     starterRecommended: true
     best:
-      archetype: HORUS_BURST
-      members: [120, 25, 101, 2]
-      rows: {100: Front, 25: Front, 120: Rear, 101: Rear, 2: Rear}
-      reason: "개전 방호와 단체 마나로 격파/포위 딜러의 첫 초월기를 보조한다."
-    warning: "비공격 일반행동, 반응·지속피해는 보호막을 우회한다."
+      archetype: ROMAN_ULT_CYCLE
+      members: [21, 101, 62, 82]
+      rows: {100: Front, 21: Front, 101: Rear, 62: Rear, 82: Rear}
+      reason: "테세우스의 짧은 초월 주기에 단체 마나와 보호막을 연결해 아그니의 추공과 옥타비아의 광역 초월을 돌린다."
+    warning: "검격은 번개 기술이다. 초월기 마나 회복은 자신·스택·상시 자원을 제외한다."
   - mainId: 101
     mainName: 옥타비아
-    axis: 포위 누적
+    axis: 광역 방출
     starterRecommended: true
     best:
-      archetype: HORUS_BURST
-      members: [120, 25, 100, 2]
-      rows: {100: Front, 25: Front, 120: Rear, 101: Rear, 2: Rear}
-      reason: "격파로 늘어나는 실제 공격에 포위를 쌓고 아그리파 충전으로 정산한다."
-    warning: "포위 명중은 자신의 특공, 직접 피해는 공격·치명에 투자한다."
+      archetype: ROMAN_ULT_CYCLE
+      members: [100, 21, 62, 82]
+      rows: {100: Front, 21: Front, 101: Rear, 62: Rear, 82: Rear}
+      reason: "아그리파의 초월 치명·공특공·마나 지원과 아그니의 판돈, 프레이아의 온기로 옥타비아의 광역 방출을 높인다."
+    basic:
+      members: [4, 160, 1, 64]
+      rows: {101: Rear, 4: Front, 160: Rear, 1: Front, 64: Rear}
+      reason: "가우디·세이의 보호막과 마리 테레즈의 치유로 버티며, 바유의 행동 가속으로 옥타비아의 광역 주문과 초월기를 잇는다."
+    warning: "특공·치명에 투자하며 주문 슬롯을 아끼고 필요마나100에서 초월기를 쓴다."
   - mainId: 21
     mainName: 테세우스
     axis: 공격·치명 또는 특공 물 반응
@@ -1113,7 +1121,7 @@ recommendations:
       archetype: ASTOLFO_COUNTER
       members: [22, 122, 1, 160]
       rows: { 162: Rear, 22: Front, 122: Rear, 1: Front, 160: Rear }
-      reason: "오리온의 광역 반격과 바스테트 후속을 차등 강화한다. 세이의 보호막·집중, 마리의 치유·추공 치피를 공통 코어로 삼는다."
+      reason: "오리온의 광역 반격과 바스테트 후속을 차등 강화한다. 세이의 보호막·집중, 마리의 일반·긴급 치유를 공통 코어로 삼는다."
     basic:
       archetype: JEAN_TESLA_COUNTER
       members: [7, 122, 1, 168]
@@ -1122,19 +1130,19 @@ recommendations:
     warning: "바스테트 후속은 기본 추가행동 치피만, 반격은 추가 보너스까지 받는다. 아마테라스 초월기는 대상이 아니다. 제어로 적 턴이 사라지면 적 가속의 이득도 줄어든다."
   - mainId: 40
     mainName: 아마테라스
-    axis: 추가공격 축적·초월 바운스
+    axis: 일반공격 연사·증폭
     starterRecommended: true
     best:
       archetype: SUNLIGHT_VOLLEY
-      members: [7, 122, 83, 82]
-      rows: { 40: Rear, 7: Front, 122: Rear, 83: Front, 82: Front }
-      reason: "잔·바스테트가 일광을 공급하고 스카디의 얼음으로 융해를 노린다. 프레이아가 유지력을 맡는다. 추가공격과 충전 속도를 함께 맞춘다."
+      members: [161, 160, 83, 45]
+      rows: { 40: Rear, 161: Rear, 160: Rear, 83: Front, 45: Front }
+      reason: "나폴레옹 지휘, 마리 치유·얼음, 스카디·츠쿠요미 방호로 연사와 증폭을 지원한다."
     basic:
       archetype: SUNLIGHT_VOLLEY
-      members: [7, 122, 83, 82]
-      rows: { 40: Rear, 7: Front, 122: Rear, 83: Front, 82: Front }
-      reason: "추가공격·반응 재료·치유를 확보한 출발 편성. 단계별 화력/승률 최적화는 별도 실측한다."
-    warning: "나폴레옹 지휘와 로카팔라 특수행동은 일광을 주지 않는다. 호루스는 초월기를 지원하지만 과충전과 대체할 파티 역할을 확인한다. 마리의 추가행동 치피는 아마테라스 초월기에 적용되지 않는다."
+      members: [161, 160, 83, 45]
+      rows: { 40: Rear, 161: Rear, 160: Rear, 83: Front, 45: Front }
+      reason: "일반공격 기회·반응 재료·치유·방호를 확보한다."
+    warning: "초월기는 일반공격 강화다. 탄마다 원소 부착을 판정하므로 특공과 재료 공급을 함께 확인한다."
   - mainId: 125
     mainName: 이시스
     axis: ISIS_SUMMON_CORE
@@ -1274,7 +1282,7 @@ recommendations:
       archetype: JEAN_TESLA_COUNTER
       members: [122, 162, 1, 168]
       rows: { 7: Front, 122: Rear, 162: Rear, 1: Rear, 168: Rear }
-      reason: "잔의 얼음 반격에 니콜의 번개 부착·방깎·공방 버프를 잇고, 아스톨포 치유와 세이 보호막으로 전열을 유지한다."
+      reason: "잔의 얼음 반격에 니콜의 번개 부착·유도 화살 방깎·번개 공격 오라를 잇고, 아스톨포 치유와 세이 보호막으로 전열을 유지한다."
     basic:
       archetype: JEAN_ICE_CARRY
       members: [64, 160, 161, 82]
@@ -1300,13 +1308,13 @@ recommendations:
 
   - mainId: 3
     mainName: 사바흐
-    axis: "과성장·특공 특수피해·디버프 하이퍼캐리"
+    axis: "번개 특수피해·검격 스택·범위 명령 공격형"
     starterRecommended: false
     best:
       archetype: SABAH_EXECUTION
       members: [4, 44, 1, 167]
       rows: { 3: Rear, 4: Front, 44: Rear, 1: Rear, 167: Front }
-      reason: "검토 기본: 전열 가우디·에레쉬키갈 / 후열 사바흐·히미코·세이. 맹화 취약·집중 해제와 디버프 자원을 제공한다."
+      reason: "검토 기본: 전열 가우디·에레쉬키갈 / 후열 사바흐·히미코·세이. 맹화 고정 피해·받는 피해 증가와 치유를 제공한다. 아즈라엘 스택은 검격과 행동 중 실제 디버프 부여로 쌓는다."
     basic:
       archetype: SABAH_EXECUTION
       members: [4, 64, 1, 167]
@@ -1434,7 +1442,7 @@ recommendations:
       archetype: FENRIR_PURSUIT
       members: [7, 122, 160, 1]
       rows: { 80: Rear, 7: Front, 122: Rear, 160: Rear, 1: Front }
-      reason: "선제 반격·바스테트 추격이 펜리르를 부르고 마리의 추가행동 치명타 피해 오라가 이를 증폭한다."
+      reason: "선제 반격·바스테트 추격이 펜리르를 부르고 마리의 치유와 긴급지원이 전열을 지킨다."
     basic:
       archetype: FENRIR_PURSUIT
       members: [7, 122, 160, 1]
@@ -1559,7 +1567,7 @@ recommendations:
 
   - mainId: 168
     mainName: 니콜
-    axis: "광역 번개·초전도·일회성 공방 중첩"
+    axis: "번개 반응·공격 오라·주문 슬롯 지원"
     starterRecommended: true
     best:
       archetype: JEAN_TESLA_COUNTER

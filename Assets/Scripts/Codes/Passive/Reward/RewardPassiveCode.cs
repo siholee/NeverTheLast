@@ -73,7 +73,7 @@ namespace Codes.Passive.Reward
         internal bool HasActiveAura => IsActive && !Caster.IsDying;
 
         /// <summary>이 코드 고유의 상태 키. 보유자마다 따로라 두 유닛이 같은 코드를 들어도 섞이지 않는다.</summary>
-        protected string StatusKey(string suffix = "") => $"reward_{RewardId}_{Caster?.GetInstanceID() ?? 0}{suffix}";
+        protected string StatusKey(string suffix = "") => $"reward_{RewardId}_{(Caster is null ? 0UL : UnityEngine.EntityId.ToULong(Caster.GetEntityId()))}{suffix}";
 
         protected int StatusId(int offset = 0) => StatusIdBase + RewardId * 4 + offset;
 

@@ -43,6 +43,8 @@ namespace Codes.Base
             public bool shopFixed;
             /// <summary>상점 전용. 보상 추첨에는 포함하지 않는다.</summary>
             public bool shopOnly;
+            /// <summary>기존 저장 호환용. 보유분은 그대로 동작하고 보상 · 상점 후보에는 오르지 않는다.</summary>
+            public bool retired;
             /// <summary>상점 기본가. 실제 가격은 × 현재 스테이지.</summary>
             public int shopPrice;
             /// <summary>공격 형태 코드가 요구하는 형태(50000번대). 파티에 그 형태 공격이 없으면 후보에서 뺀다.</summary>
@@ -53,6 +55,7 @@ namespace Codes.Base
             public bool requiresToughness;
             public bool requiresSpecialGate;
             public bool requiresSpecialAction;
+            public bool requiresMana;
 
             // ── 데이터 구동 코드(RewardStatCode)가 읽는 값 ──
             /// <summary>깡 스탯 보정. 키 = StatType 이름, 치명타는 퍼센트 포인트(4 = +4%p).</summary>
@@ -62,6 +65,9 @@ namespace Codes.Base
             /// <summary>이 피해 태그가 붙은 공격의 피해 증가(퍼센트). <see cref="damageTagBonus"/>와 짝.</summary>
             public int damageTag;
             public float damageTagBonus;
+            /// <summary>사다리 코드(RewardLadderCode)의 효과 키와 값. InitialMana는 마나 정수, 나머지는 퍼센트.</summary>
+            public string ladderEffect;
+            public float ladderValue;
             // 축전기: 정수/소수 저장량에 곱할 스탯 증가량. 티어는 상한만 바꾼다.
             public string capacitorStat;
             public float capacitorPerCharge;
@@ -148,6 +154,8 @@ namespace Codes.Base
 
         public static Entry Find(Slot slot, int codeId)
         {
+            var skill = Managers.CommandSkillCatalog.Find(codeId, slot.ToString());
+            if (skill != null) return new Entry { id = codeId, verbalName = skill.name, codeName = skill.name, description = skill.description };
             EnsureLoaded();
             return _byId[slot].GetValueOrDefault(codeId);
         }
@@ -159,6 +167,8 @@ namespace Codes.Base
             EnsureLoaded();
 
             Slot slot = SlotOf(code);
+            var skill = Managers.CommandSkillCatalog.Find(code.CatalogId, slot.ToString());
+            if (skill != null) return new Entry { id = code.CatalogId, verbalName = skill.name, codeName = code.GetType().Name, description = skill.description };
             if (code.CatalogId > 0 && _byId[slot].TryGetValue(code.CatalogId, out Entry byId)) return byId;
             return _byClass[slot].GetValueOrDefault(code.GetType().Name);
         }
@@ -167,7 +177,9 @@ namespace Codes.Base
         public static IEnumerable<Entry> All(Slot slot)
         {
             EnsureLoaded();
-            return _byId[slot].Values.OrderBy(entry => entry.id);
+            var shared = Managers.CommandSkillCatalog.All(slot.ToString()).ToList();
+            return _byId[slot].Values.Where(e => shared.All(s => s.code != e.id)).Concat(shared.Select(s =>
+                new Entry { id = s.code, verbalName = s.name, codeName = s.name, description = s.description })).OrderBy(e => e.id);
         }
 
         /// <summary>

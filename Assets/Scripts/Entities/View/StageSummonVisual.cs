@@ -16,6 +16,10 @@ namespace Entities.View
     {
         public static event Action<StageSummonVisual, string> MotionObserved;
         private static readonly Dictionary<Unit, float> DelayedSpawns = new();
+        private static readonly List<StageSummonVisual> ActiveVisuals = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetActiveVisuals() {ActiveVisuals.Clear();FormationOffsets.Clear();_formationHash=0;}
         private readonly Sprite[] _frames = new Sprite[5];
         private Unit _owner, _summon;
         private SpriteRenderer _renderer;
@@ -30,6 +34,28 @@ namespace Entities.View
         public float CompanionScale => _companionScale;
         public float RearClearanceX { get; private set; }
         private static readonly Dictionary<Sprite, Rect> FrontBodyRects = new();
+        private static readonly Dictionary<Sprite,(int Width,int Height,byte[] Alpha)> FrontBodyPixels=new();
+        private readonly struct HomeShape
+        {
+            public readonly Rect Full,Body;public readonly Sprite Sprite;public readonly bool Flip;
+            public HomeShape(Rect full,Rect body,Sprite sprite,bool flip){Full=full;Body=body;Sprite=sprite;Flip=flip;}
+            public bool Contains(float x,float y)
+            {
+                if(!Full.Contains(new Vector2(x,y)))return false;
+                var data=FrontBodyPixels[Sprite];float u=(x-Full.xMin)/Full.width,v=(y-Full.yMin)/Full.height;
+                if(Flip)u=1-u;
+                return data.Alpha[Mathf.Clamp((int)(v*data.Height),0,data.Height-1)*data.Width+Mathf.Clamp((int)(u*data.Width),0,data.Width-1)]>=90;
+            }
+        }
+        private static float HomeOverlap(HomeShape a,HomeShape b)
+        {
+            float left=Mathf.Max(a.Body.xMin,b.Body.xMin),right=Mathf.Min(a.Body.xMax,b.Body.xMax),bottom=Mathf.Max(a.Body.yMin,b.Body.yMin),top=Mathf.Min(a.Body.yMax,b.Body.yMax);
+            if(right<=left||top<=bottom)return 0;
+            float x0=right,x1=left,y0=top,y1=bottom;
+            for(float y=bottom+.5f;y<top;y+=3)for(float x=left+.5f;x<right;x+=3)
+                if(a.Contains(x,y)&&b.Contains(x,y)){x0=Mathf.Min(x0,x);x1=Mathf.Max(x1,x);y0=Mathf.Min(y0,y);y1=Mathf.Max(y1,y);}
+            return x1<x0?0:Mathf.Min(x1-x0+3,y1-y0+3);
+        }
         public Bounds PlacementBounds
         {
             get
@@ -104,10 +130,156 @@ namespace Entities.View
             return visual;
         }
 
-        public static StageSummonVisual Sirius(Unit owner) => FindObjectsByType<StageSummonVisual>(FindObjectsSortMode.None)
-            .FirstOrDefault(v => v._owner == owner && v._kind == "sirius");
+        public static StageSummonVisual Sirius(Unit owner) => ActiveVisuals
+            .FirstOrDefault(v => v != null && v.gameObject.activeInHierarchy && v._owner == owner && v._kind == "sirius");
 
+        private bool _hudHomeCached;
+        private Vector3 _hudHomeInput, _hudHomeOutput;
+        private float _hudHomeHeight;
+        private int _hudHomeHash;
+        private static int _formationHash;
+        private static readonly Dictionary<StageSummonVisual,Vector3> FormationOffsets=new();
+        private static Rect ScreenBody(SpriteRenderer renderer,Camera camera)
+        {
+            Rect art=FrontBodyRect(renderer.sprite);var sprite=renderer.sprite;
+            float left=renderer.flipX?1-art.xMax:art.xMin,right=renderer.flipX?1-art.xMin:art.xMax;
+            Vector2 a=camera.WorldToScreenPoint(renderer.transform.TransformPoint(sprite.bounds.min+Vector3.Scale(sprite.bounds.size,new Vector3(left,art.yMin,0))));
+            Vector2 b=camera.WorldToScreenPoint(renderer.transform.TransformPoint(sprite.bounds.min+Vector3.Scale(sprite.bounds.size,new Vector3(right,art.yMax,0))));
+            return Rect.MinMaxRect(a.x,a.y,b.x,b.y);
+        }
+        private Rect HomeBody(Vector3 feet,Camera camera)
+        {
+            Rect art=FrontBodyRect(_frames[0]);float pixel=_height/(_data.feetY-_data.topY);
+            float a=(art.xMin*1024-_data.faceX)*pixel*Facing,b=(art.xMax*1024-_data.faceX)*pixel*Facing;
+            Vector2 lo=camera.WorldToScreenPoint(feet+new Vector3(Mathf.Min(a,b),(_data.feetY-1280+art.yMin*1280)*pixel,0));
+            Vector2 hi=camera.WorldToScreenPoint(feet+new Vector3(Mathf.Max(a,b),(_data.feetY-1280+art.yMax*1280)*pixel,0));
+            return Rect.MinMaxRect(lo.x,lo.y,hi.x,hi.y);
+        }
+        private Vector3 NearbyFormationHome()
+        {
+            var camera=Camera.main;
+            var units=UnitCardView.ActiveCards.Where(v=>v!=null&&v.BoundUnit?.IsOnField==true&&v.StageProxy?.Frames!=null).OrderBy(v=>v.BoundUnit.GetEntityId()).ToArray();
+            var companions=ActiveVisuals.Where(v=>v!=null&&v._renderer!=null&&v._owner?.IsOnField==true&&v.OwnerView?.StageProxy!=null&&!v._detached&&!v._retiring).OrderBy(v=>v.GetEntityId()).ToArray();
+            int hash=Screen.width^Screen.height;
+            foreach(var v in units){hash=unchecked(hash*31+v.BoundUnit.GetEntityId().GetHashCode());hash=unchecked(hash*31+v.BoundUnit.currentCell.transform.position.GetHashCode());hash=unchecked(hash*31+v.BoundUnit.currentCell.transform.localScale.GetHashCode());hash=unchecked(hash*31+(v.StageProxy.Frames.FramePrefix?.GetHashCode()??0));}
+            foreach(var v in companions)hash=unchecked(hash*31+v.GetEntityId().GetHashCode());
+            if(hash!=_formationHash||!FormationOffsets.ContainsKey(this))
+            {
+                _formationHash=hash;FormationOffsets.Clear();
+                var bodies=units.Select(v=>{var r=v.StageProxy.Frames.Renderer;Rect body=ScreenBody(r,camera);Vector2 a=camera.WorldToScreenPoint(r.bounds.min),b=camera.WorldToScreenPoint(r.bounds.max);return new HomeShape(Rect.MinMaxRect(a.x,a.y,b.x,b.y),body,r.sprite,r.flipX);}).ToArray();
+                var plates=units.Select(v=>v.StageHudHitRect(camera)).Where(r=>r.width>0).ToList();
+                plates.AddRange(UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
+                    .Where(r=>r.name is "TopStatusBar" or "ActionQueue" or "FeatureEnemyBanner" or "DamageMeter" or "TreasurySurface" or "PreparationPanel" or "InfoBand")
+                    .Where(r=>r.GetComponentsInParent<CanvasGroup>().All(g=>g.alpha>.01f)).Select(r=>
+                    {var corners=new Vector3[4];r.GetWorldCorners(corners);var canvas=r.GetComponentInParent<Canvas>();var cam=canvas!=null&&canvas.renderMode==RenderMode.WorldSpace?camera:null;
+                    Vector2 a=RectTransformUtility.WorldToScreenPoint(cam,corners[0]),b=RectTransformUtility.WorldToScreenPoint(cam,corners[2]);return Rect.MinMaxRect(a.x,a.y,b.x,b.y);}));
+                var placed=new List<HomeShape>();
+                // 앞 동반체의 기존 1/.9 크기 결정은 보존하고, Home 위치 탐색만 새 근방 규칙으로 교체한다.
+                companions.FirstOrDefault(v=>v.IsFrontCompanion)?.FrontCompanionHome();
+                foreach(var v in companions)v._height=v.OwnerView.StageProxy.BodyWorldHeight*v._placement.size*v._companionScale;
+                foreach(var v in companions.OrderByDescending(v=>v.HomeBody(v.OwnerView.StageProxy.transform.position,camera).width*v.HomeBody(v.OwnerView.StageProxy.transform.position,camera).height))
+                {
+                    Vector3 origin=v.OwnerView.StageProxy.transform.position;
+                    Rect own=ScreenBody(v.OwnerView.StageProxy.Frames.Renderer,camera),shape=v.HomeBody(origin,camera);
+                    Vector2 foot=camera.WorldToScreenPoint(origin),offset=shape.center-foot;
+                    float best=float.PositiveInfinity;Vector3 point=origin;
+                    // 수평260·수직120px의 주인 몸 중심 근방. 바깥→위/아래→안쪽 우선이다.
+                    for(int y=-120;y<=120;y+=12)for(int x=-252;x<=252;x+=12)
+                    {
+                        // 실제 렌더의 정수 화소 경계도 120px 안에 남도록 끝 후보에 2px 여유를 둔다.
+                        Vector2 center=own.center+new Vector2(x,Mathf.Clamp(y,-118,118));Rect box=new(center-shape.size*.5f,shape.size);
+                        if(box.xMin<16||box.xMax>Screen.width-16||box.yMin<16||box.yMax>Screen.height-16||
+                            (v._owner.IsEnemy?box.xMin<Screen.width*.5f:box.xMax>Screen.width*.5f))continue;
+                        Vector2 candidateFoot=center-offset;
+                        float pixel=v._height/(v._data.feetY-v._data.topY)*Screen.height/(camera.orthographicSize*2);
+                        float fullLeft=(v.Facing>0?-v._data.faceX:v._data.faceX-1024)*pixel;
+                        var candidateShape=new HomeShape(new Rect(candidateFoot.x+fullLeft,candidateFoot.y+(v._data.feetY-1280)*pixel,1024*pixel,1280*pixel),box,v._frames[0],v.Facing<0);
+                        Rect bar=new(candidateFoot.x-28,candidateFoot.y-8,56,6);
+                        float penalty=0;
+                        foreach(var plate in plates)
+                        {
+                            float dx=Mathf.Min(plate.xMax,box.xMax)-Mathf.Max(plate.xMin,box.xMin),dy=Mathf.Min(plate.yMax,box.yMax)-Mathf.Max(plate.yMin,box.yMin);
+                            if(dx>0&&dy>0)penalty+=dx*dy;
+                            if(plate.Overlaps(bar))penalty+=10000;
+                        }
+                        foreach(var body in bodies.Concat(placed))
+                        {
+                            float depth=HomeOverlap(candidateShape,body);
+                            penalty+=Mathf.Pow(Mathf.Max(0,depth-24),2);
+                        }
+                        foreach(var body in placed)
+                            if(Mathf.Abs(body.Body.center.x-box.center.x)<.6f*Mathf.Max(body.Body.width,box.width)+8f&&
+                                Mathf.Abs(body.Body.center.y-box.center.y)<.5f*Mathf.Max(body.Body.height,box.height)+12f)penalty+=10000;
+                        int phase=x*v.Facing< -60?0:Mathf.Abs(y)>=72?1:2;
+                        float cost=penalty*1000000+phase*100000+x*x+y*y;
+                        if(cost>=best)continue;best=cost;
+                        point=origin+new Vector3(candidateFoot.x-foot.x,candidateFoot.y-foot.y,0)*(camera.orthographicSize*2/Screen.height);
+                    }
+                    FormationOffsets[v]=point-origin;
+                    float k=v._height/(v._data.feetY-v._data.topY)*Screen.height/(camera.orthographicSize*2);
+                    Vector2 fp=camera.WorldToScreenPoint(point);
+                    placed.Add(new HomeShape(new Rect(fp.x+(v.Facing>0?-v._data.faceX:v._data.faceX-1024)*k,fp.y+(v._data.feetY-1280)*k,1024*k,1280*k),v.HomeBody(point,camera),v._frames[0],v.Facing<0));
+                }
+            }
+            return OwnerView.StageProxy.transform.position+(FormationOffsets.TryGetValue(this,out var delta)?delta:Vector3.zero);
+        }
         public Vector3 Home(int index)
+        {
+            if(StageBattleHud.Visible&&Camera.main!=null)return NearbyFormationHome();
+            Vector3 nominal=FormationHome(index);
+            if (!StageBattleHud.Visible || Camera.main==null) return nominal;
+            // 공중 수호령은 예전 하단 카드 줄 대신 실제 유닛 발밑 판을 피한다. 행동·타격 좌표는 유지한다.
+            Camera camera=Camera.main;
+            Rect art=FrontBodyRect(_frames[0]);
+            float pixel=_height/(_data.feetY-_data.topY);
+            Rect Box(Vector3 point)
+            {
+                float x0=(art.xMin*1024f-_data.faceX)*pixel*Facing;
+                float x1=(art.xMax*1024f-_data.faceX)*pixel*Facing;
+                Vector2 a=camera.WorldToScreenPoint(point+new Vector3(Mathf.Min(x0,x1),(_data.feetY-1280f+art.yMin*1280f)*pixel,0));
+                Vector2 b=camera.WorldToScreenPoint(point+new Vector3(Mathf.Max(x0,x1),(_data.feetY-1280f+art.yMax*1280f)*pixel,0));
+                return Rect.MinMaxRect(a.x,a.y,b.x,b.y);
+            }
+            var plates=UnitCardView.ActiveCards.Where(v=>v!=null&&v.BoundUnit?.IsOnField==true).Select(v=>v.StageHudHitRect(camera)).Where(r=>r.width>0).ToArray();
+            var chrome=UnityEngine.Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
+                .Where(r=>r.name is "TopStatusBar" or "ActionQueue" or "FeatureEnemyBanner" or "DamageMeter" or "TreasurySurface" or "PreparationPanel" or "InfoBand")
+                .Where(r=>r.GetComponentsInParent<CanvasGroup>().All(g=>g.alpha>.01f)).Select(r=>
+                {var corners=new Vector3[4];r.GetWorldCorners(corners);var canvas=r.GetComponentInParent<Canvas>();var cam=canvas!=null&&canvas.renderMode==RenderMode.WorldSpace?camera:null;
+                    Vector2 a=RectTransformUtility.WorldToScreenPoint(cam,corners[0]),b=RectTransformUtility.WorldToScreenPoint(cam,corners[2]);return Rect.MinMaxRect(a.x,a.y,b.x,b.y);}).ToArray();
+            plates=plates.Concat(chrome).ToArray();
+            int plateHash=Screen.width^Screen.height;
+            foreach(var plate in plates)plateHash=unchecked(plateHash*31+plate.GetHashCode());
+            if(_hudHomeCached&&_hudHomeInput==nominal&&_hudHomeHeight==_height&&_hudHomeHash==plateHash)return _hudHomeOutput;
+            Vector3 Remember(Vector3 point)
+            {
+                _hudHomeCached=true;_hudHomeInput=nominal;_hudHomeHeight=_height;_hudHomeHash=plateHash;_hudHomeOutput=point;
+                return point;
+            }
+            bool Fits(Vector3 point)
+            {
+                Rect box=Box(point);
+                box.xMin-=8f;box.xMax+=8f;box.yMin-=8f;box.yMax+=8f;
+                return box.xMin>=2&&box.xMax<=Screen.width-2&&box.yMin>=2&&box.yMax<=Screen.height-2&&
+                    (_owner.IsEnemy?box.xMin>=Screen.width*.5f:box.xMax<=Screen.width*.5f)&&
+                    !plates.Any(r=>r.Overlaps(box)||r.Overlaps(new Rect(camera.WorldToScreenPoint(point).x-28f,camera.WorldToScreenPoint(point).y-8f,56f,6f)))&&!FrontFaceCrowded(point)&&
+                    !UnitCardView.ActiveCards.Where(v=>v!=null&&v.BoundUnit?.IsOnField==true&&v.StageProxy?.Frames!=null)
+                    .Any(v=>{var bounds=v.StageProxy.Frames.Renderer.bounds;Vector2 a=camera.WorldToScreenPoint(bounds.min),b=camera.WorldToScreenPoint(bounds.max);
+                        Rect body=Rect.MinMaxRect(a.x,a.y,b.x,b.y);float dx=Mathf.Min(body.xMax,box.xMax)-Mathf.Max(body.xMin,box.xMin),dy=Mathf.Min(body.yMax,box.yMax)-Mathf.Max(body.yMin,box.yMin);
+                        return dx>0&&dy>0&&Mathf.Min(dx,dy)>30f;});
+            }
+            if(Fits(nominal))return Remember(nominal);
+            Vector3 best=nominal;float distance=float.PositiveInfinity;
+            for(int y=-24;y<=24;y++)for(int x=-24;x<=24;x++)
+            {
+                float d=x*x+y*y;if(d>=distance)continue;
+                Vector3 candidate=nominal+new Vector3(x*12f,y*12f,0)*Px;
+                if(!Fits(candidate))continue;
+                best=candidate;distance=d;
+            }
+            return Remember(best);
+        }
+
+        private Vector3 FormationHome(int index)
         {
             var figure = OwnerView?.StageProxy;
             Vector3 feet = figure != null ? figure.transform.position : _owner.transform.position;
@@ -154,8 +326,8 @@ namespace Entities.View
 
         private Vector3 FrontCompanionHome()
         {
-            var companions = FindObjectsByType<StageSummonVisual>()
-                .Where(v => v._owner != null && v._owner.IsOnField && v._owner.IsEnemy == _owner.IsEnemy &&
+            var companions = ActiveVisuals
+                .Where(v => v != null && v.gameObject.activeInHierarchy && v._owner != null && v._owner.IsOnField && v._owner.IsEnemy == _owner.IsEnemy &&
                     v.IsFrontCompanion && !v._detached && !v._retiring)
                 .OrderByDescending(v => v.OwnerView.StageProxy.transform.position.y).ThenBy(v => v.Owner.ID).ToArray();
             var points = new Vector3[companions.Length];
@@ -188,7 +360,7 @@ namespace Entities.View
                     points[i] = companions[i].FrontPoint(lowered[i]);
                 }
             // 뒤 배치를 복원한 펜리르는 고정한다. 앞 동반체가 닿을 때만 기존 아래 보정을 적용한다.
-            var rearCompanions = FindObjectsByType<StageSummonVisual>().Where(v => v._owner != null &&
+            var rearCompanions = ActiveVisuals.Where(v => v != null && v.gameObject.activeInHierarchy && v._owner != null &&
                 v._owner.IsOnField && v._owner.IsEnemy == _owner.IsEnemy && !v._surround &&
                 !v.IsFrontCompanion && !v._detached && !v._retiring).ToArray();
             foreach (var rear in rearCompanions)
@@ -261,6 +433,7 @@ namespace Entities.View
 
         private bool FrontFaceCrowded(Vector3 point)
         {
+            if(OwnerView?.StageProxy==null)return false;
             float pixel = _height / (_data.feetY - _data.topY);
             Rect rect = FrontBodyRect(_frames[0]);
             float center = point.x + (rect.center.x * 1024f - _data.faceX) * pixel * Facing;
@@ -269,8 +442,9 @@ namespace Entities.View
             var allies = _owner.IsEnemy ? GridManager.Instance.enemyList : GridManager.Instance.heroList;
             foreach (var ally in allies)
             {
-                if (ally == _owner || !ally.IsOnField || ally.currentCell == null) continue;
-                var figure = ally.currentCell.Card.StageProxy;
+                if (ally == null || ally == _owner || !ally.isActive || !ally.IsOnField || ally.currentCell == null) continue;
+                var figure = ally.currentCell.Card?.StageProxy;
+                if(figure==null)continue;
                 if (figure.transform.position.y >= ownerY) continue;
                 Vector3 face = figure.Frames.HeadWorld;
                 float body = figure.BodyWorldHeight;
@@ -292,6 +466,7 @@ namespace Entities.View
                 Graphics.Blit(sprite.texture, target); RenderTexture.active = target;
                 copy.ReadPixels(sprite.rect, 0, 0, false);
                 var pixels = copy.GetPixels32();
+                FrontBodyPixels[sprite]=(width,height,pixels.Select(p=>p.a).ToArray());
                 int left = width, right = -1, bottom = height, top = -1;
                 for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
                     if (pixels[y * width + x].a >= 129)
@@ -394,6 +569,12 @@ namespace Entities.View
 
         private void OnEnable()
         {
+            if (!ActiveVisuals.Contains(this))
+            {
+                int index = ActiveVisuals.FindIndex(v => v != null && v.GetEntityId() > GetEntityId());
+                if (index < 0) ActiveVisuals.Add(this);
+                else ActiveVisuals.Insert(index, this);
+            }
             SdFrameRig.PoseChanged += OwnerPose;
             ActionScheduler.AnyActionStarted += ActionStarted;
             ActionScheduler.AnyActionFinished += ActionFinished;
@@ -402,6 +583,7 @@ namespace Entities.View
         }
         private void OnDisable()
         {
+            ActiveVisuals.Remove(this);
             SdFrameRig.PoseChanged -= OwnerPose;
             ActionScheduler.AnyActionStarted -= ActionStarted;
             ActionScheduler.AnyActionFinished -= ActionFinished;
@@ -410,6 +592,7 @@ namespace Entities.View
         }
         private void OnDestroy()
         {
+            ActiveVisuals.Remove(this);
             if (_owner != null && _roundEnded != null) _owner.RemoveListener(BaseEnums.UnitEventType.OnRoundEnd, _roundEnded);
         }
         private void ActionStarted(Unit actor, ActionScheduler.ActionKind kind, string label)
@@ -560,7 +743,7 @@ namespace Entities.View
         {
             MotionObserved?.Invoke(this, phase);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Core.VerifyEvents.Raise(FormattableString.Invariant($"stage_summon|{_kind}|{phase}|{_owner?.GetInstanceID()}|{Time.time:F6}|{Feet.x:F6}|{Feet.y:F6}|{Pose}|{_renderer?.sortingOrder}"));
+            Core.VerifyEvents.Raise(FormattableString.Invariant($"stage_summon|{_kind}|{phase}|{(_owner is null ? (ulong?)null : EntityId.ToULong(_owner.GetEntityId()))}|{Time.time:F6}|{Feet.x:F6}|{Feet.y:F6}|{Pose}|{_renderer?.sortingOrder}"));
 #endif
         }
     }

@@ -7,6 +7,7 @@ using Managers.UI.Theme;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace Managers.UI.HUD
 {
@@ -37,6 +38,7 @@ namespace Managers.UI.HUD
         /// <summary>기존 연출·음향의 0.5배 기준 보정을 유지한다. 새 1배의 표시 수명도 기존 2배와 같다.</summary>
         public static float EffectSpeedMultiplier => CurrentSpeedMultiplier * 2f;
 
+        private CommandBattlePanel _commands;
         private TopStatusBar _topBar;
         private FeatureEnemyBanner _featureBanner;
         private ActionQueuePanel _queue;
@@ -60,8 +62,17 @@ namespace Managers.UI.HUD
             _topBar.SetPaused(IsPaused);
             RestorePlayback();
         }
+        public bool DamageMeterVisible { get; private set; } = true;
+        public void ToggleDamageMeter() { DamageMeterVisible=!DamageMeterVisible; _topBar?.SetMeterVisible(DamageMeterVisible); }
+        public bool HandleMeterShortcut(bool pressed)
+        {
+            var selected=EventSystem.current?.currentSelectedGameObject;
+            bool editing=selected!=null && (selected.GetComponentInParent<TMP_InputField>()!=null || selected.GetComponentInParent<InputField>()!=null);
+            if(!pressed||editing)return false; ToggleDamageMeter(); return true;
+        }
         private int _speedIndex;
         private static BattleHud _active;
+        public static bool HandleFieldClick(Entities.Unit unit) => _active?._commands?.HandleFieldClick(unit) == true;
 
         public static BattleHud Create()
         {
@@ -78,9 +89,10 @@ namespace Managers.UI.HUD
             RectTransform safeRoot = UIBuild.SafeArea(canvas);
             _contentVisibility = safeRoot.gameObject.AddComponent<CanvasGroup>();
 
+            _commands = new CommandBattlePanel(safeRoot);
             _queue = new ActionQueuePanel(safeRoot);
             _damageMeter = new DamageMeterPanel(safeRoot);
-            _topBar = new TopStatusBar(safeRoot, CycleSpeed, TogglePause, ToggleCodex, OpenMenu);
+            _topBar = new TopStatusBar(safeRoot, CycleSpeed, TogglePause, ToggleCodex, OpenMenu, ToggleDamageMeter, _commands.AutoButton);
             BuildResourceStrip(_topBar.ResourceRoot);
             _treasury = new TreasuryPointStrip(safeRoot);
             _featureBanner = new FeatureEnemyBanner(safeRoot);
@@ -122,6 +134,7 @@ namespace Managers.UI.HUD
         }
 
         private BaseEnums.GameState? _shownPhase;
+        private void LateUpdate() => _commands?.LateTick();
         private int _shownEnemyCount=-1;
         private void Update()
         {
@@ -139,20 +152,20 @@ namespace Managers.UI.HUD
                     SetPhase(game.gameState,enemies);
                 }
             }
+            _commands?.Tick(!foreground);
             _treasury?.Tick();
             _topBar?.Tick();
             _queue?.Tick();
-            _damageMeter?.Tick();
+            _damageMeter?.Tick(DamageMeterVisible);
             _featureBanner?.Refresh();
             _codex?.Tick();
 
             // ESC 메뉴(와 그 위의 자료실)가 떠 있는 동안에는 TAB을 받지 않는다. 캐릭터 창은
             // 메뉴보다 위 캔버스라, 받으면 자료실 검색창에 타이핑하다 창이 덮어 버린다.
             bool menuOpen = GameManager.Instance?.uiManager?.IsPauseMenuOpen == true;
-            if (Input.GetKeyDown(KeyCode.Tab) && !menuOpen) ToggleCodex();
-            // ESC는 캐릭터 창을 닫지 않는다. 캐릭터 창이 떠 있어도 그 위에 메뉴를 띄운다.
-            // 캐릭터 창은 TAB · × · 바깥 클릭으로 닫는다.
-            if (Input.GetKeyDown(KeyCode.Escape)) OpenMenu();
+            HandleMeterShortcut(Input.GetKeyDown(KeyCode.BackQuote));
+            if (Input.GetKeyDown(KeyCode.Escape) && _commands?.Cancel() != true) HandleEscape();
+            else if (Input.GetKeyDown(KeyCode.Tab) && !menuOpen) ToggleCodex();
         }
 
         // ── 외부(UIManager)에서 호출하는 갱신 ────────────────────────
@@ -226,7 +239,15 @@ namespace Managers.UI.HUD
 
         public bool IsCodexOpen => _codex != null && _codex.IsOpen;
 
+        public void HandleEscape()
+        {
+            if (GameManager.Instance?.uiManager?.IsPauseMenuOpen != true && IsCodexOpen)
+                _codex.Hide();
+            else OpenMenu();
+        }
+
         internal CodexScreen CodexForVerification => _codex;
+        internal CommandBattlePanel CommandPanelForVerification => _commands;
 
         public void ToggleCodex()
         {

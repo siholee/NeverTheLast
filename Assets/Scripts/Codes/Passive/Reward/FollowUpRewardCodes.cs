@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
+using Combat;
 using Effects.Base;
 using Effects.Buffs;
 using Entities;
@@ -18,7 +19,6 @@ namespace Codes.Passive.Reward
         public const int PrecisionLimit = 20;
         private readonly HashSet<(int action, Unit target)> _sharpened = new();
         private readonly HashSet<int> _finished = new(), _reactions = new();
-        private readonly Dictionary<Unit, int> _fatal = new();
         private readonly HashSet<Unit> _bullTargets = new();
         private bool Working => HolderWorking && !Caster.IsDying && Caster.HpCurr > 0;
         private static ActionScheduler Scheduler => GameManager.Instance?.ActionScheduler;
@@ -38,7 +38,7 @@ namespace Codes.Passive.Reward
         public FollowUpRewardCode(PassiveCodeContext context, int id) : base(context, id) { }
         protected override void OnCast()
         {
-            _sharpened.Clear(); _finished.Clear(); _reactions.Clear(); _fatal.Clear();
+            _sharpened.Clear(); _finished.Clear(); _reactions.Clear();
             AddStatus(Caster, new HolderEffect(this), category: StatusCategory.Neutral);
             if (RewardId == 833 && Working && !Caster.HasStatusKey("reward_precision_prepared"))
             {
@@ -51,18 +51,18 @@ namespace Codes.Passive.Reward
             ActionScheduler.AnyActionFinished += Finished;
             ActionScheduler.AnyActionValueReduced += Advanced;
             Unit.AnyDamageDealt += Damaged;
-            Unit.AnyUnitDied += Died;
+            if (RewardId == 832) Toughness.LifeEnded += LifeEnded;
         }
         protected override void OnStop()
         {
             ActionScheduler.AnyActionFinished -= Finished;
             ActionScheduler.AnyActionValueReduced -= Advanced;
-            Unit.AnyDamageDealt -= Damaged; Unit.AnyUnitDied -= Died;
+            Unit.AnyDamageDealt -= Damaged; Toughness.LifeEnded -= LifeEnded;
             foreach (Unit target in _bullTargets)
                 if (target != null && target.GetAllStatuses().Any(s => s.Key == "reward_bullfighter" && s.Caster == Caster))
                     target.RemoveStatusByKey("reward_bullfighter");
             _bullTargets.Clear();
-            _sharpened.Clear(); _finished.Clear(); _reactions.Clear(); _fatal.Clear();
+            _sharpened.Clear(); _finished.Clear(); _reactions.Clear();
         }
         private static bool AdditionalHit(DamageContext context) => context != null && context.HasTag(DamageTag.AdditionalAttack) &&
             !context.HasTag(DamageTag.BonusDamage) && !context.HasTag(DamageTag.ElementalReaction) && !context.IsDamageOverTime && !context.IsSharedDamage;
@@ -85,16 +85,16 @@ namespace Codes.Passive.Reward
             if (!Working || hit?.Target == null || hit.Attacker != Caster || hit.Target.IsEnemy == Caster.IsEnemy ||
                 hit.DamageDealt <= 0 || !AdditionalHit(hit.DamageContext)) return;
             int action = Scheduler?.CurrentActionId ?? -1;
-            if (RewardId == 832 && hit.Target.HpCurr <= 0) _fatal[hit.Target] = action;
             if (RewardId == 756 && hit.Target.isActive && hit.Target.HpCurr > 0 && _sharpened.Add((action, hit.Target)))
                 hit.Target.TakeDamage(new DamageContext(Caster, 20 + Caster.Level * 2, CodeType.Passive,
                     new List<int> { DamageTag.TrueDamage, DamageTag.BonusDamage, DamageTag.SingleTarget }));
         }
-        private void Died(Unit dead, Unit attacker)
+        private void LifeEnded(CombatDefeatContext defeat)
         {
-            if (RewardId == 832 && Working && attacker == Caster && dead != null && _fatal.TryGetValue(dead, out int action) && _reactions.Add(action))
+            int action = Scheduler?.CurrentActionId ?? -1;
+            if (Working && defeat.Grantee == Caster && defeat.Grantor.IsEnemy != Caster.IsEnemy &&
+                defeat.DmgCtx?.ResolvedDamage > 0 && AdditionalHit(defeat.DmgCtx) && _reactions.Add(action))
                 Scheduler?.AdvanceAction(Caster, 1f);
-            if (dead != null) _fatal.Remove(dead);
         }
         private sealed class PrecisionMark : BaseEffect
         {

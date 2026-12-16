@@ -89,7 +89,7 @@ namespace Managers.UI.DevTools
                         if(theme.id is 22 or 23 or 7 or 19 or 20 or 21) { yield return WaitUnscaled(.15f); yield return CaptureStill("original_event_"+theme.id); }
                         var ev = data.events.First(e=>e.themeId==theme.id);
                         var choice=ev.choices.First(c=>c.battleEnemyId==0 && c.grantUnitId==0);
-                        game.SelectEventChoice(choice.id); game.CompleteEventStage();
+                        game.SelectEventChoice(choice.id); game.CancelRecruitForRoster(); game.CompleteEventStage();
                         Check(theme.name+" 사건 뒤6라운드", game.RoundManager.Stage==38 && game.RoundManager.CurrentThemeId==theme.id && game.gameState==GameState.Preparation,game.RoundManager.Stage.ToString());
                     }
                     else
@@ -278,7 +278,7 @@ namespace Managers.UI.DevTools
                 {
                     events++;game.SkipEventDialogue();
                     var ev=(StageEventData)typeof(GameManager).GetField("currentStageEvent",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(game);
-                    if(ev!=null){var choice=ev.choices.FirstOrDefault(c=>c.battleEnemyId==0&&c.grantUnitId==0);if(choice!=null)game.SelectEventChoice(choice.id);game.CompleteEventStage();}
+                    if(ev!=null){var choice=ev.choices.FirstOrDefault(c=>c.battleEnemyId==0&&c.grantUnitId==0);if(choice!=null)game.SelectEventChoice(choice.id);game.CancelRecruitForRoster(); game.CompleteEventStage();}
                     yield return WaitUnscaled(.1f);
                 }
                 yield return null;

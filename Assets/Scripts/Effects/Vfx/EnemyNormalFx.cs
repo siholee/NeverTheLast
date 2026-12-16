@@ -54,6 +54,9 @@ namespace Effects.Vfx
         }
 
         public static IEnumerator GroundRake(Unit caster, Unit target, Action onHit)
+            => CardMotion.ContactSequence(caster, new[] { target }, GroundRakeCore(caster, target, onHit), area: false, enabled: true);
+
+        private static IEnumerator GroundRakeCore(Unit caster, Unit target, Action onHit)
         {
             if (caster == null || target == null)
             {
@@ -98,6 +101,9 @@ namespace Effects.Vfx
 
         /// <summary>야수 강타는 다른 충격으로 바꾸지 않고 같은 세 갈래 할퀴기의 강화판만 쓴다.</summary>
         public static IEnumerator BeastHeavyClaw(Unit caster, Unit target, Action onHit)
+            => CardMotion.ContactSequence(caster, new[] { target }, BeastHeavyClawCore(caster, target, onHit), area: false, enabled: true);
+
+        private static IEnumerator BeastHeavyClawCore(Unit caster, Unit target, Action onHit)
         {
             if (caster == null || target == null)
             {
@@ -218,6 +224,11 @@ namespace Effects.Vfx
         /// 모션을 추가해도 판정 정점이 늦어지지 않게 하고, 복귀가 끝날 때까지 행동을 붙든다.
         /// </summary>
         private static IEnumerator MotionStrike(string skillKey, Unit caster, Unit target, Action onHit,
+            float extraScale, float minimumDuration, float holdTime)
+            => CardMotion.ContactSequence(caster, target,
+                MotionStrikeCore(skillKey, caster, target, onHit, extraScale, minimumDuration, holdTime));
+
+        private static IEnumerator MotionStrikeCore(string skillKey, Unit caster, Unit target, Action onHit,
             float extraScale, float minimumDuration, float holdTime)
         {
             bool motionDone = false;

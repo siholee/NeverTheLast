@@ -58,82 +58,48 @@ namespace Managers.UI.DevTools
             yield return YvPrepareScene(config, value => wasEnabled = value);
             Unit surtr = CfAlly(81), freya = CfAlly(82), napoleon = CfAlly(161), ally = CfAlly(67);
             List<Unit> foes = AliveEnemies(); Unit enemy = foes.First();
-            var furnace = surtr.ActivePassiveCodes.OfType<SurtrLastEmber>().Single();
             var hands = freya.ActivePassiveCodes.OfType<FreyaGentleHands>().Single();
-            var ult = (SurtrRagnarok)surtr.ActiveUltimateCode;
+            var ult = surtr.ActiveUltimateCode as Codes.Command.CommandUltimate;
             var reservoir = (FreyaBrisingamen)freya.ActiveUltimateCode;
-            YvCheck("신규 2인 코드 등록", "P281/N81/U81 · P282/N82/U82", surtr.ActiveNormalCode.GetType().Name + "/" + freya.ActiveNormalCode.GetType().Name,
-                surtr.ActiveNormalCode is SurtrEmberBlade && freya.ActiveNormalCode is FreyaRestoringLight && !freya.ActiveNormalCode.CanJoinCommand && reservoir.IsPersistent && !reservoir.IsAutoCast);
-            CfStats(surtr,"수르트",1320,112,82,5.2f,70,4.4f,76,5.5f,64,4.5f,90,120);
+            YvCheck("신규 2인 코드 등록", "명령3 · N30081/U30081 · P282/N82/U82", surtr.ActiveNormalCode.GetType().Name + "/" + freya.ActiveNormalCode.GetType().Name,
+                surtr.CommandActions.Count == 3 && ult != null && surtr.ActiveNormalCode is Codes.Command.CommandStrike && freya.ActiveNormalCode is FreyaRestoringLight && !freya.ActiveNormalCode.CanJoinCommand && reservoir.IsPersistent && !reservoir.IsAutoCast);
+            CfStats(surtr,"수르트",1250,112.5f,85,5.5f,85,5.5f,125,9.375f,125,9.375f,98,120);
             CfStats(freya,"프레이아",1180,106,50,3,74,4.8f,64,4.8f,78,5.8f,94,100);
             YvCheck("원화 · 고유 원소", "SURTR/Pyro · FREYA/Dendro", surtr.Element + "/" + freya.Element, surtr.Element == "Pyro" && freya.Element == "Dendro");
             foreach (Unit unit in AliveAllies()) CfNoCrit(unit);
             CfEnsureEffectHit(surtr, foes);
             hands.StopCode(); reservoir.StopCode();
             foreach (Unit unit in AliveAllies()) { unit.RestoreHpOutsideCombat(unit.HpMax); unit.RemoveShield(unit.ShieldCurr); unit.ClearUltimateResource(); }
-            // 비용은 보호막/피격/반격 이벤트와 분리되며 죽이지 않는다.
-            int costEvents = 0, damageEvents = 0;
-            void Paid(Unit unit,int amount) { if(unit == surtr) costEvents++; }
-            void Hurt(DamageResolvedContext context) { if(context.Target == surtr) damageEvents++; }
-            HealthCost.AnyPaid += Paid; Unit.AnyDamageDealt += Hurt;
-            surtr.AddShield(900,surtr); int shield = surtr.ShieldCurr, hp = surtr.HpCurr, mana = surtr.ManaCurr;
-            int paid = HealthCost.Pay(surtr, 100);
-            YvCheck("체력 비용 보호막 우회", "체력 -100 / 보호막 동일", $"{hp-surtr.HpCurr}/{surtr.ShieldCurr}", paid==100 && hp-surtr.HpCurr==100 && surtr.ShieldCurr==shield);
-            YvCheck("체력 비용 피해·피격마나 없음", "비용 1 / 피해 0 / 마나 동일", $"{costEvents}/{damageEvents}/{surtr.ManaCurr}",costEvents==1 && damageEvents==0 && surtr.ManaCurr==mana);
-            surtr.ModifyHp(2); YvCheck("자해 사망 방지", "1 지불 / HP1", HealthCost.Pay(surtr,9999)+"/"+surtr.HpCurr,surtr.HpCurr==1);
-            HealthCost.AnyPaid -= Paid; Unit.AnyDamageDealt -= Hurt;
-            surtr.RestoreHpOutsideCombat(surtr.HpMax); surtr.RemoveShield(surtr.ShieldCurr);
-            using(var log=new CfLog(AliveAllies()))
+            int hp = 0, before = 0, smallShield = 0;
+            foreach (Unit target in foes) target.ResetCombatElements();
+            using (var log = new CfLog(AliveAllies()))
             {
                 yield return NordAction(surtr,Kind.Normal,s=>s.AdvanceAction(surtr,1));
-                var hit=log.Dealt.First(x=>x.Attacker==surtr);
-                YvCheck("수르트 단일 일반공격", "피해 1 / 일반·접촉·베기",log.Dealt.Count(x=>x.Attacker==surtr).ToString(),log.Dealt.Count(x=>x.Attacker==surtr)==1 && hit.DamageContext.HasTag(DamageTag.NormalAttack) && hit.DamageContext.HasTag(DamageTag.ContactAttack) && hit.DamageContext.HasTag(DamageTag.Slash));
-                YvCheck("일반공격 원소 부착 없음", "부착 0",log.Elements.Count(x=>x.Source==surtr).ToString(),log.Elements.All(x=>x.Source!=surtr));
+                var hits = log.Dealt.Where(x=>x.Attacker==surtr && x.DamageContext.CodeType==BaseEnums.CodeType.Normal).ToList();
+                int expected = Mathf.RoundToInt(surtr.StatValue(BaseEnums.StatType.Attack)*surtr.CommandData(30081).ratio);
+                YvCheck("수르트 명령 검격", "단일·일반·접촉·베기·공격 계수", hits.Count.ToString(),
+                    hits.Count==1 && hits[0].DamageContext.Damage==expected && hits[0].DamageContext.HasTag(DamageTag.NormalAttack) &&
+                    hits[0].DamageContext.HasTag(DamageTag.ContactAttack) && hits[0].DamageContext.HasTag(DamageTag.Slash));
+                YvCheck("수르트 검격 불 부착", "1회",log.Elements.Count(x=>x.Source==surtr).ToString(),log.Elements.Count(x=>x.Source==surtr)==1);
             }
-            int smallShield=Mathf.RoundToInt(surtr.StatValue(BaseEnums.StatType.Defense)*.12f);
-            YvCheck("첫 공격 전체 방어력 보호막", "전원 "+smallShield,string.Join(",",AliveAllies().Select(x=>x.ShieldCurr)),AliveAllies().All(x=>x.ShieldCurr==smallShield));
-            int before=ally.ShieldCurr;
-            using(var log=new CfLog(AliveAllies()))
-                yield return NordAction(surtr,Kind.Additional,s=>s.EnqueueAdditional(surtr,"nord_dot","지속피해 검증",()=>CfHit(surtr,enemy,new List<int>(),BaseEnums.CodeType.Effect)));
-            YvCheck("지속피해 보호막 재발동 제외",before.ToString(),ally.ShieldCurr.ToString(),ally.ShieldCurr==before);
+            YvCheck("기존 공격 보호막 특성 해제", "보호막0·P281 없음", ally.ShieldCurr.ToString(),
+                ally.ShieldCurr==0 && !surtr.ActivePassiveCodes.Any(c=>c.CatalogId==281));
             foreach(float ratio in new[]{.59f,.60f,1f})
             {
                 foreach(Unit foe in foes) YvResetEnemy(foe);
                 foreach(Unit unit in AliveAllies()) unit.ClearUltimateResource();
-                int startHp=Mathf.CeilToInt(surtr.HpMax*ratio); surtr.ModifyHp(startHp);
-                before=ally.ShieldCurr;
+                int startHp=Mathf.CeilToInt(surtr.HpMax*ratio);surtr.ModifyHp(startHp);
                 using(var log=new CfLog(AliveAllies()))
                 {
                     yield return NordAction(surtr,Kind.Ultimate,s=>surtr.FillUltimateResource());
-                    bool empowered=ratio>=.60f;
-                    int expectedPay=empowered?Mathf.RoundToInt(surtr.HpMax*.20f):0;
-                    int expectedRaw=Mathf.RoundToInt(surtr.StatValue(BaseEnums.StatType.Attack)*1.80f+(empowered?surtr.HpMax*.14f:0));
-                    YvCheck("수르트 U 체력 경계 "+ratio,"비용 "+expectedPay,ult.LastHealthPaid.ToString(),ult.LastHealthPaid==expectedPay && surtr.HpCurr==startHp-expectedPay);
-                    YvCheck("수르트 U 두 계수 "+ratio,expectedRaw.ToString(),ult.LastRawDamage.ToString(),ult.LastRawDamage==expectedRaw);
-                    YvCheck("수르트 U 적 전원 1회 "+ratio,foes.Count.ToString(),log.Dealt.Count(x=>x.Attacker==surtr && x.DamageContext.CodeType==BaseEnums.CodeType.Ultimate).ToString(),log.Dealt.Count(x=>x.Attacker==surtr && x.DamageContext.CodeType==BaseEnums.CodeType.Ultimate)==foes.Count);
-                    YvCheck("수르트 U 불 부착 "+ratio,foes.Count.ToString(),log.Elements.Count(x=>x.Source==surtr).ToString(),log.Elements.Count(x=>x.Source==surtr && x.Element==BaseEnums.UnitElement.Pyro)==foes.Count);
-                    YvCheck("수르트 광역 보호막 1회 "+ratio,smallShield.ToString(),(ally.ShieldCurr-before).ToString(),ally.ShieldCurr-before==smallShield);
+                    var hits=log.Dealt.Where(x=>x.Attacker==surtr && x.DamageContext.CodeType==BaseEnums.CodeType.Ultimate).ToList();
+                    int raw=Mathf.RoundToInt(surtr.StatValue(BaseEnums.StatType.Attack)*surtr.CommandUltimate.ratio);
+                    YvCheck("라그나로크 HP 문턱 없음 "+ratio,"자해0·공격 계수·전원1회",hits.Count.ToString(),
+                        surtr.HpCurr==startHp && hits.Count==foes.Count && hits.All(h=>h.DamageContext.Damage==raw));
+                    YvCheck("라그나로크 불 부착 "+ratio,foes.Count.ToString(),log.Elements.Count(x=>x.Source==surtr).ToString(),
+                        log.Elements.Count(x=>x.Source==surtr && x.Element==BaseEnums.UnitElement.Pyro)==foes.Count);
                 }
             }
-            // 두 계수 전체에 치명이 한 번만 적용된다.
-            surtr.RemoveStatusByKey("verify_cf_nocrit");
-            YvAddTestStatus(surtr,99983,"verify_nord_crit",new StatModifierEffect(BaseEnums.StatType.CritRate,1));
-            surtr.RestoreHpOutsideCombat(surtr.HpMax);
-            using(var log=new CfLog(AliveAllies()))
-            {
-                yield return NordAction(surtr,Kind.Ultimate,s=>surtr.FillUltimateResource());
-                int expected=Mathf.RoundToInt(ult.LastRawDamage*(1f+surtr.StatValue(BaseEnums.StatType.CritDamage)));
-                YvCheck("HP 계수 포함 전체 치명",expected.ToString(),string.Join(",",log.Dealt.Where(x=>x.Attacker==surtr).Select(x=>x.DamageContext.Damage)),
-                    log.Dealt.Where(x=>x.Attacker==surtr && x.DamageContext.CodeType==BaseEnums.CodeType.Ultimate).All(x=>x.DamageContext.IsCrit && x.DamageContext.Damage==expected));
-            }
-            surtr.RemoveStatusByKey("verify_nord_crit"); CfNoCrit(surtr);
-            // 방어력만 보호막에 기여한다. 체력/공격력은 보호막을 올리지 않는다.
-            int defenseShield=ally.ShieldCurr;
-            YvAddTestStatus(surtr,99981,"verify_nord_hp_atk",new StatModifierEffect(BaseEnums.StatType.MaxHp,2000));
-            YvAddTestStatus(surtr,99982,"verify_nord_atk",new StatModifierEffect(BaseEnums.StatType.Attack,100));
-            using(var log=new CfLog(AliveAllies())) yield return NordAction(surtr,Kind.Normal,s=>s.AdvanceAction(surtr,1));
-            YvCheck("보호막 HP·공격 독립",smallShield.ToString(),(ally.ShieldCurr-defenseShield).ToString(),ally.ShieldCurr-defenseShield==smallShield);
-            surtr.RemoveStatusByKey("verify_nord_hp_atk"); surtr.RemoveStatusByKey("verify_nord_atk");
             // 프레이아의 실제 회복/과잉 회복/다른 치유사와 분리.
             reservoir.CastCode(); hands.CastCode();
             foreach(Unit unit in AliveAllies()) { unit.RestoreHpOutsideCombat(unit.HpMax); unit.ClearUltimateResource(); }
@@ -174,7 +140,7 @@ namespace Managers.UI.DevTools
                 {
                     using(var log=new CfLog(AliveAllies())) yield return NordAction(surtr,kind,s=>surtr.FillUltimateResource());
                     int tiny=Mathf.RoundToInt(freya.HpMax*.02f);
-                    YvCheck("자해 뒤 초월기 짤힐",tiny.ToString(),reservoir.Energy.ToString(),reservoir.Energy==tiny && surtr.HpCurr==oldHp-ult.LastHealthPaid+tiny);
+                    YvCheck("초월기 뒤 짤힐",tiny.ToString(),reservoir.Energy.ToString(),reservoir.Energy==tiny && surtr.HpCurr==oldHp+tiny);
                 }
                 else
                 {
@@ -209,13 +175,13 @@ namespace Managers.UI.DevTools
             YvCheck("오라 정지 구독·자원 정리", "0 / 상태 없음",reservoir.Energy.ToString(),reservoir.Energy==0 && AliveAllies().All(x=>!x.HasStatusKey(reservoir.AuraKey)));
             reservoir.CastCode(); hands.CastCode();
             foreach(Unit unit in AliveAllies()) { unit.RestoreHpOutsideCombat(unit.HpMax); unit.ClearUltimateResource(); }
-            // 일반행동으로 참여하는 지휘는 보호막을 주되 프레이아의 치유 일반행동은 발사하지 않는다.
+            // 새 수르트의 지휘 사격은 보호막을 만들지 않고 프레이아의 비공격은 발사하지 않는다.
             hands.StopCode();
             using(var log=new CfLog(AliveAllies()))
             {
                 before=ally.ShieldCurr;
                 yield return NordAction(napoleon,Kind.Special,s=>s.AdvanceAction(napoleon,1));
-                YvCheck("지휘 사격 수르트 참여", "수르트 피해 ≥1 / 보호막 1회", log.Dealt.Count(x=>x.Attacker==surtr).ToString(),log.Dealt.Any(x=>x.Attacker==surtr) && ally.ShieldCurr-before==smallShield);
+                YvCheck("지휘 사격 수르트 참여", "수르트 피해 ≥1 / 보호막 추가0", log.Dealt.Count(x=>x.Attacker==surtr).ToString(),log.Dealt.Any(x=>x.Attacker==surtr) && ally.ShieldCurr-before==smallShield);
                 YvCheck("지휘 사격 프레이아 제외", "피해0 / 온기0",log.Dealt.Count(x=>x.Attacker==freya)+"/"+reservoir.Energy,log.Dealt.All(x=>x.Attacker!=freya) && reservoir.Energy==0);
             }
             hands.CastCode();

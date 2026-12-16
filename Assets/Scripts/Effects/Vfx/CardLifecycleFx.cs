@@ -41,6 +41,7 @@ namespace Effects.Vfx
     /// 짧은 국소 피드백 뒤 원화를 단단한 침식 경계로 지우고 작은 빛 입자를 올린다.
     /// 정보판은 부드럽게 지우며 화면 전체 섬광·폭발·흔들림은 추가하지 않는다.
     /// </summary>
+    [DefaultExecutionOrder(10001)]
     public sealed class CardShatter : MonoBehaviour
     {
         private const float NormalFlashTime = 0.065f;
@@ -63,6 +64,8 @@ namespace Effects.Vfx
         private SpriteRenderer _flash;
         private SpriteRenderer[] _stageFlashes = Array.Empty<SpriteRenderer>();
         private bool _stage;
+        internal Unit BoundUnit { get; private set; }
+        internal SpriteRenderer[] DeathSprites => _sprites;
         private bool _sdDownFade;
         private float _age;
         private float _cardSize;
@@ -74,6 +77,7 @@ namespace Effects.Vfx
 
         public void Begin(UnitCardView view, Unit unit)
         {
+            BoundUnit = unit;
             _boss = unit != null && unit.IsEnemy &&
                     string.Equals(unit.UnitTier, "boss", StringComparison.OrdinalIgnoreCase);
             _stage = view.StageProxy != null;
@@ -87,6 +91,8 @@ namespace Effects.Vfx
                 : new Color(0.76f, 0.89f, 1f, 1f);
 
             BuildGhost(view);
+            // Stage는 공통 침식·DOWN 잔상 대신 정보판과 함께 1.2초 유지 후 페이드한다.
+            if (_stage) return;
             if (_sdDownFade && _snapshot != null)
             {
                 // 공통 퇴장 완료 시각은 보존하고, 시의 DOWN 사본만 라운드/부활까지 남긴다.
@@ -145,6 +151,13 @@ namespace Effects.Vfx
                 target++;
             }
 
+            if (_stage)
+            {
+                // 사망 SD도 모든 발밑 판·배지 뒤에 둔다.
+                for(int i=0;i<_sprites.Length;i++)
+                {_sprites[i].sortingLayerID=SortingLayer.NameToID("CombatHud");_sprites[i].sortingOrder=29980+i;}
+                return;
+            }
             SpriteRenderer sourceRenderer = view.PortraitRenderer;
             if (view.StageProxy != null && !_sdDownFade)
             {
@@ -165,6 +178,7 @@ namespace Effects.Vfx
 
         private void Update()
         {
+            if (_stage) return;
             _age += Time.deltaTime;
             if (_sdDownFade)
             {
@@ -209,6 +223,25 @@ namespace Effects.Vfx
                 Core.VerifyEvents.Raise("death_complete");
 #endif
                 Destroy(gameObject);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_stage)
+            {
+                bool preparation=Managers.GameManager.Instance?.gameState!=BaseEnums.GameState.RoundInProgress;
+                float alpha=preparation||BoundUnit==null||BoundUnit.isActive&&BoundUnit.HpCurr>0?0f:Managers.Stage.StageBattleHud.FallenOpacity(BoundUnit);
+                for(int i=0;i<_sprites.Length;i++)if(_sprites[i]!=null)
+                {Color color=_spriteColors[i];color.a*=alpha;_sprites[i].color=color;}
+                if(alpha==0f)
+                {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    Core.VerifyEvents.Raise("death_complete");
+#endif
+                    Destroy(gameObject);
+                }
+                return;
             }
         }
 

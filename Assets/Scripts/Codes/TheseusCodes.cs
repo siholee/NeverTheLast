@@ -59,10 +59,13 @@ namespace Codes.Normal
             int version = ++_deliveryVersion;
             _resolved = false;
             DamageContext context = BuildContext(target);
-            yield return VfxComposer.PlaySingleTarget("theseus.normal", Caster, target, () =>
+            // 판정은 비접촉 그대로다. 공용 도착 훅은 접촉 태그만 보므로 표시 도착을 임팩트에서 직접 확정한다.
+            yield return CardMotion.ContactSequence(Caster, target, VfxComposer.PlaySingleTarget("theseus.normal", Caster, target, () =>
             {
-                if (version == _deliveryVersion) Hit(target, context);
-            });
+                if (version != _deliveryVersion) return;
+                CardMotion.ViewOf(Caster)?.ResolveContactArrival();
+                Hit(target, context);
+            }));
             var scheduler = GameManager.Instance?.ActionScheduler;
             if (version != _deliveryVersion || !_resolved || scheduler?.ExecutingUnit != Caster || scheduler.ActingKind != ActionScheduler.ActionKind.Normal ||
                 !DirectAttack.CasterCanContinue(Caster, true)) yield break;
@@ -126,20 +129,21 @@ namespace Codes.Ultimate
             yield return routing.ResolvePreAttack();
             if (!routing.CanContinue || !Targeting.Announce(Caster, routing.Targets)) yield break;
             enemy = routing.Targets.FirstOrDefault();
-            yield return VfxComposer.PlaySingleTarget("theseus.ultimate", Caster, enemy, () =>
+            yield return CardMotion.ContactSequence(Caster, enemy, VfxComposer.PlaySingleTarget("theseus.ultimate", Caster, enemy, () =>
             {
                 if (version != _castVersion || !DirectAttack.CasterCanContinue(Caster, true) || enemy == null || !enemy.isActive) return;
+                CardMotion.ViewOf(Caster)?.ResolveContactArrival();
                 enemy.TakeDamage(BuildContext(StatDamage(0, BaseEnums.StatType.Attack, AttackRatio), tags, enemy));
                 if (!DirectAttack.CasterCanContinue(Caster, true)) return;
                 MarkEffectApplied();
                 if (enemy.isActive) enemy.GrantCombatElement(BaseEnums.UnitElement.Hydro, source: Caster);
                 if (!DirectAttack.CasterCanContinue(Caster, true)) return;
                 float missing = 1f - Mathf.Clamp01(Caster.HpCurr / (float)Mathf.Max(1, Caster.HpMax));
-                Caster.Heal(Mathf.RoundToInt(Caster.StatValue(BaseEnums.StatType.Attack) * (1f + missing)), Caster);
+                Caster.Heal(Mathf.RoundToInt(Caster.StatValue(BaseEnums.StatType.Attack) * (1f + missing)), Caster, ultimateCoefficient: true);
                 Caster.ActivePassiveCodes.OfType<Codes.Passive.TheseusReturningWave>().FirstOrDefault()?.Recharge();
                 VfxComposer.PlayAffectedSlot("theseus.ultimate", 0, Caster, Caster);
                 AudioManager.PlayAction(Caster, SfxActionSlot.Ultimate, SfxCuePhase.Hit, CodeName);
-            });
+            }));
         }
     }
 }

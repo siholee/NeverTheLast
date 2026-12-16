@@ -40,6 +40,7 @@ namespace Managers.UI.DevTools
             foreach (Unit target in AliveEnemies())
                 YvAddTestStatus(target, 99954, "verify_zero_spdef", new StatModifierEffect(BaseEnums.StatType.SpecialDefense, -target.StatValue(BaseEnums.StatType.SpecialDefense)));
             var execution = surya.ActivePassiveCodes.OfType<SuryaExecution>().Single();
+            CfNoCrit(surya);
             var emergency = (MarieEmergencySupply)marie.ActiveUltimateCode;
             var damage = new List<DamageResolvedContext>();
             void Damage(DamageResolvedContext context) => damage.Add(context);
@@ -56,18 +57,25 @@ namespace Managers.UI.DevTools
                 int expected = shot < 3 ? shot : 0;
                 YvCheck("수리야 사격 " + shot + " 표식", expected.ToString(), execution.Marks(enemy).ToString(), execution.Marks(enemy) == expected);
                 var hit = damage.FirstOrDefault(x => x.Attacker == surya && x.Target == enemy && x.DamageContext.CodeType == BaseEnums.CodeType.Normal);
+                YvCheck("수리야 N180%·종언750%", "180%/750%", hit?.DamageContext.Damage.ToString(),
+                    hit != null && hit.DamageContext.Damage == Mathf.RoundToInt(surya.AtkCurr * (shot < 3 ? 1.8f : 7.5f)));
                 YvCheck("수리야 사격 " + shot + " 방어 인정", shot == 3 ? "0.75" : "1", hit?.DamageContext.DefenseStatMultiplier.ToString(),
                     hit != null && Near(hit.DamageContext.DefenseStatMultiplier, shot == 3 ? .75f : 1));
             }
+            float attackBeforeSunset = surya.AtkCurr;
             yield return FranceAction(surya, ActionScheduler.ActionKind.Ultimate, s => surya.FillUltimateResource());
+            YvCheck("수리야 U 공격력40%", "기초 공격력40% 가산", surya.AtkCurr.ToString(),
+                Near(surya.AtkCurr - attackBeforeSunset, surya.BaseStat(BaseEnums.StatType.Attack) * .40f));
             YvCheck("수리야 U 전체 준비 표식", "전원 2", string.Join(",", AliveEnemies().Select(execution.Marks)), AliveEnemies().All(x => execution.Marks(x) == 2));
             YvCheck("수리야 U 공격력 버프", "버프 존재", surya.HasStatusKey("surya_sunset").ToString(), surya.HasStatusKey("surya_sunset"));
-            execution.Consume(enemy); // 특수행동은 미표식 대상을 맞히지 않아야 한다.
+            execution.Consume(enemy); // 미표식은 조준 사격, 나머지는 표식을 보존한 종언탄을 검증한다.
             damage.Clear();
             yield return FranceAction(surya, ActionScheduler.ActionKind.Special, s => s.EnqueueSpecial(surya, "verify_volley", "석양의 일제사격", () => surya.ActiveSpecialCode.CastCode()));
             var finale = damage.Where(x => x.Attacker == surya && x.DamageContext.CodeType == BaseEnums.CodeType.Normal).ToList();
-            YvCheck("수리야 SP 표식 대상만 사격", (AliveEnemies().Count - 1).ToString(), finale.Count.ToString(), finale.Count == AliveEnemies().Count - 1 && finale.All(x => x.Target != enemy));
-            YvCheck("수리야 SP 표식 소모", "전원 0", string.Join(",", AliveEnemies().Select(execution.Marks)), AliveEnemies().All(x => execution.Marks(x) == 0));
+            YvCheck("수리야 SP 미표식180%·표식750%", AliveEnemies().Count.ToString(), finale.Count.ToString(),
+                finale.Count == AliveEnemies().Count && finale.All(x => x.DamageContext.Damage == Mathf.RoundToInt(surya.AtkCurr * (x.Target == enemy ? 1.8f : 7.5f))));
+            YvCheck("수리야 SP 표식 보존·미표식 조준", "미표식1·나머지2", string.Join(",", AliveEnemies().Select(execution.Marks)),
+                AliveEnemies().All(x => execution.Marks(x) == (x == enemy ? 1 : 2)));
             YvCheck("수리야 SP 일반 차례 버프 보존", "남은 2", surya.GetAllStatuses().First(x => x.Key == "surya_sunset").RemainingTurns.ToString(), surya.GetAllStatuses().First(x => x.Key == "surya_sunset").RemainingTurns == 2);
 
             // 2026-10-08 개편: 나폴레옹은 추가행동 응답 사격 대신 지휘 특수행동을 연다. 상세 계약은 characters_followup_core가 검증하고,
@@ -77,12 +85,12 @@ namespace Managers.UI.DevTools
             float critAura = -1;
             yield return FranceAction(marie, ActionScheduler.ActionKind.Additional, s => s.EnqueueAdditional(marie, "ally1", "검증 추가행동", () =>
             {
-                critAura = MarieSupply.AdditionalCritDamage(marie);
+                critAura = marie.ActiveNormalCode.CanJoinCommand ? 1 : 0;
                 marked.TakeDamage(new DamageContext(marie, 100, BaseEnums.CodeType.Passive,
                     new List<int> { DamageTag.AdditionalAttack, DamageTag.NonContactAttack, DamageTag.Shot }));
             }));
             YvCheck("나폴레옹 추가행동 응답 사격 없음", "0", damage.Count(x => x.Attacker == napoleon).ToString(), damage.All(x => x.Attacker != napoleon));
-            YvCheck("마리 추가행동 치명 피해 비례", (marie.StatValue(BaseEnums.StatType.CritDamage) * .4f).ToString(), critAura.ToString(), Near(critAura, marie.StatValue(BaseEnums.StatType.CritDamage) * .4f));
+            YvCheck("마리 치유 일반행동 지휘 제외", "0", critAura.ToString(), critAura == 0);
             int volleys = 0;
             void Volley(Unit commander, Unit target, int participants) { if (commander == napoleon) volleys++; }
             NapoleonGrandVolley.AnyVolleyStarted += Volley;
@@ -163,6 +171,8 @@ namespace Managers.UI.DevTools
             yield return FranceAction(moon, ActionScheduler.ActionKind.Ultimate, s => moon.FillUltimateResource());
             YvCheck("츠쿠요미 U 재시전 자기 증폭 방지", enhanced.ToString(), moon.StatValue(BaseEnums.StatType.SpecialAttack).ToString(),
                 Near(enhanced, moon.StatValue(BaseEnums.StatType.SpecialAttack)));
+            // 계약의 광역 저주는 명령 개편에서 월식으로 분리됐다. 4종 즉시 발동 검사의 저주 fixture는 명시한다.
+            ActionDot.Apply(moon, enemy, ActionDotKind.Curse, inheritedHit: true);
             var snapshots = enemy.GetAllStatuses().Where(x => x.NormalActionDuration).ToArray();
             int[] durations = snapshots.Select(x => x.RemainingTurns).ToArray();
             damage.Clear();

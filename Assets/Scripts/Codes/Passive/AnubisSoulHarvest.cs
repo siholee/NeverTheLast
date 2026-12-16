@@ -9,7 +9,7 @@ namespace Codes.Passive
 {
     /// <summary>
     /// 아누비스 — 특성 「영혼 수확」(Detail_08 §9.1). 아누비스가 <b>살아서 필드에 있는 동안</b> 필드의 유닛이 쓰러지면
-    /// 영혼(영구 중첩 <see cref="SoulKey"/>)을 거둔다. 일반 적 1 · 정예 2 · 보스 3 · 아군 1 · 소환수 0.25(진영 무관).
+    /// 영혼(영구 중첩 <see cref="SoulKey"/>)을 거둔다. 일반 적 1 · 정예 2 · 보스 3 · 아군 1 · 소환수 0.1(진영 무관).
     /// 한 유닛은 해당하는 값 중 가장 큰 하나로 한 번만 센다.
     ///
     /// 영혼 1당 최대 체력 +8 · 방어 +0.4 · 특방 +0.4(합연산, 전투 밖에서도 보인다). 영혼과 레벨이 모두 스테이지에 비례해
@@ -27,7 +27,7 @@ namespace Codes.Passive
 
         private const float HpPerSoul = 8f;
         private const float DefensePerSoul = 0.4f;
-        private const float SummonSoul = 0.25f;
+        private const float SummonSoul = 0.10f;
         private const float OpeningShieldRatio = 2.7f;
         public override int BaseShieldAmount => Souls >= MilestoneOpeningShield ? StatDamage(0, BaseEnums.StatType.Defense, OpeningShieldRatio) : 0;
 

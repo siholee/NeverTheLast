@@ -13,8 +13,14 @@ namespace Codes.Passive.Reward
         {
             CodeCatalog.Entry entry = RewardCodeCatalog.Find(codeId);
             if (entry == null) return null;
-            if (codeId is UltimateManaRewardCode.Initial or UltimateManaRewardCode.Overflow or UltimateManaRewardCode.Double)
+            // 저장된 활성/보관 목록 전체가 무효화되지 않도록 폐기 ID는 무효과 자리로 복원한다.
+            if (codeId == 513) return new RetiredRewardCode(context, codeId);
+            // 재사용 ID도 사다리 데이터가 우선이다(664 · 839 포함).
+            if (!string.IsNullOrEmpty(entry.ladderEffect)) return new RewardLadderCode(context, codeId);
+            if (codeId is UltimateManaRewardCode.Overflow or UltimateManaRewardCode.Double)
                 return new UltimateManaRewardCode(context, codeId);
+            // 시간여행자938 · 이세계로의 여행939 · 메아리 환영940도 같은 전투 수명을 사용한다.
+            if (System.Array.IndexOf(NewRewardCode.Ids, codeId) >= 0) return new NewRewardCode(context, codeId);
             if (System.Array.IndexOf(DebuffRewardCode.Ids, codeId) >= 0) return new DebuffRewardCode(context, codeId);
             if (System.Array.IndexOf(SpecialElementRewardCode.Ids, codeId) >= 0) return new SpecialElementRewardCode(context, codeId);
             if (System.Array.IndexOf(SingleAttackRewardCode.Ids, codeId) >= 0) return new SingleAttackRewardCode(context, codeId);
@@ -38,5 +44,11 @@ namespace Codes.Passive.Reward
 
         private static PassiveCode CreateSpecific(int codeId, PassiveCodeContext context)
             => RewardCodes.Create(codeId, context);
+
+        private sealed class RetiredRewardCode : RewardPassiveCode
+        {
+            public RetiredRewardCode(PassiveCodeContext context, int id) : base(context, id) { }
+            protected override void OnCast() { }
+        }
     }
 }

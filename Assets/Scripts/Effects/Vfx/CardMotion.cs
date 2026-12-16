@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using Entities;
 using Entities.View;
+using Managers.Stage;
 using UnityEngine;
 
 namespace Effects.Vfx
@@ -13,6 +16,59 @@ namespace Effects.Vfx
     public static class CardMotion
     {
         public static UnitCardView ViewOf(Unit unit) => unit != null && unit.currentCell != null ? unit.currentCell.Card : null;
+
+        private static bool UsesContactApproach(Unit caster)
+        {
+            var kit = Codes.Restored.RestoredEnemyKit.Find(caster);
+            if (caster == null || caster.VfxClass is "mage" or "caster" or "archer") return false;
+            if (ViewOf(caster)?.StageProxy?.Frames?.Profile?.approach == false) return false;
+            return kit == null || kit.contact;
+        }
+
+        /// <summary>Stage 접촉 연출의 공용 수명. 타격 묶음 전체가 끝난 뒤 복귀하며 중첩 호출은 제자리에서 이어진다.</summary>
+        public static IEnumerator ContactSequence(Unit caster, Unit target, IEnumerator presentation)
+            => ContactSequence(caster, new[] { target }, presentation);
+
+        public static IEnumerator ContactSequence(Unit caster, IReadOnlyList<Unit> targets, IEnumerator presentation,
+            bool area = false, bool enabled = true)
+        {
+            var view = ViewOf(caster);
+            if (!enabled || view == null || !view.CanApproachContact || !UsesContactApproach(caster) || view.IsContactMotion)
+            {
+                yield return presentation;
+                yield break;
+            }
+
+            var recipients = targets?.Where(target => target != null).ToList() ?? new List<Unit>();
+            if (recipients.Count == 0) { yield return presentation; yield break; }
+            Vector3 last = view.ContactDestination(recipients, area);
+            Vector3 Destination()
+            {
+                if (recipients.All(target => target != null && target.isActive && ViewOf(target) != null))
+                    last = view.ContactDestination(recipients, area);
+                return last;
+            }
+            yield return ContactSequenceAt(caster, Destination, presentation);
+        }
+
+        internal static IEnumerator ContactSequenceAt(Unit caster, Func<Vector3> destination, IEnumerator presentation)
+        {
+            var view = ViewOf(caster);
+            if (view == null || !view.CanApproachContact || !UsesContactApproach(caster) || view.IsContactMotion)
+            { yield return presentation; yield break; }
+            int ticket = view.BeginContactMotion();
+            try
+            {
+                yield return view.ApproachContact(destination, ticket);
+                // 기존 연출의 타수·간격·판정 가드는 그대로 실행한다. 뷰 소멸도 콜백을 생략하지 않는다.
+                yield return presentation;
+                if (view != null) yield return view.ReturnContact(ticket);
+            }
+            finally
+            {
+                if (view != null) view.EndContactMotion(ticket);
+            }
+        }
 
         /// <summary>
         /// 하스스톤식 근접 공격 — 카드가 날아가 대상 카드에 부딪히고 돌아온다.
@@ -35,7 +91,19 @@ namespace Effects.Vfx
                 return lastTarget;
             }
 
-            yield return view.Charge(TargetCenter, onImpact);
+            if (VisualModeState.Current == VisualMode.Stage)
+            {
+                IEnumerator Impact()
+                {
+                    Vector3 point = TargetCenter();
+                    if (view != null) view.ResolveContactArrival();
+                    onImpact?.Invoke(point, (point - (view != null ? view.CenterWorld : VfxSpace.WorldPoint(attacker))).normalized);
+                    if (view != null) view.StageProxy?.Frames?.ContactImpact();
+                    yield return new WaitForSeconds(.075f);
+                }
+                yield return ContactSequence(attacker, target, Impact());
+            }
+            else yield return view.Charge(TargetCenter, onImpact);
         }
 
         /// <summary>던지는 반동 — 카드가 대상 쪽으로 짧게 튄다. 투사체를 내는 그 프레임에 부른다.</summary>
@@ -56,7 +124,8 @@ namespace Effects.Vfx
         }
 
         /// <summary>지상형 적이 뒤로 물러났다 짧게 전진하고, 전진 정점에서 할퀴기를 시작한 뒤 복귀한다.</summary>
-        public static IEnumerator GroundRakeAdvance(Unit attacker, Unit target, float holdTime, Action onAdvanced)
+        public static IEnumerator GroundRakeAdvance(Unit attacker, Unit target, float holdTime, Action onAdvanced,
+            bool approach = true)
         {
             UnitCardView view = ViewOf(attacker);
             if (view == null)
@@ -66,6 +135,23 @@ namespace Effects.Vfx
                 yield break;
             }
 
+            if (view.IsContactMotion || (VisualModeState.Current == VisualMode.Stage &&
+                (!approach || !view.CanApproachContact || !UsesContactApproach(attacker))))
+            {
+                onAdvanced?.Invoke();
+                yield return new WaitForSeconds(Mathf.Max(0f, holdTime));
+                yield break;
+            }
+            if (approach && view.CanApproachContact && UsesContactApproach(attacker))
+            {
+                IEnumerator Hold()
+                {
+                    onAdvanced?.Invoke();
+                    yield return new WaitForSeconds(Mathf.Max(0f, holdTime));
+                }
+                yield return ContactSequence(attacker, target, Hold());
+                yield break;
+            }
             Vector3 direction = VfxSpace.WorldPoint(target) - VfxSpace.WorldPoint(attacker);
             yield return view.GroundRakeAdvance(direction, holdTime, onAdvanced);
         }

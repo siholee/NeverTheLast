@@ -117,6 +117,9 @@ namespace Effects.Vfx
         }
 
         private static IEnumerator HandpaintLightningSlash(Unit caster, Unit target, Action onImpact)
+            => CardMotion.ContactSequence(caster, target, HandpaintLightningSlashCore(caster, target, onImpact));
+
+        private static IEnumerator HandpaintLightningSlashCore(Unit caster, Unit target, Action onImpact)
         {
             if (caster == null || target == null)
             {

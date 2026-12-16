@@ -15,7 +15,7 @@ namespace Codes.Ultimate
     {
         private const int DurationTurns = 3;
         private const float TargetAttackRatio = 0.10f;
-        private const float CasterMaxHpRatio = 0.10f;
+        private const float CasterMaxHpRatio = 0.09f;
         private const int StatusId = 7061;
         private const string StatusKey = "chandra_soma";
 

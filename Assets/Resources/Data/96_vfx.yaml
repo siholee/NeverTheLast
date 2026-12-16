@@ -484,6 +484,10 @@ skills:
       - { slot: cast, partId: cast.class.default, scale: 1.00, direction: casterToTarget, sourceFacesRight: true, forwardOffset: 0.34, timeOffset: 0.0, useCasterColor: true }
       - { slot: hit, partId: hit.enemy.archer_pierce, scale: 1.0, direction: horizontalFacing, sourceFacesRight: true, offsetY: 0.085, timeOffset: 0.27, peakFrame: 2, impactDelay: 0.044444, triggersImpact: true }
       - { slot: screen, partId: screen.tone.small, timeOffset: 0.0 }
+  - key: enemy.void_marksman.splash
+    multiTargetMode: simultaneous
+    slots:
+      - { slot: hit, partId: hit.fire.burst, scale: 0.70, direction: radial, portraitAnchor: true, useCasterColor: true, timeOffset: 0.03, triggersImpact: true }
   - key: enemy.void_vanguard.charge
     multiTargetMode: simultaneous
     slots:

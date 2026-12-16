@@ -3,11 +3,13 @@
 > **3계층 문서.** 사건 데이터 스키마, 선택지 액션, VN 연출 필드, 인트로 시퀀스, 현재 사건 목록.
 > 개념 정의는 [서브 기획서](GDD_Sub_Concepts.md) 6장을 본다.
 
-최종 갱신: **2026-10-14**
+최종 갱신: **2026-11-29**
 관련 코드: `GameManager.cs`, `EventScheduler.cs`, `EventVisualNovelScreen.cs`, `UIManager.cs`, `AudioManager.cs`
-관련 데이터: `80_stages.yaml` (`events`), `00_intro.yaml`
+관련 데이터: `80_stages.yaml` (`events`), `81_theme_intros.yaml`, `00_intro.yaml`
 
 ---
+
+> 현행6테마는 모두 `eventStageInRound: 0`이며 `events: []`다. 아래의 일반 사건 스키마·5슬롯 규칙은 사건을 배치할 때 쓰는 기능 사양이다. 실제 운영 중인 첫 진입 이야기는 §6과 마지막 절을 따른다. 메인 메뉴 인트로·계정 도전과제 소개는 별개다.
 
 ## 1. 발생 규칙
 
@@ -105,6 +107,8 @@ events:
 | 포기하면 | 합류는 없던 일이 된다(`failureText`) |
 
 무한 모드 단일화로 메인 캐릭터가 없어져, 누구든 떠나보낼 수 있다.
+
+대기석 전용 합류(`grantToBench=true`)는 예외로 대기 동료만 후보가 되며, 필드 빈칸으로 우회하지 않는다. (2026-11-14)
 
 > 이 분기가 없으면 자리가 없는 플레이어는 합류를 골랐는데 아무 일도 일어나지 않는 것을
 > 본다 — 예전 `RecruitSupportUnit`은 경고 로그만 남기고 조용히 실패했다.
@@ -212,55 +216,43 @@ dialogue:
 새 인트로를 추가하려면 `intros`에 항목을 넣고 id를 맞추거나, 다른 id로 호출부를 지정한다.
 
 
-## 6. 현행 사건 데이터
+## 6. 현행 테마 이야기와 영입
 
-서사 테마는 기본5라운드 사건과 전투/보스 뒤 예약 사건을 사용한다. 범용 첫 두 스테이지는 사건이 없다.
+`80_stages.yaml`은6테마8전투 순환과 빈 사건 목록을 사용한다. 현재 진입 이야기는 `81_theme_intros.yaml`에 있는 항목만 실행한다.
 
-| ID | 이름 | 테마 | 실제 영입 선택 |
-| --- | --- | ---: | --- |
-| trial_the_quiet_sand |  | 1 | — |
-| odyssey_the_long_way_home |  | 21 | — |
-| legion_crossing_the_rubicon |  | 23 | — |
-| mexica_smoking_mirror |  | 6 | — |
-| aswan_the_first_seal |  | 7 | — |
-| aswan_bastet_first_amun_ra_clear |  | 0 | 바스테트 |
-| t4_horus_falcon_without_throne |  | 0 | — |
-| t4_set_red_desert_compact |  | 0 | — |
-| nord_the_raiders_fire |  | 16 | — |
-| nord_loki_after_thor |  | 0 | 로키 |
-| nord_north_the_white_silence |  | 17 | — |
-| nord_central_the_kings_road |  | 18 | — |
-| nord_central_oathbound_pair |  | 0 | — |
-| mexica_quetzalcoatl_after_duel |  | 0 | — |
-| japan_sky_moonlit_reinforcement |  | 0 | 츠쿠요미 |
-| japan_sky_moonlit_reinforcement_companion |  | 0 | — |
-| japan_sky_sever_the_connection |  | 0 | — |
-| japan_sky_falling_scales |  | 0 | — |
-| japan_sky_frontline_secured |  | 0 | — |
-| japan_coast_seimei_on_the_shore |  | 0 | — |
-| japan_coast_seimei_companion |  | 0 | — |
-| japan_coast_cracked_shells |  | 0 | — |
-| japan_coast_deep_breath |  | 0 | — |
-| japan_coast_susanoo_after_archon |  | 0 | — |
-| japan_coast_susanoo_companion |  | 0 | — |
-| colosseum_before_the_crown |  | 22 | — |
-| seed_beneath_the_ground_8 |  | 8 | — |
-| seed_beneath_the_ground_9 |  | 9 | — |
-| seed_beneath_the_ground_10 |  | 10 | — |
-| seed_beneath_the_ground_11 |  | 11 | — |
-| seed_beneath_the_ground_12 |  | 12 | — |
-| seed_beneath_the_ground_13 |  | 13 | — |
-| seed_beneath_the_ground_14 |  | 14 | — |
-| seed_beneath_the_ground_15 |  | 15 | — |
-| seed_beneath_the_ground_19 |  | 19 | — |
-| seed_beneath_the_ground_20 |  | 20 | — |
+| 테마 ID | 이름 | 표준 첫 진입층 | 진입 이야기 | 실제 영입 |
+| --- | --- | ---: | --- | --- |
+| 24 | 바이움 | 1 | 공허의 전선 | 없음 |
+| 23 | 레기온 | 9 | 끝나지 않는 행군 | 없음 |
+| 21 | 오디세이 | 17 | 죽음의 경계를 건너온 노래 | 오르페우스(25), 대기석 |
+| 25 | 일본 창공 전선 | 25 | 없음 | 없음 |
+| 26 | 일본 지상 전선 | 33 | 달 아래 남은 상처 | 츠쿠요미(45), 대기석 |
+| 22 | 콜로세움 | 41 | 없음 | 없음 |
 
-테마0인 사건은 자체 배치가 아니라 boss/slot 승리·후속 분기 등 예약 조건으로 호출한다. 실제 조건은 80_stages와 EventScheduler가 원본이다.
-복구 사건의 NPC 등장과 실제 영입은 구분한다. 플레이어블이 복구되었다고 기존 만남의 grantUnitId가 자동으로 생기지 않는다.
-영입형은 해금·자리 부족·거절·이미 해금된 상태·후속 조건을 함께 확인한다.
+과거 `japan_sky_moonlit_reinforcement` 등의 예약 영입 행은 현재 데이터에 없다. NPC 등장과 실제 영입은 구분하며, 현재 합류 유닛은 `ThemeIntroData.recruitUnitId`를 원본으로 삼는다. 값이 없거나0이면 합류하지 않는다.
 
 ## 7. 작성·검증
 
 id·themeId·trigger 참조, 선택지의 실제 action, 부여할 유닛/아이템/코드의 존재, 실패/거절/자리 부족 문구를 확인한다.
 CloneWithReplacement·speaker/staging·skip/auto·예약 중복·저장 복원을 검증한다. 원문 서사와 현행8스탯 전투 결과를 혼동하지 않는다.
 미리워크 인물 영입과 새 도입부는 [백로그](Design_Backlog.md)·[서사 원고](../Narrative/First_Start_Intro.md)에 남긴다.
+
+## 오디세이 오르페우스 합류
+
+수정일 2026-11-17. 구현됨. Play 기능 검사 범위는 [검증 보고서](../../../Logs/ThemeStory20261117/Report.md)를 따른다.
+
+런에서 오디세이 테마(ID 21)의 첫 편성 직전 진입 스토리 안에서 오르페우스(ID 25)를 대기석에 영입한다. 표준 순환의 첫 진입은 17층이다. 이미 필드·대기석에 있으면 [합류] 묶음을 생략하고 [동행] 대사를 사용한다. 필드 배치는 유지한다.
+
+원고는 [테마 진입 스토리](../Narrative/Theme_Intros.md), 데이터는 `81_theme_intros.yaml`이다. 세이의 “좋아, 환영해. 자리를 비워 둘게.” 뒤 합류하고, 성공 시 초상 배너를 1.5초 또는 클릭까지 표시한다. 별도 사건 알림은 띄우지 않는다. 건너뛰기도 합류를 실행하고, 만원이면 선택을 기다린다.
+
+기존 grantUnitId 영입 경로에 grantToBench를 지정한다. HasAvailableAllySlot과 대기석 빈칸을 확인하고 대기석이 가득 차면 기존 떠나보낼 사람 화면을 연다. 대기석 전용 합류는 대기 동료를 후보로 제공하며 포기를 허용한다. 필드 빈칸으로 자동 합류하지 않는다. 영입 유닛의 레벨·코드 칸·저장은 기존 SpawnUnit 규칙을 따른다.
+
+완료·이미 있음·포기는 기존 `RunSaveData.triggeredEventIds`에 `odyssey_orpheus_join`을 남긴다. 스토리 완료는 `theme_intro_21`로 구분한다. 구버전 저장의 필드 누락은 빈 기록으로 복원하며 다음 오디세이 준비 진입에서 스토리를 제시한다. 진행 중 저장은 시작 갈래와 포기 여부를 보존해 스토리 첫 줄부터 재개하고 합류는 중복 실행하지 않는다. NEW 표시와 오르페우스 사용 선택의 자유를 유지한다. 종료 후 같은 준비·전투 흐름을 계속한다.
+
+## 일본 지상 전선 츠쿠요미 합류
+
+수정일 2026-11-29. 🔸 검증 필요.
+
+테마26의 런 첫 진입 준비 직전에 세이가 지맥 갑피·백귀의 고치를 지속피해로 침식시키는 전선을 소개한다. 츠쿠요미(45)의 합류 대사 뒤 대기석에 합류시키고 그 순간 계정 해금한다. 대기석이 가득 차면 대기 동료만 떠나보낼 수 있으며 합류 포기도 허용한다. 합류·포기 확정 모두 `AddStarterUnlock(45, announce:true)`로 기존 해금 알림을 즉시 연다. 알림을 확인하는 동안 이야기의 진행·입력은 멈춘다. 이미 필드·대기석에 있으면 합류 없이 동행 대사로 진행한다. 계정에 이미 해금돼 있어도 새 런에서 만남과 합류 제안을 다시 한다.
+
+공통 영입 로직은 테마의 `recruitUnitId`를 사용하며 초상·합류 배너·만원 문구도 해당 유닛을 따른다. 오디세이의 대사·알림 정책과 `odyssey_orpheus_join` ID는 유지한다. 다른 테마는 `theme_recruit_<themeId>`를 사용하므로 츠쿠요미는 `theme_recruit_26`이다. 이야기 완료는 기존 `theme_intro_<themeId>`이며 두 완료 기록을 혼동하지 않는다. 시작 갈래·포기 여부·합류 완료를 기존 런 저장 필드에 보존하여 재개 시 중복 합류·중복 해금 알림을 방지한다. 이야기는 매 런 테마 첫 진입에 한 번이며 같은 런의 다음 순환에는 다시 나오지 않는다.

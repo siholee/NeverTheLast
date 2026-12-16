@@ -77,11 +77,45 @@ namespace Tools.Editor
             }
             EditorApplication.Exit(result.success?0:1);
         }
+        /// <summary>사람 테스트용 격리 릴리스 QA 빌드. 원래 PlayerSettings 바이트를 복구한다.</summary>
+        public static void BuildBatchHumanQA()
+        {
+            if(!Application.isBatchMode)throw new InvalidOperationException("배치 전용 사람 테스트 빌드입니다.");
+            string output=Environment.GetEnvironmentVariable("NTL_HUMANQA_PATH");
+            if(string.IsNullOrWhiteSpace(output))throw new InvalidOperationException("NTL_HUMANQA_PATH 출력 .exe 경로가 필요합니다.");
+            string humanProduct=Environment.GetEnvironmentVariable("NTL_HUMANQA_PRODUCT");
+            if(string.IsNullOrWhiteSpace(humanProduct))throw new InvalidOperationException("NTL_HUMANQA_PRODUCT 저장 프로필 식별자가 필요합니다.");
+            output=Path.GetFullPath(output);
+            if(!output.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("사람 테스트 출력 경로는 .exe여야 합니다.");
+            string settings=Path.GetFullPath("ProjectSettings/ProjectSettings.asset");byte[] original=File.ReadAllBytes(settings);
+            string product=PlayerSettings.productName;var result=new Result{startedAtUtc=DateTime.UtcNow.ToString("O"),version=PlayerSettings.bundleVersion,includeTemporaryVoices=true};
+            try
+            {
+                PlayerSettings.productName=humanProduct;
+                var report=BuildDevelopmentQA(output,development:false);
+                result.errors=report.summary.totalErrors;result.warnings=report.summary.totalWarnings;result.bytes=report.summary.totalSize;
+                result.temporaryAudioAssets=TemporaryAudioCount(report);
+                result.success=report.summary.result==BuildResult.Succeeded&&result.temporaryAudioAssets>0;
+                result.message=result.success?"격리된 사람 테스트 릴리스 Player 빌드 완료":"사람 테스트 Player 빌드 또는 임시 음원 검증 실패";
+            }
+            catch(Exception error){result.success=false;result.message=error.ToString();}
+            finally
+            {
+                try {PlayerSettings.productName=product;AssetDatabase.SaveAssets();File.WriteAllBytes(settings,original);}
+                catch(Exception error){result.success=false;result.message+="\n설정 복구 실패: "+error;}
+                result.finishedAtUtc=DateTime.UtcNow.ToString("O");
+                Directory.CreateDirectory(Path.GetDirectoryName(output));
+                File.WriteAllText(Path.Combine(Path.GetDirectoryName(output),"build-result.json"),JsonUtility.ToJson(result,true));
+            }
+            EditorApplication.Exit(result.success?0:1);
+        }
         static ReleaseBuildEditor() { EditorApplication.update += Poll; }
         private static void Poll()
         {
             if (_running || EditorApplication.timeSinceStartup<_nextPoll) return;
             _nextPoll=EditorApplication.timeSinceStartup+1;
+            if (File.Exists(Path.Combine(Folder,"qa-build-request.json")) && !EditorApplication.isCompiling && !EditorApplication.isUpdating && !EditorApplication.isPlayingOrWillChangePlaymode)
+            { RunQaRequest(); return; }
             string request=Path.Combine(Folder,"build-request.json");
             if (!File.Exists(request) || EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode) return;
             _running=true;
@@ -106,6 +140,38 @@ namespace Tools.Editor
             {
                 result.finishedAtUtc=DateTime.UtcNow.ToString("O");
                 File.WriteAllText(Path.Combine(Folder,"build-result.json"),JsonUtility.ToJson(result,true));
+                File.Delete(request);_running=false;
+            }
+        }
+        [Serializable] private sealed class QaRequest { public string outputPath; public string productName; }
+        /// <summary>열린 에디터에서 만드는 격리 개발 QA Player. 출력은 Logs 아래만, 설정 바이트는 원래대로 복구한다.</summary>
+        private static void RunQaRequest()
+        {
+            _running=true;
+            string request=Path.Combine(Folder,"qa-build-request.json");
+            string settings=Path.GetFullPath("ProjectSettings/ProjectSettings.asset");byte[] original=File.ReadAllBytes(settings);
+            string product=PlayerSettings.productName;
+            var result=new Result{startedAtUtc=DateTime.UtcNow.ToString("O"),version=PlayerSettings.bundleVersion,includeTemporaryVoices=true};
+            try
+            {
+                var qa=JsonUtility.FromJson<QaRequest>(File.ReadAllText(request));
+                string output=Path.GetFullPath(qa?.outputPath??"");
+                if(!output.StartsWith(Path.GetFullPath("Logs")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!output.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("QA Player 출력은 Logs 아래 .exe여야 합니다: "+output);
+                PlayerSettings.productName=string.IsNullOrWhiteSpace(qa.productName)?"NeverTheLast_QA_Editor":qa.productName;
+                var report=BuildDevelopmentQA(output);
+                result.errors=report.summary.totalErrors;result.warnings=report.summary.totalWarnings;result.bytes=report.summary.totalSize;
+                result.temporaryAudioAssets=TemporaryAudioCount(report);
+                result.success=report.summary.result==BuildResult.Succeeded;
+                result.message=result.success?"격리된 개발 QA Player 빌드 완료":"QA Player 빌드 실패";
+            }
+            catch(Exception e){result.success=false;result.message=e.ToString();Debug.LogException(e);}
+            finally
+            {
+                try{PlayerSettings.productName=product;AssetDatabase.SaveAssets();File.WriteAllBytes(settings,original);}
+                catch(Exception e){result.success=false;result.message+="\n설정 복구 실패: "+e;}
+                result.finishedAtUtc=DateTime.UtcNow.ToString("O");
+                File.WriteAllText(Path.Combine(Folder,"qa-build-result.json"),JsonUtility.ToJson(result,true));
                 File.Delete(request);_running=false;
             }
         }

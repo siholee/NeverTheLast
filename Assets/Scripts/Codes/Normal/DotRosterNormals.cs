@@ -34,7 +34,7 @@ namespace Codes.Normal
         public const float PursuitRatio = 1.10f;
         public AtalanteHuntingArrow(NormalCodeContext context) : base(context, "atalante.normal", "추적의 화살") { }
         public override int AttackForm => DamageTag.Shot;
-        protected override int BaseDamage(Unit target) => StatDamage(0, BaseEnums.StatType.Attack, 1.10f);
+        protected override int BaseDamage(Unit target) => StatDamage(0, BaseEnums.StatType.Attack, 1.20f);
         protected override void OnAttackResolved(Unit target, DamageContext damage)
         { if (!damage.HasTag(DamageTag.AdditionalAttack)) ActionDot.Apply(Caster, target, ActionDotKind.Poison); }
         public void CastPursuit(Unit target)

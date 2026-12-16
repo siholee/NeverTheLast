@@ -45,6 +45,9 @@ namespace Codes.Base
 
     // ── 전투 정산(GameManager가 라운드 종료 복원 뒤에 묻는다) ──
 
+    /// <summary>전투 밖 휴식에도 적용하는 주문 슬롯 회복 개수 가산.</summary>
+    public virtual int ShortRestSpellSlotRecoveryBonus() => 0;
+
     /// <summary>보유자 자신이 받는 EXP 가산(0.2 = +20%).</summary>
     public virtual float SelfExpBonus() => 0f;
 

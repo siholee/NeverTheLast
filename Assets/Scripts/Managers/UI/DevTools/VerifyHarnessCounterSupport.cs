@@ -159,6 +159,11 @@ namespace Managers.UI.DevTools
             DebugMode.AllyInvincible = false; DebugMode.EnemyInvincible = false;
             Unit jean = CfAlly(7), bastet = CfAlly(122), sun = CfAlly(40), enemy = AliveEnemies().First();
             void Check(string label, bool ok, string actual = "") => YvCheck("반격 조정 " + label, "현행 사양", actual, ok);
+            Check("잔 기본 반격2회·고유 피해0.4 유지", jean.CounterUsesBase == 2 && Mathf.Approximately(GameManager.Instance.unitDataList.units.Single(u=>u.id==7).damageOutputMultiplier,.4f));
+            Check("잔 개전 반격2회", jean.GetCombatResource(JeanIronSanction.ResourceId)==2);
+            jean.TryConsumeCombatResource(JeanIronSanction.ResourceId,2);
+            jean.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved,new EventContext(jean));
+            Check("잔 일반 완료 반격2회 회복", jean.GetCombatResource(JeanIronSanction.ResourceId)==2);
             foreach (var unit in AliveAllies().Concat(AliveEnemies())) { CfNoCrit(unit); unit.ClearUltimateResource(); }
             YvAddTestStatus(jean, 99850, "counter_priority", new TargetPriorityModifierEffect(9999));
             CfEnsureEffectHit(jean, AliveEnemies());
@@ -167,10 +172,10 @@ namespace Managers.UI.DevTools
                 yield return NordAction(enemy, Kind.Normal, s => s.AdvanceAction(enemy, 1));
                 var counters = log.Dealt.Where(x => x.Attacker == jean && x.DamageContext.HasTag(DamageTag.CounterAttack)).ToList();
                 var follows = log.Dealt.Where(x => x.Attacker == bastet && x.DamageContext.HasTag(DamageTag.AdditionalAttack)).ToList();
-                Check("잔160%·복합 태그", counters.Count == 1 && counters[0].DamageContext.Damage == Mathf.RoundToInt(jean.AtkCurr * 1.6f) && counters[0].DamageContext.HasTag(DamageTag.NormalAttack) && counters[0].DamageContext.HasTag(DamageTag.AdditionalAttack));
+                Check("잔115%·복합 태그", counters.Count == 1 && counters[0].DamageContext.Damage == Mathf.RoundToInt(jean.AtkCurr * 1.15f) && counters[0].DamageContext.HasTag(DamageTag.NormalAttack) && counters[0].DamageContext.HasTag(DamageTag.AdditionalAttack));
                 Check("반격 얼음 부착1회", log.Elements.Count(x => x.Source == jean && x.Element == BaseEnums.UnitElement.Cryo) == 1);
                 Check("바스테트 후속100%", follows.Count == 1 && follows[0].DamageContext.Damage == Mathf.RoundToInt(bastet.AtkCurr));
-                Check("두 실제 추공 일광4", sun.GetCombatResource(AmaterasuRisingSun.ResourceKey) == 4);
+                Check("추공 뒤 태양의 조준 유지", sun.HasStatusKey(AmaterasuRisingSun.AuraKey));
             }
             using (var log = new YvRecorder())
             {
@@ -368,11 +373,11 @@ namespace Managers.UI.DevTools
         [Serializable]
         private sealed class CounterBalanceRecord
         {
-            public int stage, seed, level, turns, sunDamage, jeanDamage, bastetDamage, teamDamage, sunUlts, sunHits, reactions, allyDeaths, overflow, remainder, manaMax;
+            public int stage, seed, level, turns, sunDamage, jeanDamage, bastetDamage, teamDamage, sunUlts, sunNormals, sunHits, sunOwnHits, reactions, allyDeaths, manaMax;
             public string profile, variant, stageKind, enemyIds, partyIds;
             public bool won, finished, overCycleBudget;
             public int cycleBudget;
-            public float seconds, averageStacks, actionValue, referenceCycles, enemyPressure;
+            public float seconds, averageHitsPerNormal, actionValue, referenceCycles, enemyPressure;
         }
         private sealed class OldCounterCoefficient : BaseEffect
         {
@@ -444,7 +449,7 @@ namespace Managers.UI.DevTools
                     typeof(Unit).GetField("manaMaxBase", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(sun, 120);
                     sun.RefreshAttributes();
                 }
-                var gains = new HashSet<int>(); var bursts = new HashSet<int>(); int spent = 0;
+                var bursts = new HashSet<int>();
                 void Damage(DamageResolvedContext hit)
                 {
                     var scheduler = game.ActionScheduler;
@@ -453,26 +458,25 @@ namespace Managers.UI.DevTools
                     if (hit.Attacker == sun)
                     {
                         record.sunDamage += hit.DamageDealt;
-                        if (hit.DamageContext.CodeType == BaseEnums.CodeType.Ultimate)
+                        if (hit.DamageContext.HasTag(DamageTag.NormalAttack))
                         {
                             record.sunHits++;
-                            if (bursts.Add(scheduler.CurrentActionId))
+                            if (scheduler.ExecutingUnit == sun && scheduler.ActingKind == ActionScheduler.ActionKind.Normal)
                             {
-                                int stacks = ((AmaterasuDaybreak)sun.ActiveUltimateCode).LastSpentStacks;
-                                spent += stacks; record.remainder += stacks % 3; record.sunUlts++;
+                                record.sunOwnHits++;
+                                if (bursts.Add(scheduler.CurrentActionId)) record.sunNormals++;
                             }
                         }
                     }
                     if (hit.Attacker == jean) record.jeanDamage += hit.DamageDealt;
                     if (hit.Attacker == bastet) record.bastetDamage += hit.DamageDealt;
-                    if (sun != null && sun.isActive && hit.Attacker != sun && DirectAttack.IsDirect(hit.DamageContext) &&
-                        hit.DamageContext.HasTag(DamageTag.AdditionalAttack) && scheduler.ExecutingUnit != null &&
-                        ActionScheduler.IsAdditional(scheduler.ActingKind) && gains.Add(scheduler.CurrentActionId))
-                        record.overflow += Mathf.Max(0, sun.GetCombatResource(AmaterasuRisingSun.ResourceKey) + 2 - 12);
                 }
+                void Started(Unit actor, ActionScheduler.ActionKind kind, string label)
+                { if (actor == sun && kind == ActionScheduler.ActionKind.Ultimate) record.sunUlts++; }
                 void Reaction(Unit source, Unit target, string name) { if (source == sun && (name == "융해" || name == "증발")) record.reactions++; }
                 void Death(Unit unit, Unit source) { if (!unit.IsEnemy && !unit.IsSummon) record.allyDeaths++; }
                 Unit.AnyDamageDealt += Damage; Unit.AnyElementalReaction += Reaction; Unit.AnyUnitDied += Death;
+                ActionScheduler.AnyActionStarted += Started;
                 UnityEngine.Random.InitState(seed);
                 float start = Time.realtimeSinceStartup;
                 try
@@ -489,7 +493,7 @@ namespace Managers.UI.DevTools
                     while (game.gameState == BaseEnums.GameState.RoundInProgress && Time.realtimeSinceStartup - start < 120)
                     { record.turns = game.ActionScheduler.TurnsTaken; yield return null; }
                 }
-                finally { Unit.AnyDamageDealt -= Damage; Unit.AnyElementalReaction -= Reaction; Unit.AnyUnitDied -= Death; DebugMode.SuiteRunning = true; }
+                finally { Unit.AnyDamageDealt -= Damage; Unit.AnyElementalReaction -= Reaction; Unit.AnyUnitDied -= Death; ActionScheduler.AnyActionStarted -= Started; DebugMode.SuiteRunning = true; }
                 record.seconds = Time.realtimeSinceStartup - start;
                 record.actionValue = game.ActionScheduler.CombatActionValueElapsed;
                 record.referenceCycles = game.ActionScheduler.ReferenceCyclesElapsed;
@@ -498,7 +502,7 @@ namespace Managers.UI.DevTools
                     Mathf.Approximately(record.referenceCycles, record.actionValue / 100f) && Mathf.Approximately(record.actionValue, game.ActionScheduler.CombatSecondsElapsed * ActionScheduler.ActionValuePerSecond));
                 record.finished = game.gameState != BaseEnums.GameState.RoundInProgress;
                 record.won = CombatLog.Current.LastOrDefault(e => e.Text.StartsWith("전투 종료 — ")).Text?.Contains("전투 종료 — 승리") == true;
-                record.averageStacks = record.sunUlts > 0 ? spent / (float)record.sunUlts : 0;
+                record.averageHitsPerNormal = record.sunNormals > 0 ? record.sunOwnHits / (float)record.sunNormals : 0;
                 File.AppendAllText(Path.Combine(_requestDirectory, "counter-balance.jsonl"), JsonUtility.ToJson(record) + Environment.NewLine);
                 YvCheck("자연 밸런스 실행 " + stage + "/" + profile + "/" + seed, "정상 종료·실측 기록", JsonUtility.ToJson(record), record.finished && record.teamDamage > 0);
                 game.DebugResetBattle();

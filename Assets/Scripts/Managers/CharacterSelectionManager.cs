@@ -23,13 +23,13 @@ namespace Managers
         /// <summary>처음부터 열려 있는 캐릭터의 분류 값. 그 밖의 값(Locked)은 계정 해금이 있어야 쓴다.</summary>
         public const string UnlockedType = "Unlocked";
 
-        /// <summary>지금 이 계정이 쓸 수 있는 캐릭터인가.</summary>
+        /// <summary>지금 이 계정이 새로 편성할 수 있는 캐릭터인가.</summary>
         public static bool IsUnlocked(UnitData data)
-            => data != null && (data.characterType == UnlockedType || SaveSystem.IsStarterUnlocked(data.id));
+            => data?.enabled == true && (data.characterType == UnlockedType || SaveSystem.IsStarterUnlocked(data.id));
 
         /// <summary>해금 조건이 적혀 있는데 아직 못 얻은 유닛인가. 선택 화면이 미해금 타일로 띄운다.</summary>
         public static bool IsPendingUnlock(UnitData data)
-            => data != null && !IsUnlocked(data) && !string.IsNullOrWhiteSpace(data.unlockCondition);
+            => data?.enabled == true && !IsUnlocked(data) && !string.IsNullOrWhiteSpace(data.unlockCondition);
 
         public static bool IsPendingUnlock(int unitId) => IsPendingUnlock(GetUnitData(unitId));
 
@@ -91,6 +91,14 @@ namespace Managers
 
         /// <summary>편성에 한 명을 더한다.</summary>
         public bool AddHero(int unitId)
+            => AddHero(unitId, false);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool AddHeroForVerification(int unitId)
+            => DebugMode.SessionActive && DebugMode.SuiteRunning && AddHero(unitId, true);
+#endif
+
+        private bool AddHero(int unitId, bool verification)
         {
             if (_lineup.Count >= MaxSelection)
             {
@@ -104,7 +112,7 @@ namespace Managers
                 return false;
             }
 
-            if (!IsUnlocked(GetUnitData(unitId)))
+            if (GetUnitData(unitId) == null || !verification && !IsUnlocked(GetUnitData(unitId)))
             {
                 Debug.LogWarning($"[CharSel] 해금되지 않은 영웅: {unitId}");
                 return false;
@@ -155,6 +163,7 @@ namespace Managers
                 delay += 0.12f;
             }
 
+            RunManager.Instance?.RecordDeparture(_lineup.Select(entry => entry.UnitId));
             GameManager.Instance.uiManager?.HideCharacterSelection();
             GameManager.Instance.BeginRunAfterCharacterSelection();
         }

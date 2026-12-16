@@ -35,6 +35,12 @@ namespace Codes.Base
     {
       return codeId switch
       {
+        34164 or 34166 => new Codes.Command.CommandWeaveGardenTrait(context, codeId),
+        34100 or 34101 => new Codes.Command.CommandFleetTrait(context, codeId),
+        34165 or 34168 => new Codes.Command.CommandPhase4Trait(context, codeId),
+        34044 => new Codes.Command.CommandPhase3Trait(context),
+        34167 => new Codes.Command.CommandDotFeast(context),
+        34001 or 34003 or 34004 or 34064 or 34081 or 34082 or 34160 => new Codes.Command.CommandTrait(context, codeId),
         300 => new AgrippaUnsinkableFormation(context),
         301 => new OctaviaEncirclement(context),
         221 => new TheseusReturningWave(context),
@@ -47,6 +53,11 @@ namespace Codes.Base
         362 => new AstolfoTravelKit(context),
         363 => new EbisuSharedFortune(context),
         Checkpoint48.CommandId => new VoidLegionCommand(context),
+        23004 => new CaesarLegion(context),
+        23003 => new ColosseumResolve(context),
+        21160 or 21161 or 21162 or 21164 or 21165 or 21166 or 23091 or 23092 => new JapanEnemyTrait(context),
+        21142 or 21143 or 21144 or 21145 or 21146 or 22071 or 23090 => new OdysseyEnemyTrait(context),
+        21034 or 21038 => new LegionOfficerAura(context),
         >= 21000 and <= 24000 => new RestoredEnemyPassive(context),
         225 => new OrpheusCheatedDeath(context),
         210 => new ShakespeareLanguage(context),
@@ -96,6 +107,7 @@ namespace Codes.Base
     {
       return codeId switch
       {
+        30045 or 30046 or 30047 or 30025 or 30026 or 30027 or 30660 or 30661 or 30640 or 30641 or 30101 or 30102 or 30100 or 30902 or 30650 or 30680 or 30681 or 30682 or 30440 or 30441 or 30442 or 30670 or 30671 or 30672 or 30010 or 30011 or 30040 or 30041 or 30064 or 30065 or 30066 or 30084 or 30160 or 30161 or 30900 or 30901 => new Codes.Command.CatalogNormal(context, codeId),
         100 => new AgrippaReorganize(context),
         101 => new OctaviaRisingTide(context),
         21 => new TheseusSeaCleaver(context),
@@ -109,6 +121,7 @@ namespace Codes.Base
         163 => new EbisuLuckyCast(context),
         Checkpoint48.CommandId => new VoidLegionStrike(context),
         Checkpoint48.EscortShotId => new VoidPunisherShot(context),
+        >= 11020 and <= 11025 or 12004 or 13003 => new ColosseumNormal(context),
         >= 11000 and <= 14000 => new RestoredEnemyNormal(context),
         25 => new OrpheusMelody(context),
         10 => new ShakespeareInspiration(context),
@@ -121,6 +134,12 @@ namespace Codes.Base
         1 => new SeiGroundLeveling(context),         // 세이 — 땅고르기
         2 => new ShiGhostSlash(context),              // 시 — 귀참
         4 => new GaudiNormalAttack(context),
+        30003 => new Codes.Command.CommandStrike(context, 30003),
+        30004 => new Codes.Command.CommandStrike(context, 30004),
+        30005 => new Codes.Command.CommandStrike(context, 30005),
+        30081 => new Codes.Command.CommandStrike(context, 30081),
+        30082 => new Codes.Command.SurtrCommandUtility(context, false),
+        30083 => new Codes.Command.SurtrCommandUtility(context, true),
         3 => new SabahLightningSlash(context),        // 사바흐 — 검격 / 번개 베기
         7 => new JeanHolyStrike(context),              // 잔 — 신성한 일격
         20 => new PygmalionEmber(context),            // 피그말리온 — 불씨
@@ -161,6 +180,7 @@ namespace Codes.Base
     {
       return codeId switch
       {
+        33064 => new Codes.Command.VayuWandering(context),
         60 => new ChandraChangya(context),            // 찬드라 — 창야
         61 => new YamaDeathRound(context),            // 야마 — 죽음의 순회
         62 => new AgniFirstToBurn(context),           // 아그니 — 제일 먼저 태울 곳
@@ -181,6 +201,8 @@ namespace Codes.Base
     {
       return codeId switch
       {
+        31045 => new Codes.Command.CommandMoonPact(context),
+        31025 or 31164 or 31166 or 31100 or 31101 or 31165 or 31168 or 31044 or 31167 or 31001 or 31004 or 31064 or 31082 or 31160 => new Codes.Command.CatalogUltimate(context, codeId),
         100 => new AgrippaWinningPosition(context),
         101 => new OctaviaClosingHorizon(context),
         21 => new TheseusReturningCurrent(context),
@@ -193,6 +215,7 @@ namespace Codes.Base
         163 => new EbisuSafeHarbor(context),
         40 => new AmaterasuDaybreak(context),
         Checkpoint48.CommandId => new VoidLegionAdvance(context),
+        >= 11020 and <= 11025 or 12004 or 13003 => new ColosseumUltimate(context),
         >= 11000 and <= 14000 => new RestoredEnemyUltimate(context),
         25 => new OrpheusLament(context),
         10 => new ShakespeareQuestion(context),
@@ -205,6 +228,8 @@ namespace Codes.Base
         1 => new SeiSongOfGenesis(context),          // 세이 — 창세의 노래
         2 => new ShiFinalBell(context),               // 시 — 만종
         4 => new GaudiImmortalLegacy(context),
+        30003 => new Codes.Command.CommandUltimate(context, false),
+        30081 => new Codes.Command.CommandUltimate(context, true),
         3 => new SabahAzrael(context),                // 사바흐 — 아즈라엘
         7 => new JeanTensionRising(context),          // 잔 — 텐션 오르는데!
         20 => new PygmalionSharpThorns(context),      // 피그말리온 — 날카로운 가시

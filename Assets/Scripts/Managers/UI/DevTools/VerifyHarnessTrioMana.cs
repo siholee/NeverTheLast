@@ -67,7 +67,7 @@ namespace Managers.UI.DevTools
             {
                 yield return NordAction(oct, Kind.Normal, s => s.AdvanceAction(oct, 1), Application.isBatchMode ? null : "trio_octavia_normal");
                 var hits = log.Dealt.Where(x => x.Attacker == oct && x.DamageContext.CodeType == BaseEnums.CodeType.Normal).ToList();
-                TmCheck("옥타비아 일반 공70%·광역", hits.Count == foes.Count && hits.All(x => x.DamageContext.Damage == Mathf.RoundToInt(oct.StatValue(BaseEnums.StatType.Attack) * .70f)));
+                TmCheck("옥타비아 일반 공85%·광역", hits.Count == foes.Count && hits.All(x => x.DamageContext.Damage == Mathf.RoundToInt(oct.StatValue(BaseEnums.StatType.Attack) * .85f)));
                 TmCheck("공격받은 모든 적 포위1", foes.All(x => fleet.Marks(x) == 1));
                 TmCheck("옥타비아 일반 물 부착 없음", !log.Elements.Any(x => x.Source == oct));
             }
@@ -87,7 +87,7 @@ namespace Managers.UI.DevTools
             using (var log = new CfLog(AliveAllies()))
             {
                 yield return NordAction(oct, Kind.Ultimate, s => oct.FillUltimateResource(), Application.isBatchMode ? null : "trio_octavia_ultimate");
-                int expected = Mathf.RoundToInt(oct.StatValue(BaseEnums.StatType.Attack) * 1.8f * (1 + stacks * .08f));
+                int expected = Mathf.RoundToInt(oct.StatValue(BaseEnums.StatType.Attack) * 2.6f * (1 + stacks * .14f));
                 TmCheck("초월기 대상별 포위 배율", log.Dealt.Any(x => x.Attacker == oct && x.Target == first && x.DamageContext.HasTag(DamageTag.UltAttack) && x.DamageContext.Damage == expected), expected.ToString());
                 TmCheck("적중 후 포위 전부 소비", foes.All(x => fleet.Marks(x) == 0));
                 TmCheck("초월기 물 부착", log.Elements.Any(x => x.Source == oct && x.Element == BaseEnums.UnitElement.Hydro));
@@ -125,7 +125,7 @@ namespace Managers.UI.DevTools
                 yield return NordAction(hor, Kind.Additional, s => s.EnqueueAdditional(hor, "tm_sun", "일륜 소사", () => ((HorusStarbreaker)hor.ActiveNormalCode).CastSunAdditional(first)));
                 TmCheck("추공 일반+추가 이중 피해 판정", log.Dealt.Count(x => x.Attacker == hor) == foes.Count && log.Dealt.Where(x => x.Attacker == hor).All(x => x.DamageContext.HasTag(DamageTag.NormalAttack) && x.DamageContext.HasTag(DamageTag.AdditionalAttack)));
             }
-            TmCheck("추공은 마나20·해방 기간 소비 없음", hor.ManaCurr == mana && hor.GetStatuses().Single(x => x.Key == HorusSolarRelease.ReleaseKey).RemainingTurns == 2);
+            TmCheck("추공은 공유 마나·해방 기간 소비 없음", hor.ManaCurr == mana && hor.GetStatuses().Single(x => x.Key == HorusSolarRelease.ReleaseKey).RemainingTurns == 2);
             yield return NordAction(hor, Kind.Normal, s => s.AdvanceAction(hor, 1)); hor.ClearUltimateResource();
             yield return NordAction(hor, Kind.Normal, s => s.AdvanceAction(hor, 1));
             TmCheck("세 번째 강화 공격 후 해방 종료", !hor.HasStatusKey(HorusSolarRelease.ReleaseKey));
@@ -161,9 +161,10 @@ namespace Managers.UI.DevTools
             using (var log = new CfLog(AliveAllies()))
             {
                 yield return NordAction(agr, Kind.Normal, s => s.AdvanceAction(agr, 1), Application.isBatchMode ? null : "trio_agrippa_normal");
-                TmCheck("아그리파 일반 비공격·마나20", !log.Dealt.Any(x => x.Attacker == agr) && agr.ManaCurr == 20);
+                TmCheck("아그리파 일반 비공격·시전자 마나12", !log.Dealt.Any(x => x.Attacker == agr) && agr.ManaCurr == 12);
                 TmCheck("아그리파 일반 전원 방40% 누적", AliveAllies().All(x => x.ShieldCurr - shields[x] == Mathf.RoundToInt(agr.DefCurr * .4f)));
             }
+            foreach (Unit ally in AliveAllies()) ally.ClearUltimateResource();
             YvAddTestStatus(hor, 99809, "tm_efficiency", new TmManaEfficiency());
             shields = AliveAllies().ToDictionary(x => x, x => x.ShieldCurr);
             yield return NordAction(agr, Kind.Ultimate, s => agr.FillUltimateResource(), Application.isBatchMode ? null : "trio_agrippa_ultimate");
@@ -177,6 +178,53 @@ namespace Managers.UI.DevTools
             hor.RemoveStatusByKey("tm_efficiency"); OsFinish(enabled);
         }
 
+        private IEnumerator ScenarioPartyMana(VerifyScenarioRequest config)
+        {
+            _yvFailures.Clear(); _cfActionIdSequence = 0;
+            bool enabled = true;
+            yield return YvPrepareScene(config, value => enabled = value);
+            TmQuiet();
+
+            Unit agr = CfAlly(100), sei = CfAlly(1), oct = CfAlly(101), shi = CfAlly(2), sabah = CfAlly(3);
+            Unit enemy = AliveEnemies().First();
+            shi.PrepareRoundResources();
+            TmEquip(agr, 710);
+            yield return NordAction(agr, Kind.Ultimate, _ => agr.FillUltimateResource());
+            foreach (Unit ally in AliveAllies().Where(unit => unit != shi)) ally.ClearUltimateResource();
+
+            TmEquip(oct, 772);
+            oct.AddUltimateResource(oct.ManaMax - 1);
+            YvAddTestStatus(sei, 99810, "tm_party_mana_efficiency", new ManaEfficiencyEffect(2));
+            yield return NordAction(agr, Kind.Normal, scheduler => scheduler.AdvanceAction(agr, 1));
+            TmCheck("비공격 일반행동·주문 가속은 자신만·같은 원소 효율 1회",
+                agr.ManaCurr == 24 && sei.ManaCurr == 14,
+                $"{agr.ManaCurr}/{sei.ManaCurr}");
+            TmCheck("다른 원소 마나2·초과분 저장", oct.ManaCurr == oct.ManaMax && oct.StoredUltimateMana == 1,
+                $"{oct.ManaCurr}/{oct.StoredUltimateMana}");
+            TmCheck("상시형·고유 중첩 제외", shi.ManaCurr == shi.ManaMax && sabah.ManaCurr == 0);
+
+            TmEquip(oct);
+            foreach (Unit ally in AliveAllies().Where(unit => unit != shi)) ally.ClearUltimateResource();
+            using (var log = new CfLog(AliveAllies()))
+            {
+                yield return NordAction(oct, Kind.Normal, scheduler => scheduler.AdvanceAction(oct, 1));
+                TmCheck("광역 일반행동은 여러 적에 적중해도 1회 배분",
+                    log.Dealt.Count(hit => hit.Attacker == oct) > 1 && oct.ManaCurr == 12 &&
+                    agr.ManaCurr == 2 && sei.ManaCurr == 4,
+                    $"{log.Dealt.Count(hit => hit.Attacker == oct)}타 / {oct.ManaCurr}/{agr.ManaCurr}/{sei.ManaCurr}");
+            }
+            int[] before = AliveAllies().Select(unit => unit.ManaCurr).ToArray();
+            yield return NordAction(agr, Kind.Additional, scheduler =>
+                scheduler.EnqueueAdditional(agr, "tm_extra", "공유 마나 제외 검사", () =>
+                    agr.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(agr))));
+            TmCheck("추가행동 문맥은 일반행동 완료 마나 제외", AliveAllies().Select(unit => unit.ManaCurr).SequenceEqual(before));
+
+            enemy.ClearUltimateResource();
+            yield return NordAction(enemy, Kind.Normal, scheduler => scheduler.AdvanceAction(enemy, 1));
+            TmCheck("적은 자체 일반행동 마나20 유지", enemy.ManaCurr == 20, enemy.ManaCurr.ToString());
+            OsFinish(enabled);
+        }
+
         private IEnumerator ScenarioManaRewards(VerifyScenarioRequest config)
         {
             _yvFailures.Clear(); _cfActionIdSequence = 0; bool enabled = true;
@@ -188,7 +236,7 @@ namespace Managers.UI.DevTools
             var pool = RewardManager.Instance.BuildCodePool();
             foreach (int id in new[] { 514, 772, 919 }) TmCheck("보상 풀·팩토리·상점 " + id, RewardCodeFactory.IsImplemented(id) && RewardCodeCatalog.Find(id).shopFixed && pool.Any(x => x.codeId == id));
             TmEquip(hero, 514, 772, 919, 803); hero.PrepareRoundResources(); hero.CastPassiveCode();
-            TmCheck("마나 수정20+사전준비50 합산", hero.ManaCurr == 70, hero.ManaCurr.ToString());
+            TmCheck("초기 마나 I20+사전준비50 합산", hero.ManaCurr == 70, hero.ManaCurr.ToString());
             YvCode(hero, 514).CastCode(); YvCode(hero, 803).CastCode();
             TmCheck("개전 보상 재시전 중복 방지", hero.ManaCurr == 70);
             var tonic = new Managers.ItemData { id = 5105, name = "집중의 비약", tonicStartManaPercent = 30 };
@@ -267,7 +315,7 @@ namespace Managers.UI.DevTools
             var instanceIds = hero.RewardCodeSlotInstances.Where(x => x != null).Select(x => x.instanceId).ToArray();
             RunManager.Instance.RestoreDebugSnapshot(JsonUtility.FromJson<RunSaveData>(JsonUtility.ToJson(saved)));
             hero = CfAlly(120); agr = CfAlly(100); oct = CfAlly(101);
-            TmCheck("v17 신규유닛·활성/보관·인스턴스 유지", RunSaveData.CurrentVersion == 17 && agr != null && oct != null && hero.RewardCodeSlots.Take(3).SequenceEqual(new[] { 514, 772, 919 }) && hero.StoredRewardCodeIds.Contains(803) && hero.RewardCodeSlotInstances.Where(x => x != null).Select(x => x.instanceId).SequenceEqual(instanceIds));
+            TmCheck("v19 신규유닛·활성/보관·인스턴스 유지", RunSaveData.CurrentVersion == 19 && agr != null && oct != null && hero.RewardCodeSlots.Take(3).SequenceEqual(new[] { 514, 772, 919 }) && hero.StoredRewardCodeIds.Contains(803) && hero.RewardCodeSlotInstances.Where(x => x != null).Select(x => x.instanceId).SequenceEqual(instanceIds));
             foreach (Unit ally in AliveAllies()) ally.FillUltimateResource();
             CombatRoundLifecycle.End(AliveAllies(), AliveEnemies()); CombatRoundLifecycle.Begin(AliveAllies(), AliveEnemies());
             TmCheck("불러온 마나도 새 전투0+개전20", hero.ManaCurr == 20 && hero.StoredUltimateMana == 0 && hero.OriginalUltimateCount == 0);

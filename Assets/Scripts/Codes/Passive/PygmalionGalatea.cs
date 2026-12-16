@@ -45,7 +45,7 @@ namespace Codes.Passive
                     new GalateaDamageEffect(Caster), duration: 0,
                     stackPolicy: BaseEnums.StatusStackPolicy.Replace,
                     isBeneficial: true,
-                    description: "피그말리온이 필드에 있는 동안 가하는 피해 +15%. 소환수는 +30%."));
+                    description: "피그말리온이 필드에 있는 동안 가하는 피해 +15%. 소환수는 +20%."));
         }
 
         private void OnSummonCreated(Unit owner, Unit summon, SummonSource source, object tag)
@@ -89,7 +89,7 @@ namespace Codes.Passive
                     return 1f;
                 // 소환수가 친 피해는 소환자 명의로 들어오므로 소환수 피해 태그도 소환수로 본다(우치의 분신).
                 bool summonDamage = attacker.CountsAsSummon || (context != null && context.HasTag(DamageTag.SummonAttack));
-                return summonDamage ? 1.30f : 1.15f;
+                return summonDamage ? 1.20f : 1.15f;
             }
         }
     }

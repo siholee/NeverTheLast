@@ -1,0 +1,127 @@
+themeIntros:
+  - themeId: 24
+    title: 바이움
+    subtitle: 공허의 전선
+    backgroundKey: UI/Chrome/board_environment_bright_1672x941
+    dialogue:
+      - narration: true
+        text: 방주 아카샤가 변방 궤도에 닻을 내린다. 관측창 너머로 검게 갈라진 하늘이 보인다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 저기가 균열이야. 공허 병력이 꽤 많이 모여 있네.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 정찰병, 돌격대, 사수… 이것저것 흉내 낸 모습이지만, 하나하나는 아직 버틸 만해.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 문제는 그 뒤에 있는 녀석이야. 무리를 이끌고 길을 부수는 분쇄자.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 서두를 필요는 없어. 한 무리씩, 편성을 다듬으면서 나아가자.
+  - themeId: 23
+    title: 레기온
+    subtitle: 끝나지 않는 행군
+    backgroundKey: UI/Chrome/board_environment_bright_1672x941
+    dialogue:
+      - narration: true
+        text: 다음 균열 너머, 붉은 깃발 아래 방패의 벽이 끝없이 늘어서 있다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 이번엔 군단이야. 대열이 정말 반듯하네.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 한 명 한 명은 강하지 않아. 대신 수가 많고, 쓰러져도 대열이 쉽게 무너지지 않아.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 여럿을 한꺼번에 상대할 수 있는 동료가 있으면 훨씬 수월할 거야.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 맨 뒤에서 지휘하는 사람은 카이사르. 근위대가 곁을 지키고 있어.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 대열부터 흔들자. 지휘관에게 닿는 길은 그다음에 열려.
+  - themeId: 21
+    recruitUnitId: 25
+    title: 오디세이
+    subtitle: 죽음의 경계를 건너온 노래
+    backgroundKey: UI/Chrome/board_environment_odyssey_1672x941
+    dialogue:
+      - narration: true
+        text: 방주가 짙푸른 바다 위로 내려앉는다. 수면 아래에서 무언가가 천천히 몸을 뒤척인다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 공허가 삼킨 바다야. 여기 괴수들은 조금 끈질겨.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 쓰러뜨려도 남은 목숨이 있으면 다시 일어나. 한 번에 몰아치기보다, 몇 번이고 끊어 내야 해.
+      - narration: true
+        branch: join
+        text: 그때, 갑판 끝에서 현을 고르는 소리가 들린다.
+      - speaker: 오르페우스
+        standing: ORPHEUS_STANDING
+        branch: join
+        text: 그렇다면 끊어 내는 건 내 몫이겠군.
+      - speaker: 세이
+        standing: SEI_STANDING
+        branch: join
+        text: …언제부터 거기 있었어?
+      - speaker: 오르페우스
+        standing: ORPHEUS_STANDING
+        branch: join
+        text: 죽음의 경계를 한 번 건너 본 사람은 발소리가 작아지는 법이지.
+      - speaker: 오르페우스
+        standing: ORPHEUS_STANDING
+        branch: join
+        text: 이 바다의 괴물들은 무너뜨려야 길을 연다. 내 노래가 그 틈을 만들겠다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        branch: join
+        recruit: true
+        text: 좋아, 환영해. 자리를 비워 둘게.
+      - speaker: 오르페우스
+        standing: ORPHEUS_STANDING
+        branch: companion
+        text: 이 바다라면 내 노래가 쓸모 있을 거다. 무너뜨리면, 길이 열린다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 편성은 자유야. 오르페우스와 함께 가도, 지금 동료들로 가도 괜찮아.
+        declinedText: 괜찮아. 지금 동료들로도 충분히 갈 수 있어.
+  - themeId: 26
+    recruitUnitId: 45
+    title: 일본 지상 전선
+    subtitle: 달 아래 남은 상처
+    backgroundKey: UI/Chrome/board_environment_bright_1672x941
+    dialogue:
+      - narration: true
+        text: 방주 아래로 어두운 지맥이 드러난다. 갈라진 땅 위에는 갑피와 고치가 겹겹이 이어져 있다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 지맥의 갑피와 백귀의 고치가 길을 막고 있어. 단번에 깨기보다, 지속피해로 안쪽부터 침식시켜야 하는 전선이야.
+      - narration: true
+        branch: join
+        text: 갑판에 달빛이 머문다. 그 빛의 가장자리에서 츠쿠요미가 조용히 고개를 든다.
+      - speaker: 츠쿠요미
+        standing: TSUKUYOMI_STANDING
+        branch: join
+        text: 닫힌 껍질에도 밤은 스며든다. 내가 남길 달의 저주가 그 안에서 이어질 것이다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        branch: join
+        text: 네가 함께하면 동료들이 남긴 상처도 깊어지겠지. 앞에서 버틸 이들에게는 보호가 필요해.
+      - speaker: 츠쿠요미
+        standing: TSUKUYOMI_STANDING
+        branch: join
+        text: 전열은 내가 함께 지키겠다. 전투가 열릴 때 동료들에게 보호막을 두르고, 달 아래의 계약으로 다시 감싸리라. 그동안 모두의 지속피해를 북돋우겠다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        branch: join
+        recruit: true
+        text: 대기석에 자리를 마련할게. 츠쿠요미, 이 전선을 함께 건너자.
+      - speaker: 츠쿠요미
+        standing: TSUKUYOMI_STANDING
+        branch: companion
+        text: 이미 곁에 있으니 자리를 더 내어 줄 필요는 없다. 달의 저주와 보호막으로 이 전선을 함께 지키겠다.
+      - speaker: 세이
+        standing: SEI_STANDING
+        text: 츠쿠요미와 함께할지는 편성에서 정하면 돼. 동료들이 남기는 상처를 이어 가며 길을 열자.
+        declinedText: 이번에는 지금 동료들과 나아가자. 오늘의 만남은 다음 여정에도 남을 거야.

@@ -163,6 +163,7 @@ namespace Managers.UI.DevTools
                                 if (choice != null) game.SelectEventChoice(choice.id);
                                 eventChosen = true; item.result.events++;
                             }
+                            game.CancelRecruitForRoster();
                             game.CompleteEventStage(); if (game.gameState != GameState.EventStage) eventChosen = false;
                         }
                         foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))

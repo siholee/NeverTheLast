@@ -36,6 +36,7 @@ namespace Managers.UI.DevTools
                     JsonUtility.ToJson(loaded.heroUnits[0])==JsonUtility.ToJson(snapshot.heroUnits[0]) && !JsonUtility.ToJson(loaded).Contains("\"life\""));
                 run.RestoreDebugSnapshot(loaded);
                 Check("이어하기 무료 회복 없음 "+stage,AliveAllies().First().HpCurr==savedHp);
+                ResolveOdysseyRecruitForVerification(); // 복원된 테마 소개를 끝낸 뒤 실제 전투를 검사한다.
                 game.StartRound();Unit foe=AliveEnemies().First();
                 var allies=AliveAllies().ToList();
                 void Kill(Unit unit)
@@ -56,12 +57,13 @@ namespace Managers.UI.DevTools
                 Check("패배 뒤 다음층·휴식·저장·재출격 불가 "+stage,game.gameState==GameState.GameOver && game.RoundManager.Stage==ended &&
                     !game.TryLongRest() && !SaveSystem.HasSave() && AliveAllies().Count==0);
             }
-            yield return BuildFreshRun(spec.key);game.DebugLoadStage(17);game.StartRound();game.enabled=false;
+            yield return BuildFreshRun(spec.key);game.DebugLoadStage(17);ResolveOdysseyRecruitForVerification();game.StartRound();game.enabled=false;
             foreach(Unit ally in AliveAllies().ToList())ally.Die(null);
             GridManager.Instance.ClearActiveEnemies();game.EndRoundByEnemyDefeat();game.enabled=true;
             Check("양측 전멸도 아군 패배",game.gameState==GameState.GameOver && !run.RunActive && !SaveSystem.HasSave());
             Check("런 생명력 데이터 제거",typeof(GameManager).GetField("life")==null && typeof(RunSaveData).GetField("life")==null &&
                 GameObject.Find("LifeIcon")==null && GameObject.Find("Life")==null);
+            yield return CaptureStill("run_failure_ended");
             game.DebugResetBattle();DebugMode.EnemyInvincible=false;OsFinish(true);
         }
 

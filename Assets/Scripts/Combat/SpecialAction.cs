@@ -16,7 +16,7 @@ namespace Combat
     /// 묶음은 <b>유닛 태그</b>(<c>gateTag</c>)로 정한다. 지금은 로카팔라 하나이고 여는 것은 인드라의 초월기뿐이다
     /// (Detail_08 §13). 다른 특수 묶음이 생기면 태그만 다르게 넘기면 된다.
     ///
-    /// 표준 순서(<see cref="Codes.Base.SpecialCode.OpenOrder"/>): 디버프 · 버프를 거는 참여자는 음수(바유 -100 · 바루나 -50),
+    /// 표준 순서(<see cref="Codes.Base.SpecialCode.OpenOrder"/>): 디버프 · 버프를 거는 참여자는 음수(바루나 -50),
     /// 피해가 주인 참여자는 0 이상(쿠베라 0 · 인드라 +50 · 야마 +75), 회복만 하는 참여자는 맨 끝(찬드라 +100).
     /// </summary>
     public static class SpecialAction
@@ -77,7 +77,7 @@ namespace Combat
                 Opened?.Invoke(CurrentBatch);
             }
 
-            Debug.Log($"[특수행동] {opener.UnitName}이(가) {gateTag} 묶음 {opened}명의 행동을 열었다");
+            Debug.Log($"[특수행동] {BaseClasses.KoreanParticle.With(opener.UnitName, "이", "가")} {gateTag} 묶음 {opened}명의 행동을 열었다");
             return opened;
         }
 

@@ -56,7 +56,9 @@ namespace Combat
             var game = GameManager.Instance;
             var round = game?.RoundManager;
             if (enemy == null || !enemy.IsOnField || !enemy.IsEnemy || round == null || game.IsEventBattleInProgress ||
-                round.CurrentCombatKind == StageKind.Event || enemy.HasStatusKey(StatusKey)) return;
+                round.CurrentCombatKind == StageKind.Event || round.CurrentThemeHasTag("Baium") ||
+                round.CurrentThemeHasTag("Legion") || round.CurrentThemeHasTag("Odyssey") ||
+                round.CurrentThemeHasTag("Japan") || round.CurrentThemeHasTag("Colosseum") || enemy.HasStatusKey(StatusKey)) return;
             var kind = round.CurrentCombatKind;
             float damage = DamageMultiplier(kind, round.Stage), hp = HpMultiplier(kind, round.Stage, enemy.ID), speed = SpeedMultiplier(kind, round.Stage);
             // 공통 상태로 표시·수명만 관리하며, 효과도 중립이라 디버프 수·강화 획득에 포함하지 않는다.

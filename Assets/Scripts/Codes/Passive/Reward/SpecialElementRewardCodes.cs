@@ -15,7 +15,7 @@ namespace Codes.Passive.Reward
     /// <summary>묶음 개시·자신의 특수행동·실제 원소 부착을 별개의 사건으로 다룬다.</summary>
     public sealed class SpecialElementRewardCode : RewardPassiveCode
     {
-        public static readonly int[] Ids = { 513, 663, 664, 665, 666, 763, 764, 765, 766, 767, 768, 837, 838, 839, 917 };
+        public static readonly int[] Ids = { 663, 664, 665, 666, 763, 764, 765, 766, 767, 768, 837, 838, 839, 917 };
         private readonly TurnCooldown _cooldown = new(2), _elementCooldown = new(1);
         private int _lastAction = -1;
         private bool Working => HolderWorking && !Caster.IsDying && Caster.HpCurr > 0;
@@ -28,7 +28,6 @@ namespace Codes.Passive.Reward
             SpecialAction.Opened += Opened;
             SpecialAction.Finished += Finished;
             ActionScheduler.AnyActionStarted += Started;
-            ActionScheduler.AnyActionFinished += Resolved;
             Unit.AnyCombatElementGranted += Granted;
             if (RewardId is 666 or 767 && Working && SpecialAction.CanOpen(Caster))
             {
@@ -45,7 +44,7 @@ namespace Codes.Passive.Reward
         protected override void OnStop()
         {
             SpecialAction.Opened -= Opened; SpecialAction.Finished -= Finished;
-            ActionScheduler.AnyActionStarted -= Started; ActionScheduler.AnyActionFinished -= Resolved;
+            ActionScheduler.AnyActionStarted -= Started;
             Unit.AnyCombatElementGranted -= Granted;
         }
         private int Defense() => Mathf.Max(1, Mathf.RoundToInt(Caster.StatValue(StatType.Defense)));
@@ -83,11 +82,6 @@ namespace Codes.Passive.Reward
                     AddStatus(ally, new NegativeStatusWardEffect(), "_resistance", duration: 2);
                 }
             }
-        }
-        private void Resolved(Unit actor, ActionScheduler.ActionKind kind)
-        {
-            if (Working && RewardId == 513 && actor == Caster && kind == ActionScheduler.ActionKind.Special)
-                Caster.AddShield(Mathf.RoundToInt(Defense() * .8f), Caster);
         }
         private void Granted(Unit source, Unit target, UnitElement element)
         {

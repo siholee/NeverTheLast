@@ -141,7 +141,7 @@ namespace Managers.UI.HUD
             {
                 bool available = i < PartyTreasury.Available, reserved = !available && i < PartyTreasury.Total;
                 _points[i].sprite = stage ? UIShapes.RoundedRect(0,available?Color.white:Color.clear,Color.white,available?0:1) : available ? _filled : _outline;
-                Color ink = stage ? new Color(.94f, .79f, .42f) : Ink;
+                Color ink = stage ? new Color(.953f,.851f,.561f) : Ink;
                 _points[i].color = available ? ink : reserved ? Gold : new Color(ink.r, ink.g, ink.b, .40f);
                 _reservedDots[i].enabled = reserved; _reservedDots[i].color = Gold;
                 float scale = 1;
@@ -171,7 +171,8 @@ namespace Managers.UI.HUD
             {
                 float scale = Screen.height / 1080f / _root.GetComponentInParent<Canvas>().scaleFactor;
                 float offset=StageBattleHud.Current?.CenterOffset ?? 0f;
-                UIBuild.Pin(_root, new Vector2(.5f, 0), new Vector2(136, 150), new Vector2(offset * scale, 18f * scale));
+                bool preparation = GameManager.Instance?.gameState == BaseClasses.BaseEnums.GameState.Preparation;
+                UIBuild.Pin(_root, new Vector2(.5f, 0), new Vector2(410, 50), new Vector2(offset * scale, (preparation?180f:16f) * scale));
                 _root.localScale = Vector3.one * scale;
             }
             if (_stageLayout == stage) return;
@@ -180,28 +181,32 @@ namespace Managers.UI.HUD
             if(stage)UITooltip.HideAny();
             foreach(var text in new[]{_title,_count,_capacity,_reservation})text.enableAutoSizing=!stage;
             _displayReserved = -1;
-            _surface.sprite = stage ? UIShapes.RoundedRect(12, Color.white) : _cardSurface;
-            _surface.color = stage ? new Color(14f/255f,22f/255f,40f/255f,.7f) : Color.white;
+            _surface.sprite = stage ? UIShapes.RoundedRect(12, Color.white,new Color(.55f,.66f,.78f,.55f),1) : _cardSurface;
+            _surface.color = stage ? StageBattleHud.Glass : Color.white;
             Array.Clear(_pulses,0,_pulses.Length);
-            _title.color = _count.color = stage ? Color.white : Ink;
-            _capacity.color = stage ? new Color(.8f,.85f,.92f) : UITheme.TextSecondary;
+            _title.color = stage ? new Color(.91f,.83f,.60f) : Ink;
+            _count.color = stage ? Color.white : Ink;
+            _capacity.color = stage ? new Color(.72f,.79f,.85f) : UITheme.TextSecondary;
             if (stage)
             {
-                UIBuild.Pin(_title.rectTransform, new Vector2(.5f,.5f), new Vector2(100,24), new Vector2(0,48));
-                _title.alignment = TextAlignmentOptions.Center; _title.fontSize = 14;
-                _count.fontSize=20;_capacity.fontSize=13;
-                UIBuild.Pin(_count.rectTransform, new Vector2(.5f,.5f), new Vector2(40,26), new Vector2(-12,-48));
-                UIBuild.Pin(_capacity.rectTransform, new Vector2(.5f,.5f), new Vector2(35,24), new Vector2(24,-50));
-                UIBuild.Pin(_reservation.rectTransform, new Vector2(.5f,.5f), new Vector2(130,16), new Vector2(0,-66));
-                _reservation.fontSize = 11;
-                for (int i=0;i<_points.Length;i++)
+                _surface.sprite=UIShapes.StageGlassRect(410,50,25,new Color(34f/255,60f/255,98f/255,.66f),new Color(20f/255,38f/255,64f/255,.74f),rim:new Color(1,1,1,.14f),rimWidth:1);
+                _surface.color=Color.white;_surface.type=Image.Type.Simple;
+                UIBuild.Pin(_title.rectTransform,new Vector2(0,.5f),new Vector2(42,24),new Vector2(20,0));_title.rectTransform.pivot=new Vector2(0,.5f);
+                _title.alignment=TextAlignmentOptions.MidlineLeft;_title.fontSize=15;
+                _count.fontSize=22;_capacity.fontSize=15;
+                UIBuild.Pin(_count.rectTransform,new Vector2(1,.5f),new Vector2(36,28),new Vector2(-48,0));
+                UIBuild.Pin(_capacity.rectTransform,new Vector2(1,.5f),new Vector2(28,24),new Vector2(-20,-1));
+                UIBuild.Pin(_reservation.rectTransform,new Vector2(.5f,0),new Vector2(180,14),new Vector2(0,1));_reservation.fontSize=11;
+                for(int i=0;i<_points.Length;i++)
                 {
-                    Vector2 p = new(-31.5f + i%4*21, 16-i/4*21);
-                    foreach (Image image in new[]{_points[i],_echoes[i]}) UIBuild.Pin(image.rectTransform,new Vector2(.5f,.5f),new Vector2(12,12),p);
-                    _points[i].rectTransform.localRotation=Quaternion.Euler(0,0,45);
-                    _echoes[i].rectTransform.localRotation=Quaternion.Euler(0,0,45);
+                    Vector2 p=new(83+i*20,0);
+                    foreach(var image in new[]{_points[i],_echoes[i]})
+                    {
+                        UIBuild.Pin(image.rectTransform,new Vector2(0,.5f),new Vector2(13,13),p);
+                        image.rectTransform.localRotation=Quaternion.Euler(0,0,45);
+                    }
                     _echoes[i].sprite=UIShapes.RoundedRect(0,Color.white);
-                    UIBuild.Pin(_reservedDots[i].rectTransform,new Vector2(.5f,.5f),new Vector2(5,5),p);
+                    UIBuild.Pin(_reservedDots[i].rectTransform,new Vector2(0,.5f),new Vector2(5,5),p);
                 }
             }
             else

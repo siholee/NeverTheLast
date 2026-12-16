@@ -1,5 +1,6 @@
 ﻿using Helpers;
 using Managers.UI.Core;
+using System.Linq;
 using Managers.UI.Theme;
 using TMPro;
 using UnityEngine;
@@ -44,10 +45,10 @@ namespace Managers.UI.Screens
             var line=UIBuild.Text("HostLine",host,"잠시 쉬어가세요.\n다음 여정을 준비할 시간이에요.",20,UITheme.TextSecondary,TextAlignmentOptions.Midline,true);
             UIBuild.Anchor(line.rectTransform,new Vector2(0,.03f),new Vector2(1,.15f),12,0);
             BuildChoice("ShortRest", "짧은 휴식", "SHORT REST",
-                "살아 있는 파티원의 최대 체력 50% 회복\n긴 휴식 사이 최대 2회",
+                "살아 있는 파티원의 최대 체력 50% 회복\n짧은 충전 회복 · 주문 슬롯 +1(추가 회복 적용)",
                 0.29f, 0.635f, out _shortMeta, out _shortButton, UseShortRest, UIIcon.Rest);
             BuildChoice("LongRest", "긴 휴식", "LONG REST",
-                "쓰러진 아군 부활 · 체력과 마나 완전 회복\n짧은 휴식 횟수 복구",
+                "쓰러진 아군 부활 · 체력과 마나 완전 회복\n짧은 휴식 횟수 · 모든 충전·주문 슬롯 복구",
                 0.655f, 1f, out _longMeta, out _longButton, UseLongRest, UIIcon.Supply);
 
             _message = UIBuild.Text("Message", Body, "", UITheme.FontCaption, UITheme.Danger,
@@ -91,7 +92,8 @@ namespace Managers.UI.Screens
             meta = UIBuild.Text("Meta", panel.transform, "", UITheme.FontHeading,
                 UITheme.Accent, TextAlignmentOptions.MidlineLeft, wrap: true);
             meta.fontStyle = FontStyles.Bold;
-            PlaceTop(meta.rectTransform,44,232,28,28);
+            meta.fontSize = UITheme.FontCaption;
+            PlaceTop(meta.rectTransform,120,224,28,28);
 
             button = UIBuild.Button("Use", panel.transform, "휴식하기", action, primary: true, fontSize:22);
             UIBuild.Anchor(button.image.rectTransform, new Vector2(0f, 0), new Vector2(1f, 0), 22f, 0f);
@@ -120,12 +122,24 @@ namespace Managers.UI.Screens
             int charges = game?.ShortRestCharges ?? 0;
             int food = game?.inventoryManager?.FoodUnits ?? 0;
             bool free = game?.IsFreeLongRestPreparation == true;
-            _shortMeta.text = $"남은 횟수  {charges} / {GameManager.MaxShortRestCharges}";
+            _shortMeta.text = $"남은 횟수  {charges} / {GameManager.MaxShortRestCharges}" + RecoveryPreview(false);
             _longMeta.text = free ? "고정보스 전 휴식 · 소모품 사용 없음" : $"필요 보급 {GameManager.LongRestFoodCost} · 보유 {food}";
+            _longMeta.text += RecoveryPreview(true);
             _shortButton.GetComponentInChildren<TextMeshProUGUI>().text = "짧은 휴식 · 1회";
             _longButton.GetComponentInChildren<TextMeshProUGUI>().text = free ? "무료 긴 휴식" : $"긴 휴식 · 보급 {GameManager.LongRestFoodCost}";
             _shortButton.interactable = game?.CanRest == true && !free && charges > 0;
             _longButton.interactable = game?.CanRest == true && (free || food >= GameManager.LongRestFoodCost);
+        }
+
+        private static string RecoveryPreview(bool full)
+        {
+            if (GridManager.Instance == null) return "";
+            var party = GridManager.Instance.heroList.Where(u => u != null && !u.IsEnemy).ToList();
+            int charges = party.Sum(u => u.CommandActions.Where(a => a.cost == CommandCost.ShortRest ||
+                full && a.cost == CommandCost.LongRest).Sum(a => a.charges - u.CommandCharges(a)));
+            int slots = party.Sum(u => Mathf.Min(full ? u.SpellSlotsMax : u.ShortRestSpellSlotRecovery,
+                u.SpellSlotsMax - u.SpellSlotsRemaining));
+            return $"\n파티 합계  ·  기술 +{charges}회  ·  슬롯 +{slots}";
         }
 
         private void UseShortRest()

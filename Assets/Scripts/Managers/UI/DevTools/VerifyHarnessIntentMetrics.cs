@@ -11,8 +11,14 @@ namespace Managers.UI.DevTools
         private sealed class IntentBattleMetrics : IDisposable
         {
             public long Taken, Healing, Shielding;
+            public int AllyDeaths, AllyDotApplications;
+            private void Negative(Unit source, Unit target, Entities.Status.UnitStatus status)
+            { if (source != null && !source.IsEnemy && target != null && target.IsEnemy &&
+                   status.Effects.Exists(e => e.EffectObject?.IsDamageOverTime == true)) AllyDotApplications++; }
             public IntentBattleMetrics()
-            { Unit.AnyDamageDealt += Damage; Unit.AnyHealed += Heal; Unit.AnyShieldGranted += Shield; }
+            { Unit.AnyDamageDealt += Damage; Unit.AnyHealed += Heal; Unit.AnyShieldGranted += Shield; Unit.AnyUnitDied += Died; Unit.AnyNegativeStatusGranted += Negative; }
+            private void Died(Unit unit, Unit source)
+            { if (unit != null && !unit.IsEnemy && !unit.IsSummon) AllyDeaths++; }
             private void Damage(DamageResolvedContext context)
             { if (context.Target != null && !context.Target.IsEnemy) Taken += context.DamageDealt; }
             private void Heal(Unit target, Unit source, int effective, int overflow)
@@ -20,7 +26,7 @@ namespace Managers.UI.DevTools
             private void Shield(Unit target, Unit source, int amount)
             { if (target != null && !target.IsEnemy) Shielding += amount; }
             public void Dispose()
-            { Unit.AnyDamageDealt -= Damage; Unit.AnyHealed -= Heal; Unit.AnyShieldGranted -= Shield; }
+            { Unit.AnyDamageDealt -= Damage; Unit.AnyHealed -= Heal; Unit.AnyShieldGranted -= Shield; Unit.AnyUnitDied -= Died; Unit.AnyNegativeStatusGranted -= Negative; }
         }
     }
 }

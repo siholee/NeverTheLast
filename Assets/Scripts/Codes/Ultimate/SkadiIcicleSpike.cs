@@ -29,7 +29,7 @@ namespace Codes.Ultimate
                 fired = true; MarkEffectApplied();
                 if (target.isActive) target.GrantCombatElement(BaseEnums.UnitElement.Cryo, source: Caster);
             }, stopOnControl: true, presentation: (targets, impact) => OrionSkadiFx.Rain(Caster, targets, impact, true));
-            if (fired && DirectAttack.CasterCanContinue(Caster, true)) Caster.AddShield(Mathf.RoundToInt(Caster.DefCurr * 1.20f), Caster);
+            if (fired && DirectAttack.CasterCanContinue(Caster, true)) Caster.AddShield(Mathf.RoundToInt(Caster.DefCurr * 1.20f), Caster, ultimateCoefficient: true);
         }
     }
 }

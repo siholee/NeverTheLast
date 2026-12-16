@@ -13,12 +13,17 @@ namespace Effects
     {
         private static int _cardFrame = -1;
         private static UnitCardView[] _cards = System.Array.Empty<UnitCardView>();
+        private static readonly IComparer<UnitCardView> CardOrder = Comparer<UnitCardView>.Create(
+            (left, right) => left.GetEntityId().CompareTo(right.GetEntityId()));
         private static UnitCardView[] Cards()
         {
             if (_cardFrame != Time.frameCount)
             {
                 _cardFrame = Time.frameCount;
-                _cards = Object.FindObjectsByType<UnitCardView>(FindObjectsSortMode.None);
+                var activeCards = UnitCardView.ActiveCards;
+                if (_cards.Length != activeCards.Count) _cards = new UnitCardView[activeCards.Count];
+                activeCards.CopyTo(_cards);
+                System.Array.Sort(_cards, CardOrder);
             }
             return _cards;
         }
@@ -56,7 +61,8 @@ namespace Effects
             {
                 var view=CardMotion.ViewOf(unit);
                 Rect portrait=view!=null ? view.PortraitFocusScreenRect(camera) : default;
-                if(portrait.height>0)screen.y=portrait.yMax+8f;
+                if (unit.ID == 12071 && view != null) screen.y = view.CardNoticeTopScreenY(camera) + 30f;
+                else if(portrait.height>0)screen.y=portrait.yMax+8f;
             }
             RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out Vector2 local);
             return local;
@@ -80,6 +86,8 @@ namespace Effects
 
         private static int _obstacleFrame = -1;
         private static readonly List<Rect> HudObstacles = new();
+        private static readonly List<Rect> UiOnlyObstacles = new();
+        private static bool _portraitObstacle;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private static readonly List<string> HudObstacleSources = new();
         private static string _obstacleSource;
@@ -87,14 +95,23 @@ namespace Effects
         private static RectTransform _actionQueue;
         private static RectTransform _featureBanner;
         private static RectTransform _stageDamageMeter;
+        private static int _actionQueueSearchFrame = -30;
+        private static int _featureBannerSearchFrame = -30;
+        private static int _stageDamageMeterSearchFrame = -30;
+        // 국소 진형 보정 뒤에는 같은 프레임의 옛 몸/HUD 장애물을 재사용하지 않는다.
+        internal static void InvalidateStageLayout()
+        {
+            _obstacleFrame=-1;_labelSummonFrame=-1;
+            _actionQueueSearchFrame=_featureBannerSearchFrame=_stageDamageMeterSearchFrame=-30;
+        }
         private static readonly List<RectTransform> QueueRects = new();
         private static readonly Vector3[] Corners = new Vector3[4];
         /// <summary>정보판과 원화의 얼굴을 피할 공간이 없으면 알림을 큐에 남긴다.</summary>
-        public static bool NoticeHasRoom(Vector2 position, Vector2 halfSize,DamagePopup ignore=null)
+        public static bool NoticeHasRoom(Vector2 position, Vector2 halfSize,DamagePopup ignore=null, bool allowPortraitOverlap=false)
         {
             if (_obstacleFrame != Time.frameCount)
             {
-                _obstacleFrame = Time.frameCount; HudObstacles.Clear();
+                _obstacleFrame = Time.frameCount; HudObstacles.Clear(); UiOnlyObstacles.Clear();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 HudObstacleSources.Clear();
 #endif
@@ -103,23 +120,29 @@ namespace Effects
                     if (card == null) continue;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                     var renderer = card.PortraitRenderer;
-                    _obstacleSource = $"unit={card.BoundUnit?.ID}; card={card.name}; renderer={renderer?.name}/{renderer?.GetInstanceID()}; sprite={renderer?.sprite?.name}";
+                    _obstacleSource = $"unit={card.BoundUnit?.ID}; card={card.name}; renderer={renderer?.name}/{(renderer is null ? (ulong?)null : EntityId.ToULong(renderer.GetEntityId()))}; sprite={renderer?.sprite?.name}";
 #endif
                     AddObstacle(card.HudScreenRect(Camera.main));
                     AddObstacle(card.StageHudOrbScreenRect(Camera.main));
                     AddObstacle(card.ResourceBadgeScreenRect(Camera.main));
+                    _portraitObstacle=true;
                     Rect face = card.PortraitFocusScreenRect(Camera.main);
                     if (card.StageProxy == null) face.yMin = Mathf.Lerp(face.yMin, face.yMax, .55f);
                     AddObstacle(face);
                     // 가면처럼 얼굴이 낮게 놓인 원화는 상단 비율 추정만으로 턱·광대를 피할 수 없다.
                     AddObstacle(AuthoredFaceScreenRect(card.BoundUnit));
+                    _portraitObstacle=false;
                 }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
                 _obstacleSource = "UI";
 #endif
                 // 확장된 행동 공지는 좁은 레일 밖으로 나온다. 알림이 그 글자 위에 겹치지 않게
                 // 현재 표시 면만 피하며 행동서열의 유지 시간과 배치는 건드리지 않는다.
-                if (_actionQueue == null) _actionQueue = GameObject.Find("ActionQueue")?.GetComponent<RectTransform>();
+                if (_actionQueue == null && unchecked((uint)(Time.frameCount - _actionQueueSearchFrame)) >= 30u)
+                {
+                    _actionQueueSearchFrame = Time.frameCount;
+                    _actionQueue = GameObject.Find("ActionQueue")?.GetComponent<RectTransform>();
+                }
                 if (_actionQueue != null && _actionQueue.gameObject.activeInHierarchy)
                 {
                     AddUiObstacle(_actionQueue);
@@ -129,17 +152,133 @@ namespace Effects
                             (rect.GetComponent<CanvasGroup>() == null || rect.GetComponent<CanvasGroup>().alpha > .02f))
                             AddUiObstacle(rect);
                 }
-                if(_featureBanner==null)_featureBanner=GameObject.Find("FeatureEnemyBanner")?.GetComponent<RectTransform>();
+                if (_featureBanner == null && unchecked((uint)(Time.frameCount - _featureBannerSearchFrame)) >= 30u)
+                {
+                    _featureBannerSearchFrame = Time.frameCount;
+                    _featureBanner = GameObject.Find("FeatureEnemyBanner")?.GetComponent<RectTransform>();
+                }
                 if(_featureBanner!=null&&_featureBanner.gameObject.activeInHierarchy)AddUiObstacle(_featureBanner);
                 if(Managers.Stage.StageBattleHud.Visible)
                 {
-                    if(_stageDamageMeter==null)_stageDamageMeter=GameObject.Find("DamageMeter")?.GetComponent<RectTransform>();
+                    if (_stageDamageMeter == null && unchecked((uint)(Time.frameCount - _stageDamageMeterSearchFrame)) >= 30u)
+                    {
+                        _stageDamageMeterSearchFrame = Time.frameCount;
+                        _stageDamageMeter = GameObject.Find("DamageMeter")?.GetComponent<RectTransform>();
+                    }
                     if(_stageDamageMeter!=null&&_stageDamageMeter.gameObject.activeInHierarchy)AddUiObstacle(_stageDamageMeter);
                 }
             }
             Rect box = new(position - halfSize, halfSize * 2);
-            foreach (Rect obstacle in HudObstacles) if (box.Overlaps(obstacle)) return false;
+            foreach (Rect obstacle in allowPortraitOverlap ? UiOnlyObstacles : HudObstacles) if (box.Overlaps(obstacle)) return false;
             return DamagePopup.HasRoom(position, halfSize,ignore);
+        }
+        private static int _labelSummonFrame=-1;
+        private static StageSummonVisual[] _labelSummons=System.Array.Empty<StageSummonVisual>();
+        internal static bool StageLabelHasRoom(Vector2 position, Vector2 halfSize)
+        {
+            if (!NoticeHasRoom(position, halfSize)) return false;
+            Vector2 a = RectTransformUtility.WorldToScreenPoint(null,Root.TransformPoint(position-halfSize));
+            Vector2 b = RectTransformUtility.WorldToScreenPoint(null,Root.TransformPoint(position+halfSize));
+            Rect box = Rect.MinMaxRect(a.x,a.y,b.x,b.y);
+            // 정보 라벨은 몸 전체의 외곽을 보수적으로 피한다. 전투 판정·소환 위치에는 관여하지 않는다.
+            foreach(var card in Cards())
+            {
+                var renderer = card?.StageProxy?.Frames.Renderer;
+                if(renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                Vector2 lo = Camera.main.WorldToScreenPoint(renderer.bounds.min);
+                Vector2 hi = Camera.main.WorldToScreenPoint(renderer.bounds.max);
+                if(box.Overlaps(Rect.MinMaxRect(lo.x-4,lo.y-4,hi.x+4,hi.y+4))) return false;
+            }
+            if(_labelSummonFrame!=Time.frameCount)
+            {_labelSummonFrame=Time.frameCount;_labelSummons=Object.FindObjectsByType<StageSummonVisual>(FindObjectsSortMode.None);}
+            foreach(var visual in _labelSummons)
+            {
+                if(visual==null)continue;
+                var renderer=visual.Renderer;
+                if(renderer==null || !renderer.enabled) continue;
+                Vector2 lo=Camera.main.WorldToScreenPoint(renderer.bounds.min),hi=Camera.main.WorldToScreenPoint(renderer.bounds.max);
+                if(box.Overlaps(Rect.MinMaxRect(lo.x-4,lo.y-4,hi.x+4,hi.y+4))) return false;
+            }
+            return true;
+        }
+
+        // 정찰병 후보 전용. 텍스처는 한 번 읽고 화면 픽셀 중심을 역투영하여 alpha129 윤곽과 잰다.
+        private static readonly Dictionary<Texture2D, Color32[]> NoticeAlpha = new();
+        internal static float NoticeSilhouetteDistance(SpriteRenderer renderer, Rect box, float radius)
+        {
+            var sprite=renderer.sprite; var texture=sprite.texture;
+            if(!NoticeAlpha.TryGetValue(texture,out var pixels))
+            {
+                var previous=RenderTexture.active;
+                var rt=RenderTexture.GetTemporary(texture.width,texture.height,0,RenderTextureFormat.ARGB32);
+                var read=new Texture2D(texture.width,texture.height,TextureFormat.RGBA32,false);
+                try
+                {
+                    Graphics.Blit(texture,rt);RenderTexture.active=rt;
+                    read.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);read.Apply();
+                    NoticeAlpha[texture]=pixels=read.GetPixels32();
+                }
+                finally {RenderTexture.active=previous;RenderTexture.ReleaseTemporary(rt);Object.Destroy(read);}
+            }
+            var camera=Camera.main;
+            Vector2 origin=camera.WorldToScreenPoint(renderer.transform.TransformPoint(Vector3.zero));
+            Vector2 ax=(Vector2)camera.WorldToScreenPoint(renderer.transform.TransformPoint(Vector3.right))-origin;
+            Vector2 ay=(Vector2)camera.WorldToScreenPoint(renderer.transform.TransformPoint(Vector3.up))-origin;
+            float det=ax.x*ay.y-ax.y*ay.x;
+            if(Mathf.Abs(det)<.0001f)return float.PositiveInfinity;
+            Rect rect=sprite.rect,tr=sprite.textureRect;
+            Vector2 lo=camera.WorldToScreenPoint(renderer.bounds.min),hi=camera.WorldToScreenPoint(renderer.bounds.max);
+            float nearest=radius*radius;
+            bool found=false;
+            for(int y=Mathf.Max(0,Mathf.FloorToInt(Mathf.Max(lo.y,box.yMin-radius)));y<Mathf.Min(Screen.height,Mathf.CeilToInt(Mathf.Min(hi.y,box.yMax+radius)));y++)
+            for(int x=Mathf.Max(0,Mathf.FloorToInt(Mathf.Max(lo.x,box.xMin-radius)));x<Mathf.Min(Screen.width,Mathf.CeilToInt(Mathf.Min(hi.x,box.xMax+radius)));x++)
+            {
+                float dx=Mathf.Max(box.xMin-x-.5f,0,x+.5f-box.xMax),dy=Mathf.Max(box.yMin-y-.5f,0,y+.5f-box.yMax);
+                float distance=dx*dx+dy*dy;if(distance>nearest)continue;
+                Vector2 d=new Vector2(x+.5f,y+.5f)-origin;
+                float lx=(d.x*ay.y-d.y*ay.x)/det,ly=(ax.x*d.y-ax.y*d.x)/det;
+                if(renderer.flipX)lx=-lx;if(renderer.flipY)ly=-ly;
+                int tx=Mathf.FloorToInt(rect.x+lx*sprite.pixelsPerUnit+sprite.pivot.x);
+                int ty=Mathf.FloorToInt(rect.y+ly*sprite.pixelsPerUnit+sprite.pivot.y);
+                if(tx<tr.xMin||tx>=tr.xMax||ty<tr.yMin||ty>=tr.yMax)continue;
+                if(pixels[ty*texture.width+tx].a<129)continue;
+                found=true;nearest=distance;if(nearest==0)return 0;
+            }
+            return found ? Mathf.Sqrt(nearest) : float.PositiveInfinity;
+        }
+        internal static float NoticeSilhouetteTop(SpriteRenderer renderer)
+        {
+            var sprite=renderer.sprite;
+            NoticeSilhouetteDistance(renderer,new Rect(0,0,Screen.width,Screen.height),1f);
+            var pixels=NoticeAlpha[sprite.texture];
+            Rect tr=sprite.textureRect;
+            for(int y=(int)tr.yMax-1;y>=(int)tr.yMin;y--)
+                for(int x=(int)tr.xMin;x<(int)tr.xMax;x++)
+                    if(pixels[y*sprite.texture.width+x].a>=129)
+                    {
+                        float localY=(y+.5f-sprite.rect.y-sprite.pivot.y)/sprite.pixelsPerUnit;
+                        return Camera.main.WorldToScreenPoint(renderer.transform.TransformPoint(new Vector3(0,localY))).y;
+                    }
+            return Camera.main.WorldToScreenPoint(renderer.bounds.max).y;
+        }
+        internal static bool ScoutNoticeBelongsTo(Unit target, Vector2 position, Vector2 halfSize, bool allowOwnOverlap = false)
+        {
+            Vector2 a=RectTransformUtility.WorldToScreenPoint(null,Root.TransformPoint(position-halfSize));
+            Vector2 b=RectTransformUtility.WorldToScreenPoint(null,Root.TransformPoint(position+halfSize));
+            Rect box=Rect.MinMaxRect(a.x,a.y,b.x,b.y);
+            if(target.IsEnemy ? box.xMin<Screen.width*.5f+16f : box.xMax>Screen.width*.5f-16f)return false;
+            var own=CardMotion.ViewOf(target)?.StageProxy?.Frames.Renderer;
+            if(own==null)return false;
+            float distance=NoticeSilhouetteDistance(own,box,60f);
+            if(float.IsPositiveInfinity(distance) || (!allowOwnOverlap && distance==0f))return false;
+            foreach(var card in Cards())
+            {
+                if(card?.BoundUnit==null||card.BoundUnit==target||!card.BoundUnit.isActive||!card.BoundUnit.IsOnField)continue;
+                var renderer=card.StageProxy?.Frames.Renderer;if(renderer==null)continue;
+                float other=NoticeSilhouetteDistance(renderer,box,Mathf.Max(8f,distance)+1f);
+                if(other<8f||other<=distance)return false;
+            }
+            return true;
         }
         private static int _recipientFrame=-1;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -161,7 +300,7 @@ namespace Effects
             {
                 if (card == null) continue;
                 var renderer = card.PortraitRenderer;
-                string key = $"unit={card.BoundUnit?.ID}; card={card.name}; renderer={renderer?.name}/{renderer?.GetInstanceID()}; sprite={renderer?.sprite?.name}";
+                string key = $"unit={card.BoundUnit?.ID}; card={card.name}; renderer={renderer?.name}/{(renderer is null ? (ulong?)null : EntityId.ToULong(renderer.GetEntityId()))}; sprite={renderer?.sprite?.name}";
                 for (int i = 0; i < HudObstacles.Count; i++)
                     if (box.Overlaps(HudObstacles[i]) && HudObstacleSources[i].StartsWith(key))
                         details.Add($"current {key}: focusScreen={card.PortraitFocusScreenRect(Camera.main)}; authoredScreen={AuthoredFaceScreenRect(card.BoundUnit)}");
@@ -191,7 +330,7 @@ namespace Effects
                 if (!visual.IsSwarm || renderer == null || !renderer.enabled || renderer.color.a <= .1f) continue;
                 Bounds bounds = renderer.bounds;
                 Vector2 a = Camera.main.WorldToScreenPoint(bounds.min), b = Camera.main.WorldToScreenPoint(bounds.max);
-                ScreenObstacle($"swarm owner={visual.Owner.ID}; renderer={renderer.name}/{renderer.GetInstanceID()}; sprite={renderer.sprite?.name}; pose={visual.Pose}",
+                ScreenObstacle($"swarm owner={visual.Owner.ID}; renderer={renderer.name}/{EntityId.ToULong(renderer.GetEntityId())}; sprite={renderer.sprite?.name}; pose={visual.Pose}",
                     Rect.MinMaxRect(a.x, a.y, b.x, b.y));
             }
             details.Add(DamagePopup.DescribeRoomCollision(box, ignore));
@@ -261,6 +400,7 @@ namespace Effects
             RectTransformUtility.ScreenPointToLocalPointInRectangle(Root, screen.min, null, out Vector2 min);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(Root, screen.max, null, out Vector2 max);
             HudObstacles.Add(Rect.MinMaxRect(min.x, min.y, max.x, max.y));
+            if(!_portraitObstacle) UiOnlyObstacles.Add(Rect.MinMaxRect(min.x, min.y, max.x, max.y));
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             HudObstacleSources.Add(_obstacleSource + "; screen=" + screen);
 #endif

@@ -295,6 +295,17 @@ namespace Managers.UI.DevTools
         {
             _yvFailures.Clear();
             bool wasEnabled = true;
+            if (config.trigger == "eclipse_cap")
+            {
+                wasEnabled = GameManager.Instance.enabled;
+                yield return YvEclipseSettlementCap(config);
+                yield return CaptureStill("eclipse_settlement_cap");
+                GameManager.Instance.gameState = BaseEnums.GameState.Preparation;
+                GameManager.Instance.enabled = wasEnabled;
+                if (_yvFailures.Count > 0) FailCurrent(string.Join(" / ", _yvFailures));
+                _yvFailures.Clear();
+                yield break;
+            }
             yield return YvPrepareScene(config, value => wasEnabled = value);
 
             Unit Find(int id) => AliveAllies().FirstOrDefault(unit => unit.ID == id);
@@ -328,6 +339,7 @@ namespace Managers.UI.DevTools
             GameManager.Instance.ActionScheduler.EndRound();
             GridManager.Instance.OnRoundEnd();
             yama.ReviveAfterBattle();
+            yield return YvEclipseSettlementCap(config);
             GameManager game = GameManager.Instance;
             game.gameState = BaseEnums.GameState.Preparation;
             game.enabled = wasEnabled;
@@ -338,6 +350,57 @@ namespace Managers.UI.DevTools
         }
 
         // ── 0. 데이터 · 등록 ─────────────────────────────────────────
+
+        private IEnumerator YvEclipseSettlementCap(VerifyScenarioRequest config)
+        {
+            foreach (int holderCount in new[] { 1, 2 })
+            {
+                // Lv.41 정찰병의 실제 오디세이 목숨 4개로 부활 재진입을 검사한다.
+                yield return LegionManualStage(config, 41);
+                DebugMode.AllyInvincible = DebugMode.EnemyInvincible = false;
+                var enemies = AliveEnemies();
+                foreach (Unit extra in enemies.Skip(2)) GridManager.Instance.RetireUnit(extra);
+                Unit a = enemies[0], b = enemies[1];
+                var holders = AliveAllies().Where(u => u.IsOnField).Distinct().Take(holderCount).ToList();
+                foreach (Unit ally in AliveAllies()) TmEquip(ally);
+                foreach (Unit holder in holders) TmEquip(holder, 813);
+                Unit source = holders[0];
+                YvReactionDot(source, a, 100000);
+                YvReactionDot(source, b, 100000);
+                int aLives = a.LivesRemaining, bLives = b.LivesRemaining;
+                YvCheck($"813 보유자{holderCount} 재진입 준비", "A·B 목숨4 · 지속피해 · 보유자별 활성813",
+                    $"A={aLives}, B={bLives}, 보유자={string.Join(",", holders.Select(h => h.ID))}",
+                    aLives == 4 && bLives == 4 && a.HasDamageOverTimeStatus() && b.HasDamageOverTimeStatus() &&
+                    holders.Count == holderCount && holders.All(h => h.RewardCodeIds.Contains(813)));
+                try
+                {
+                    using (var recorder = new YvRecorder())
+                    {
+                        for (int kill = 1; kill <= 2; kill++)
+                        {
+                            int before = recorder.Dealt.Count;
+                            OdysseyLethalHit(a, source);
+                            var shares = recorder.Dealt.Skip(before).Where(hit => hit.DamageContext.IsDistributed).ToList();
+                            YvCheck($"813 보유자{holderCount} 외부 처치{kill} 정산 횟수", $"총{holderCount}회 · 보유자별1회 · B만 피격",
+                                $"총{shares.Count}회 · 출처별={string.Join(",", holders.Select(h => shares.Count(s => s.Attacker == h)))}",
+                                shares.Count == holderCount && holders.All(h => shares.Count(s => s.Attacker == h) == 1) &&
+                                shares.All(s => s.Target == b && s.DamageDealt > 0 && (s.DamageContext.LifeLost || !b.isActive) &&
+                                    s.DamageContext.CodeType == BaseEnums.CodeType.Effect && s.DamageContext.DamageTags.Count == 0));
+                            YvCheck($"813 보유자{holderCount} 외부 처치{kill} 연쇄0", $"A 목숨{aLives - kill} · B 목숨{Mathf.Max(1, bLives - kill * holderCount)}",
+                                $"A={a.LivesRemaining}, B={b.LivesRemaining}, B생존={b.isActive}",
+                                a.LivesRemaining == aLives - kill && b.LivesRemaining == Mathf.Max(1, bLives - kill * holderCount) &&
+                                b.isActive == (kill * holderCount < bLives));
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (Unit holder in holders) holder.RemoveRewardCode(813);
+                }
+                GameManager.Instance.ActionScheduler.EndRound();
+                GridManager.Instance.OnRoundEnd();
+            }
+        }
 
         private void YvDataChecks(Unit yama, Unit varuna)
         {

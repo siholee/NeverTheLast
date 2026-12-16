@@ -69,7 +69,7 @@ namespace Codes.Ultimate
             if (targets.Count == 0) yield break;
 
             bool crit = RollCritical(out float multiplier);
-            float ratio = tier == 3 ? 1f : tier == 6 ? 2.5f : 3.75f;
+            float ratio = tier == 3 ? 1.1f : tier == 6 ? 2.75f : 4.125f;
             int total = Mathf.Max(1, Mathf.RoundToInt(
                 Caster.StatValue(BaseEnums.StatType.Attack) * ratio * multiplier));
             int each = tier == 3 ? total : Mathf.Max(1, Mathf.RoundToInt(total / (float)targets.Count));

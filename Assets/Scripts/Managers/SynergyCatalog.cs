@@ -63,7 +63,31 @@ namespace Managers
         public static SynergyRecommendationData RecommendationFor(int unitId)
         {
             EnsureLoaded();
-            return _recommendations.GetValueOrDefault(unitId);
+            if (!IsExposed(unitId)) return null;
+            var entry = _recommendations.GetValueOrDefault(unitId) ?? new SynergyRecommendationData
+            { mainId = unitId, mainName = NameOf(unitId), basic = new SynergyLineupData { members = new List<int>() } };
+            return new SynergyRecommendationData { mainId = entry.mainId, mainName = entry.mainName,
+                axis = entry.axis, warning = entry.warning, starterRecommended = entry.starterRecommended,
+                best = ExposedLineup(entry.best, unitId, entry.basic), basic = ExposedLineup(entry.basic, unitId) };
+        }
+
+        public static bool IsExposed(int unitId) =>
+            (GameManager.Instance?.unitDataList ?? DataManager.LoadUnitDataList())?.units?.Any(u => u.id == unitId && u.enabled) == true;
+
+        private static SynergyLineupData ExposedLineup(SynergyLineupData entry, int mainId, SynergyLineupData fallback = null)
+        {
+            if (entry == null) return null;
+            var roster = (GameManager.Instance?.unitDataList ?? DataManager.LoadUnitDataList())?.units ?? new List<UnitData>();
+            var members = (entry.members ?? new List<int>()).Where(id => id != mainId && roster.Any(u => u.id == id && u.enabled)).Distinct().Take(4).ToList();
+            bool changed = !(entry.members ?? new List<int>()).SequenceEqual(members);
+            var alternatives = (fallback?.members ?? new List<int>()).Concat(roster
+                .OrderByDescending(CharacterSelectionManager.IsUnlocked).ThenBy(u => u.id).Select(u => u.id)).Distinct();
+            foreach (int id in alternatives.Where(id => id != mainId && !members.Contains(id) && roster.Any(u => u.id == id && u.enabled)))
+            { if (members.Count >= 4) break; members.Add(id); changed = true; }
+            var rows = members.Prepend(mainId).ToDictionary(id => id,
+                id => entry.rows?.GetValueOrDefault(id) ?? UnitOf(id)?.row ?? "Rear");
+            return new SynergyLineupData { members = members, rows = rows, archetype = changed ? null : entry.archetype,
+                reason = changed ? "현재 공개된 동료로 채운 추천 편성. 해금한 동료부터 함께합니다." : entry.reason };
         }
 
         /// <summary>역할 ID를 화면에 쓸 한국어 이름으로.</summary>
@@ -90,7 +114,8 @@ namespace Managers
             EnsureLoaded();
 
             var found = new List<(string, bool)>();
-            foreach (SynergyRecommendationData entry in _recommendations.Values)
+            if (!IsExposed(unitId)) return found;
+            foreach (SynergyRecommendationData entry in _units.Keys.Select(RecommendationFor).Where(e => e != null))
             {
                 bool best = entry.best?.members?.Contains(unitId) == true;
                 bool basic = entry.basic?.members?.Contains(unitId) == true;
@@ -107,7 +132,7 @@ namespace Managers
         public static bool IsAvailable(int unitId)
         {
             if (UnitOf(unitId) == null) return false;
-            UnitData data = GameManager.Instance?.unitDataList?.units?.Find(u => u.id == unitId);
+            UnitData data = (GameManager.Instance?.unitDataList ?? DataManager.LoadUnitDataList())?.units?.Find(u => u.id == unitId);
             return CharacterSelectionManager.IsUnlocked(data);
         }
 
@@ -129,7 +154,8 @@ namespace Managers
             get
             {
                 EnsureLoaded();
-                return _data.archetypes ?? new List<SynergyArchetypeData>();
+                return (_data.archetypes ?? new List<SynergyArchetypeData>())
+                    .Where(a => (a.core == null || a.core.All(IsExposed)) && (a.partners == null || a.partners.All(IsExposed))).ToList();
             }
         }
     }

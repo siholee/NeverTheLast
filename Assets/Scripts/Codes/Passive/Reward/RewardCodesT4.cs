@@ -203,6 +203,8 @@ namespace Codes.Passive.Reward
         {
             if (_executing || context == null || context.Attacker != Caster || !IsActive || !Caster.isActive) return;
             if (context.DamageContext != null && context.DamageContext.CodeType == BaseEnums.CodeType.Effect) return;
+            DamageContext damage = context.DamageContext;
+            if (damage == null || damage.IsExecution || damage.LifeLost || damage.ToughnessBroken) return;
 
             Unit target = context.Target;
             // 이 이벤트는 사망 판정 전에 온다 — 방금 그 공격으로 쓰러진 적(HpCurr 0 이하)은 이미 죽은 것이라 건너뛴다.
@@ -211,7 +213,7 @@ namespace Codes.Passive.Reward
             if (target.HpCurr >= target.HpMax * Threshold) return;
 
             _executing = true;
-            // 처형으로 죽은 대상은 즉시 비활성화되므로 같은 행동의 다음 타격이 두 번 처형하지 않는다.
+            // 처형 피해 자체는 새 처형을 부르지 않으며, 이 트리거에서는 한 번만 실행한다.
             target.TakeDamage(new DamageContext(Caster, target.HpCurr + target.ShieldCurr, BaseEnums.CodeType.Passive,
                 new List<int> { DamageTag.SingleTarget, DamageTag.PassiveAttack, DamageTag.TrueDamage, DamageTag.ShieldPenetration }) { IsExecution = true });
             _executing = false;
@@ -471,18 +473,22 @@ namespace Codes.Passive.Reward
         private const float Share = 0.75f;
         // 기한 없는 지속피해가 무한대로 정산되지 않게 센 턴 수의 상한.
         private const int OpenEndedTurnCap = 5;
+        // 모든 보유자가 공유한다. 정산 중 생긴 목숨 소진은 다른 보유자도 재정산하지 않는다.
+        private static bool _settling;
 
         public EclipseSettlementCode(PassiveCodeContext context) : base(context, 813) { }
 
-        protected override void OnCast() => Unit.AnyUnitDied += OnUnitDied;
+        protected override void OnCast() => Combat.Toughness.LifeEnded += LifeEnded;
 
-        protected override void OnStop() => Unit.AnyUnitDied -= OnUnitDied;
+        protected override void OnStop() => Combat.Toughness.LifeEnded -= LifeEnded;
 
-        private void OnUnitDied(Unit dead, Unit attacker)
+        private void LifeEnded(CombatDefeatContext defeat)
         {
+            if (_settling) return;
+            Unit dead = defeat.Grantor;
             if (!HolderWorking || dead == null || dead.IsEnemy == Caster.IsEnemy || dead.IsSummon) return;
 
-            // 사망 이벤트는 상태가 정리되기 전에 오므로 지금 읽는다.
+            // 부활과 실사망 판정 때 남은 지속피해를 읽는다.
             float remaining = 0f;
             foreach (UnitStatus status in dead.GetAllStatuses())
             {
@@ -500,10 +506,18 @@ namespace Codes.Passive.Reward
             if (survivors.Count == 0) return;
 
             int each = Mathf.Max(1, Mathf.RoundToInt(remaining * Share / survivors.Count));
-            foreach (Unit enemy in survivors)
+            _settling = true;
+            try
             {
-                if (!enemy.isActive || enemy.HpCurr <= 0) continue;
-                enemy.TakeDamage(new DamageContext(Caster, each, BaseEnums.CodeType.Effect, new List<int>()) { IsDistributed = true });
+                foreach (Unit enemy in survivors)
+                {
+                    if (!enemy.isActive || enemy.HpCurr <= 0) continue;
+                    enemy.TakeDamage(new DamageContext(Caster, each, BaseEnums.CodeType.Effect, new List<int>()) { IsDistributed = true });
+                }
+            }
+            finally
+            {
+                _settling = false;
             }
         }
     }

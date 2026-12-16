@@ -40,9 +40,11 @@ namespace Managers.UI.Core
         private readonly RectTransform _stage;
         private readonly TextMeshProUGUI _guide;
         private readonly List<Card> _cards = new();
+        private readonly Managers.UI.Screens.RewardReceiveView _rewardReceive;
 
-        public UnitTargetPicker(Transform parent, Action<Unit> onPick, Action onBack, string backLabel)
+        public UnitTargetPicker(Transform parent, Action<Unit> onPick, Action onBack, string backLabel, bool rewardPresentation = false)
         {
+            if (rewardPresentation) _rewardReceive = new Managers.UI.Screens.RewardReceiveView(parent, onPick, onBack);
             _root = UIBuild.Container("TargetPicker", parent);
             UIBuild.Stretch(_root);
 
@@ -75,9 +77,25 @@ namespace Managers.UI.Core
             _root.gameObject.SetActive(false);
         }
 
-        public bool IsActive => _root.gameObject.activeSelf;
+        public bool IsActive => _root.gameObject.activeSelf || _rewardReceive?.IsActive == true;
 
-        public void SetActive(bool active) => _root.gameObject.SetActive(active);
+        public void SetActive(bool active)
+        {
+            _root.gameObject.SetActive(active);
+            if (!active) _rewardReceive?.SetActive(false);
+        }
+
+        public bool ShowReceive(IReadOnlyList<Unit> candidates, int codeId, string note)
+        {
+            if (_rewardReceive != null)
+            {
+                _root.gameObject.SetActive(false);
+                return _rewardReceive.Show(candidates, codeId, note);
+            }
+            string guide = "코드를 받을 아군을 고르세요.";
+            return Show(candidates, string.IsNullOrEmpty(note) ? guide : guide + "\n" + note,
+                unit => RewardCodeFlow.ReceivePreview(codeId, unit));
+        }
 
         /// <summary>후보를 세우고 판을 연다. 후보가 없으면 열지 않고 false를 돌려준다.</summary>
         public bool Show(IReadOnlyList<Unit> candidates, string guide, Func<Unit, string> preview)

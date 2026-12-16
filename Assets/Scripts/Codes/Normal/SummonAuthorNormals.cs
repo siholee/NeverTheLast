@@ -34,6 +34,12 @@ namespace Codes.Normal
     }
     public sealed class ThothLifeScript : NormalCode
     {
+        public static void AdvanceSummons(Entities.Unit caster)
+        {
+            foreach (var ally in SummonSupportCombat.Allies(caster, true)
+                .Where(x => x.IsSummon || x.CountsAsSummon).ToList())
+                GameManager.Instance?.ActionScheduler?.AdvanceAction(ally, .20f);
+        }
         public ThothLifeScript(NormalCodeContext context) : base(context) { CodeName = "생명의 문장"; CodeType = BaseEnums.CodeType.Normal; }
         public override bool HasValidTarget() => Caster != null && Caster.isActive && Caster.IsOnField;
         public override void CastCode()
@@ -49,6 +55,7 @@ namespace Codes.Normal
             if (Caster == null || !Caster.isActive || Caster.isControlled) { StopCode(); yield break; }
             foreach (var ally in SummonSupportCombat.Allies(Caster, true).ToList())
                 ally.Heal(Mathf.RoundToInt(Caster.HpMax * .24f), Caster);
+            AdvanceSummons(Caster);
             AudioManager.PlayAction(Caster, SfxActionSlot.Normal, SfxCuePhase.Hit, CodeName);
             Caster.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(Caster));
             Caster.isCasting = false;

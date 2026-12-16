@@ -24,6 +24,10 @@ namespace Managers
             return deserializer.Deserialize<T>(asset.text);
         }
 
+        public static AchievementDataList LoadAchievementDataList() => Load<AchievementDataList>("Data/91_achievements", true);
+
+        public static ThemeIntroDataList LoadThemeIntroDataList() => Load<ThemeIntroDataList>("Data/81_theme_intros", true);
+
         public IntroDataList FetchIntroDataList() => Load<IntroDataList>("Data/00_intro");
 
         public UnitDataList FetchUnitDataList() => Load<UnitDataList>("Data/10_units");
@@ -49,8 +53,13 @@ namespace Managers
             return null;
         }
 
-        public EnemyDataList FetchEnemyDataList() => Load<EnemyDataList>("Data/60_enemies");
-        public static EnemyDataList LoadEnemyDataList() => Load<EnemyDataList>("Data/60_enemies");
+        public EnemyDataList FetchEnemyDataList() => LoadEnemyDataList();
+        public static EnemyDataList LoadEnemyDataList()
+        {
+            var data = Load<EnemyDataList>("Data/60_enemies");
+            data?.BindGrowthSettings();
+            return data;
+        }
 
         public RoundTypeDataList FetchRoundTypeDataList() => Load<RoundTypeDataList>("Data/70_rounds");
 

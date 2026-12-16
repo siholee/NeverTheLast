@@ -12,7 +12,7 @@ namespace Combat
     ///   · 지속 턴은 효과를 받은 쪽이 아니라 <b>시전자의 턴</b>으로 센다(시전자의 턴이 끝날 때 1씩 준다).
     ///   · 시전자가 행동불능(기절 · 빙결 · 에어본 · 속박)에 걸리거나 쓰러지면 즉시 풀린다.
     ///   · 라운드가 끝나도 풀린다.
-    ///   · 같은 시전자가 같은 키로 다시 집중하면 앞의 것을 풀고 새로 건다.
+    ///   · 시전자 한 명당 한 시전만 유지한다. 한 번에 여럿에게 적용할 수 있다.
     ///
     /// 효과 자체(버프 상태 등)는 호출한 쪽이 걸고, 풀릴 때 할 일을 <c>onEnd</c>로 넘긴다.
     /// 이 클래스는 <b>언제 풀리는가</b>만 책임진다. 규칙의 원본은 Detail_03 §4.5-D다.
@@ -41,11 +41,12 @@ namespace Combat
 
         private static readonly List<Session> Sessions = new();
 
-        /// <summary>집중을 시작한다. <paramref name="turns"/>는 시전자의 턴 수다.</summary>
-        public static void Begin(Unit caster, string key, int turns, Action<EndReason> onEnd)
+        /// <summary>집중을 시작한다. turns는 시전자의 턴 수다. 격파 전용 준비는 제어 해제를 별도로 끌 수 있다.</summary>
+        public static void Begin(Unit caster, string key, int turns, Action<EndReason> onEnd, bool interruptOnControl = true)
         {
             if (caster == null || string.IsNullOrEmpty(key)) return;
-            End(caster, key, EndReason.Replaced);
+            var previous = Sessions.Find(s => ReferenceEquals(s.Caster, caster));
+            if (previous != null) Finish(previous, EndReason.Replaced);
 
             var session = new Session { Caster = caster, Key = key, TurnsLeft = Mathf.Max(1, turns), OnEnd = onEnd };
             session.TurnEndHandler = _ =>
@@ -56,7 +57,7 @@ namespace Combat
             session.RoundEndHandler = _ => Finish(session, EndReason.RoundEnd);
 
             caster.AddListener(BaseEnums.UnitEventType.OnTurnEnd, session.TurnEndHandler);
-            caster.AddListener(BaseEnums.UnitEventType.OnControlStarts, session.InterruptHandler);
+            if (interruptOnControl) caster.AddListener(BaseEnums.UnitEventType.OnControlStarts, session.InterruptHandler);
             caster.AddListener(BaseEnums.UnitEventType.OnDeath, session.InterruptHandler);
             caster.AddListener(BaseEnums.UnitEventType.OnRoundEnd, session.RoundEndHandler);
             Sessions.Add(session);

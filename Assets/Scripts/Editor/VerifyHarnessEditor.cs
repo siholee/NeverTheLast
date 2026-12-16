@@ -269,6 +269,17 @@ namespace Tools.Editor
 
         private static void StartPlayMode()
         {
+            // IPC 전용 컴파일 확인: Refresh/도메인 리로드가 끝난 뒤 Play 없이 응답한다.
+            var probe = JsonUtility.FromJson<VerifyRequest>(SessionState.GetString(VerifyHarnessSession.RequestJsonKey, ""));
+            if (probe?.scenarios?.Count == 1 && probe.scenarios[0]?.name == "compile_probe")
+            {
+                string directory = SessionState.GetString(VerifyHarnessSession.RequestDirectoryKey, RequestDirectory);
+                ClearSession();
+                WriteImmediateFailure(directory, EditorUtility.scriptCompilationFailed
+                    ? "compile_probe: 컴파일 오류 있음; Edit Mode"
+                    : "compile_probe: 컴파일 오류 0; Edit Mode");
+                return;
+            }
             var warnings = ReadWarnings();
             try
             {

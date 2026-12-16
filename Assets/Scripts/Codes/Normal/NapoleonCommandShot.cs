@@ -67,7 +67,8 @@ namespace Codes.Normal
             AnyOrderIssued?.Invoke(Caster, target, queued);
             yield return new WaitForSeconds(0.22f);
 
-            if (Caster.isActive) Caster.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(Caster));
+            if (Combat.DirectAttack.CasterCanContinue(Caster, true))
+                Caster.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(Caster));
             StopCode();
         }
 

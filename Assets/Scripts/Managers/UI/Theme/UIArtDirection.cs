@@ -57,7 +57,7 @@ namespace Managers.UI.Theme
                 {
                     case "Healing":return UIIcon.Heart;
                     case "Sturdy":return UIIcon.Armor;
-                    case "Counter":return UIIcon.Counter;
+                    case "FollowUp":return UIIcon.Counter;
                     case "Infusion":return UIIcon.Infusion;
                     case "Dot":return UIIcon.Dot;
                     case "Precision":return UIIcon.Precision;

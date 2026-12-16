@@ -23,16 +23,18 @@ namespace Managers
         public int Stage { get; private set; }  // 휴식·고정보스를 포함한 현재 누적 진행 위치
         public const int EncountersPerTheme = 8;
         public int Round { get; private set; }  // 표시상 스테이지(테마)
-        // 누적 진행 위치 기준 성장 레벨. 1번째 전투는 기본 스탯(성장 0회),
-        // n번째 전투는 각 스탯의 IncrementLvl을 (n - 1)회 적용한다.
-        /// <summary>적 유닛의 레벨. 현재 스테이지와 같다(1스테이지 = Level 1 = 성장분 0).</summary>
-        public int EnemyLevel => Mathf.Max(1, Stage);
+        /// <summary>바이움·레기온·오디세이 일반전은 묶음 첫 층의 레벨을 공유하고, 보스는 누적 층 레벨을 쓴다.</summary>
+        public int EnemyLevel => (CurrentThemeId is ProgressionLayout.BaiumThemeId or ProgressionLayout.LegionThemeId or
+            ProgressionLayout.OdysseyThemeId or ProgressionLayout.JapanSkyThemeId or ProgressionLayout.JapanGroundThemeId or
+            ProgressionLayout.ColosseumThemeId) && StageInRound < EncountersPerTheme
+            ? ProgressionLayout.StageOf(ProgressionLayout.ThemeOf(Stage), 1)
+            : Mathf.Max(1, Stage);
         public int StageInRound => ProgressionLayout.SlotOf(Stage);
         public int SlotsInCurrentTheme => ProgressionLayout.SlotsInTheme(Round);
         public bool IsCurrentRestStage => ProgressionLayout.IsRest(Stage);
         public bool IsCurrentFixedBossStage => IsFixedBossStage(Stage);
 
-        /// <summary>기본 내용1~8을 보존하며 매4번째 테마의9는 휴식,10은 고정보스다.</summary>
+        /// <summary>테마 안에서 실제 편성에 쓰는 1~8 슬롯이다.</summary>
         public int ContentSlotInRound => ContentSlot(Stage);
         public int CurrentThemeId => _currentStageTheme?.id ?? 0;
         public string CurrentThemeName => _currentStageTheme?.name ?? "";
@@ -153,6 +155,23 @@ namespace Managers
         private int _themeDecidedForRound;
         private List<StageThemeData> _activeThemes;
         private EnemyDataList _enemyDataList;
+        private List<int> _rotationIds;
+
+        /// <summary>신규 런은 현행 목록, 이어하기는 저장한 목록을 사용한다.</summary>
+        public List<int> CaptureThemeRotation()
+        {
+            EnsureDataLoaded();
+            return _rotationIds?.ToList() ?? ActiveThemes().Where(t => t.rotationOrder > 0)
+                .OrderBy(t => t.rotationOrder).ThenBy(t => t.id).Select(t => t.id).ToList();
+        }
+
+        public void RestoreThemeRotation(IEnumerable<int> ids)
+        {
+            EnsureDataLoaded();
+            var restored = ids?.Where(id => FindTheme(id)?.enabled == true).Distinct().ToList();
+            _rotationIds = restored?.Count > 0 ? restored : null;
+            _themeDecidedForRound = -1;
+        }
         private RoundTypeDataList _roundTypeDataList;
 
         public RoundManager(DataManager manager)
@@ -315,6 +334,8 @@ namespace Managers
         private StageThemeData PickThemeForNewRound()
         {
             List<StageThemeData> themes = ActiveThemes();
+            var rotation = CaptureThemeRotation().Select(FindTheme).Where(theme => theme != null).ToList();
+            if (rotation.Count > 0) return rotation[(ProgressionLayout.ThemeOf(Stage) - 1) % rotation.Count];
             // 첫 두 스테이지는 서사 없는 범용 테마만 허용한다. 연작/치환도 이 풀을 넘지 않는다.
             if (Round <= 2) themes = themes.Where(theme => theme.isGeneric).ToList();
             if (themes.Count == 0) return _currentStageTheme;
@@ -355,6 +376,13 @@ namespace Managers
         /// </summary>
         public void RestoreTheme(int themeId)
         {
+            EnsureDataLoaded();
+            if (ActiveThemes().Any(theme => theme.rotationOrder > 0))
+            {
+                _themeDecidedForRound = -1;
+                EnsureThemeForCurrentRound();
+                return;
+            }
             if (themeId <= 0) return;
 
             EnsureDataLoaded();
@@ -439,6 +467,8 @@ namespace Managers
             RunManager runManager = GameManager.Instance?.runManager;
             if (stageEvent.oncePerRun && runManager != null && runManager.HasTriggeredEvent(stageEvent.id)) return false;
             int recruitUnitId = stageEvent.RecruitUnitId;
+            if (recruitUnitId > 0 && GameManager.Instance is GameManager game &&
+                !stageEvent.RecruitUnitIds.Any(game.CanRecruitUnit)) return false;
             if (recruitUnitId > 0 && SaveSystem.IsStarterUnlocked(recruitUnitId)) return false;
             if (recruitUnitId > 0 && GridManager.Instance != null && GridManager.Instance.heroList.Any(hero =>
                     hero != null && hero.isActive && !hero.IsEnemy && hero.ID == recruitUnitId)) return false;
@@ -624,13 +654,7 @@ namespace Managers
                 RoundPattern themePattern = SelectRandomPattern(themeStagePattern.patterns);
 
                 // 열을 못 박은 편성이면 archetype 판정을 건너뛴다.
-                bool hasPinnedColumns = (themePattern?.frontIds?.Count ?? 0) > 0
-                                        || (themePattern?.rearIds?.Count ?? 0) > 0;
-                if (hasPinnedColumns)
-                {
-                    PlaceEnemiesInColumns(themePattern.frontIds, themePattern.rearIds);
-                    return;
-                }
+                if (TryPlacePinnedColumns(themePattern)) return;
 
                 if (themePattern?.enemyIds != null)
                 {
@@ -663,6 +687,8 @@ namespace Managers
                 return;
             }
             
+            if (TryPlacePinnedColumns(selectedPattern)) return;
+
             // 보스 라운드
             if (roundType.isBoss)
             {
@@ -821,6 +847,13 @@ namespace Managers
             PlaceEnemiesInColumns(columnGroups[1], columnGroups[2]);
         }
 
+        private bool TryPlacePinnedColumns(RoundPattern pattern)
+        {
+            if ((pattern?.frontIds?.Count ?? 0) + (pattern?.rearIds?.Count ?? 0) == 0) return false;
+            PlaceEnemiesInColumns(pattern.frontIds, pattern.rearIds);
+            return true;
+        }
+
         /// <summary>
         /// 전열(x=1)·후열(x=2)에 각각 위에서부터 채운다.
         /// 한 열은 4칸이 상한이라 넘치는 적은 <b>버려진다</b> — 조용히 사라지면 편성 실수를
@@ -877,7 +910,8 @@ namespace Managers
                 }
 
                 // 적 카드는 한 장씩 차례로 떨어져 내려앉는다(하스스톤의 소환).
-                GameManager.Instance.gridManager.SpawnUnit(xPos, yPos, true, enemyId,
+                int row = enemyId is 13004 or 13090 || CurrentThemeHasTag("Colosseum") ? 2 : yPos;
+                GameManager.Instance.gridManager.SpawnUnit(xPos, row, true, enemyId,
                     playEntry: true, entryDelay: EntryBaseDelay + EntryStagger * _entryStagger++);
                 Debug.Log($"Enemy {enemyId} spawned at Cell ({xPos}, {yPos})");
                 yPos++;

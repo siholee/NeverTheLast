@@ -60,18 +60,82 @@ namespace Managers.UI.DevTools
             sei.WriteRunState(snapshot);
             R12Check(snapshot.permanentStacks.Any(stack => stack.key == key && stack.value == 2), "영구 중첩이 저장 칸에 실린다");
 
-            // T1 깡 · T2 퍼센트 · 치명타 깡
+            // 새 파티의 T1 후보는 초기 마나 I를 포함한 빌드 씨앗 18종이다. 장착으로 후보가 줄기 전에 확인한다.
+            int[] seeds = { 501, 502, 503, 504, 505, 506, 507, 508, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523 };
+            var initialPool = GameManager.Instance.rewardManager.BuildCodePool();
+            R12Check(initialPool.Where(card => card.tier == 1).Select(card => card.codeId).OrderBy(id => id)
+                .SequenceEqual(seeds), "T1 후보는 초기 마나 I 포함 빌드 씨앗 18종뿐");
+            R12Check(initialPool.All(card => RewardCodeCatalog.Find(card.codeId) is { retired: false, shopOnly: false }),
+                "retired · shopOnly는 보상 후보에서 제외");
+            foreach (int seed in seeds)
+            {
+                int id = seed;
+                bool valid = true;
+                for (int tier = 1; tier <= 5; tier++)
+                {
+                    valid &= RewardCodeCatalog.TierOf(id) == tier;
+                    id = RewardCodeCatalog.UpperOf(id);
+                }
+                R12Check(valid && id == 0, $"사다리 {seed}: I→V, 티어 1→5, V에서 종료");
+            }
+
+            R12Check(CodeGuideCatalog.TryMatch(SeiId, 922, out var guidePhase, out bool ladderOnly) &&
+                guidePhase == CodeGuideCatalog.Phase.Early && ladderOnly, "추천표: 세이 방어력 V는 I과 사다리 일치");
+            R12Check(CodeGuideCatalog.PartyLine(new[] { sei }, 503, 1) == $"{sei.UnitName} 초반" &&
+                CodeGuideCatalog.PartyLine(new[] { sei }, 922, 1) == $"{sei.UnitName} 초반부터" &&
+                CodeGuideCatalog.PartyLine(new[] { sei }, 909, 1) == null, "PartyLine: 이름·구간·사다리 접미사·추천 없음");
+
+            // 같은 소환 계열은 합산하지 않고 높은 하나. 한 보유자 종료 후 낮은 오라는 남는다.
+            var auraHolders = AliveAllies().Where(unit => unit != sei).Take(2).ToList();
+            if (auraHolders.Count == 2)
+            {
+                var saved = auraHolders.Select(unit => (unit, slots: unit.RewardCodeSlots.ToList(),
+                    stored: unit.StoredRewardCodeIds.ToList())).ToList();
+                PassiveCode low = null, high = null;
+                try
+                {
+                    R12Check(auraHolders[0].TryGrantRewardCode(522) && auraHolders[1].TryGrantRewardCode(935),
+                        "소환 오라 I·V 장착");
+                    low = auraHolders[0].ActivePassiveCodesResolved().FirstOrDefault(item => item.CatalogId == 522);
+                    high = auraHolders[1].ActivePassiveCodesResolved().FirstOrDefault(item => item.CatalogId == 935);
+                    low?.CastCode(); high?.CastCode();
+                    R12Check(Mathf.Abs(Codes.Passive.Reward.RewardAura.Best(sei, "summon_damage") - .55f) < .001f &&
+                        sei.GetAllStatuses().Count(item => item.Key == "reward_aura_summon_damage") == 1,
+                        "소환 오라: 높은 V 하나 · 공유 상태 하나");
+                    high?.StopCode();
+                    R12Check(Mathf.Abs(Codes.Passive.Reward.RewardAura.Best(sei, "summon_damage") - .10f) < .001f &&
+                        sei.HasStatusKey("reward_aura_summon_damage"), "상위 오라 종료 시 I 오라 유지");
+                    low?.StopCode();
+                    R12Check(!sei.HasStatusKey("reward_aura_summon_damage"), "마지막 소환 오라 종료 시 공유 상태 제거");
+                }
+                finally
+                {
+                    high?.StopCode(); low?.StopCode();
+                    foreach (var item in saved) item.unit.ApplyRewardCodeInventory(item.slots, item.stored);
+                }
+            }
+            else R12Check(false, "소환 오라 검증용 필드 아군 2명");
+
+            // T1 · T2 퍼센트 · 치명타 깡
             float atk0 = sei.StatValue(BaseEnums.StatType.Attack);
             R12Check(sei.TryGrantRewardCode(501), "501 장착");
+            int attackSlot = sei.RewardCodeSlots.ToList().IndexOf(501);
             float atk1 = sei.StatValue(BaseEnums.StatType.Attack);
-            R12Check(Mathf.Approximately(atk1 - atk0, 12f), $"전사의 투지 공격력 +12 ({atk0:0.#} → {atk1:0.#})");
+            R12Check(Mathf.Abs(atk1 - atk0 - sei.BaseStat(BaseEnums.StatType.Attack) * 0.10f) < 0.05f, $"공격력 증가 I +10% ({atk0:0.#} → {atk1:0.#})");
             float baseAtk = sei.BaseStat(BaseEnums.StatType.Attack);
             R12Check(sei.TryGrantRewardCode(601), "601 장착");
             float atk2 = sei.StatValue(BaseEnums.StatType.Attack);
-            R12Check(Mathf.Abs(atk2 - (baseAtk * 1.12f + 12f)) < 0.05f, $"거인의 완력 +12% ({atk2:0.##} = {baseAtk:0.#}×1.12+12)");
+            R12Check(Mathf.Abs(atk2 - baseAtk * 1.15f) < 0.05f && !sei.RewardCodeIds.Contains(501), $"공격력 증가 II +15%가 I을 대체 ({atk2:0.##} = {baseAtk:0.#}×1.15)");
+            R12Check(sei.RewardCodeSlots[attackSlot] == 601 && sei.StoredRewardCodeIds.Contains(501),
+                "I→II 같은 칸 · I 보관");
+            int attackCount = sei.RewardCodeIds.Count;
+            R12Check(sei.TryGrantRewardCode(920) && sei.RewardCodeSlots[attackSlot] == 920 &&
+                sei.RewardCodeIds.Count == attackCount && sei.StoredRewardCodeIds.Contains(501) &&
+                sei.StoredRewardCodeIds.Contains(601) && Mathf.Abs(sei.StatValue(BaseEnums.StatType.Attack) - baseAtk * 1.40f) < 0.05f,
+                "II→V 같은 칸 · I/II 보관 · 하위 스탯 미적용");
             float crit0 = sei.StatValue(BaseEnums.StatType.CritRate);
             R12Check(sei.TryGrantRewardCode(607), "607 장착");
-            R12Check(Mathf.Abs(sei.StatValue(BaseEnums.StatType.CritRate) - crit0 - 0.10f) < 0.001f, "포르투나의 미소 치확 +10%p");
+            R12Check(Mathf.Abs(sei.StatValue(BaseEnums.StatType.CritRate) - crit0 - 0.10f) < 0.001f, "치명타 확률 증가 II +10%p");
 
             // 상위 대체: 기수(629) → 도발의 문장(726)이 하위를 보관하고 활성 칸을 그대로 쓴다
             R12Check(sei.TryGrantRewardCode(629), "629 장착");
@@ -81,7 +145,7 @@ namespace Managers.UI.DevTools
             R12Check(!sei.TryGrantRewardCode(629), "상위 보유 중에는 하위를 받지 않는다");
 
             // 7활성 칸 · 초과분 보관
-            foreach (int id in new[] { 502, 503, 504 }) sei.TryGrantRewardCode(id);
+            foreach (int id in new[] { 502, 503, 504, 506 }) sei.TryGrantRewardCode(id);
             R12Check(sei.RewardCodeIds.Count == Unit.RewardCodeSlotCount, $"7칸이 찼다({sei.RewardCodeIds.Count})");
             sei.CanReceiveRewardCode(505, out _, out bool needsOverwrite, out _);
             R12Check(!needsOverwrite && sei.TryGrantRewardCode(505) && sei.StoredRewardCodeIds.Contains(505), "칸이 차면 초과 코드는 보관한다");
@@ -124,14 +188,34 @@ namespace Managers.UI.DevTools
             R12Check(setsWithCode == sets, $"모든 세트에 코드 1장 이상({setsWithCode}/{sets})");
             R12Check(code > consumable && consumable > 0 && drop > 0, "세 분류가 모두 나오고 코드가 가장 많다");
 
+            // 반격만 붙은 피해도 같은 추가공격 사다리를 받는다. 정상 공격은 올리지 않는다.
+            foreach (int id in new[] { 519, 615, 785, 854, 932 })
+            {
+                PassiveCode probe = CodeFactory.CreatePassiveCode(id, new PassiveCodeContext { Caster = sei });
+                try
+                {
+                    probe.CastCode();
+                    var status = sei.GetAllStatuses().FirstOrDefault(item => item.Key == $"reward_{id}_{EntityId.ToULong(sei.GetEntityId())}");
+                    var effect = status?.Effects.FirstOrDefault()?.EffectObject;
+                    var counter = new DamageContext(sei, 100, BaseEnums.CodeType.Normal, new List<int> { DamageTag.CounterAttack });
+                    var additional = new DamageContext(sei, 100, BaseEnums.CodeType.Normal, new List<int> { DamageTag.AdditionalAttack });
+                    var normal = new DamageContext(sei, 100, BaseEnums.CodeType.Normal, new List<int> { DamageTag.NormalAttack });
+                    float expected = 1f + RewardCodeCatalog.Find(id).damageTagBonus / 100f;
+                    R12Check(effect != null && Mathf.Abs(effect.OutgoingDamageModifier(sei, null, counter) - expected) < .001f &&
+                        Mathf.Abs(effect.OutgoingDamageModifier(sei, null, additional) - expected) < .001f &&
+                        Mathf.Abs(effect.OutgoingDamageModifier(sei, null, normal) - 1f) < .001f,
+                        $"추가공격 사다리 {id}: 반격·추공 적용, 일반 제외");
+                }
+                finally { probe?.StopCode(); }
+            }
+
             yield return CaptureStill("r12_core");
 
-            // 코드 카드가 실제 보상 화면에서 어떻게 보이는지 — 상위 표시(▲)가 뜨도록 세이가 가진 607의 사다리 대신
-            // 하위를 가진 726의 상위가 없으니, 하위 614를 세이에게 주고 상위 723 카드를 함께 띄운다.
+            // 614의 실제 상위 784로 상위 표시(▲)와 추천 문구를 확인한다.
             sei.TryGrantRewardCode(614, sei.RewardCodeIds.First());
             var preview = new List<RewardDef>
             {
-                RewardManager.BuildCodeReward(RewardCodeCatalog.Find(723)),
+                RewardManager.BuildCodeReward(RewardCodeCatalog.Find(784)),
                 RewardManager.BuildCodeReward(RewardCodeCatalog.Find(705)),
                 RewardManager.BuildCodeReward(RewardCodeCatalog.Find(609)),
             };
@@ -262,7 +346,7 @@ namespace Managers.UI.DevTools
             R12Log($"우치 행동 {uchiTurns} · 분신 생성 {created} · 분신 소멸 {summonDeaths} · 동시 최대 {maxAlive} · 영혼 {soulStart:0.00} → {soulEnd:0.00} · 소환 출처 재보 {invalidSummonIncome}");
             R12Check(created > 0 && summonDeaths > 0, "분신이 생기고 사라진다");
             R12Check(maxAlive <= 3, $"분신 상한 3 유지(최대 {maxAlive})");
-            R12Check(Mathf.Abs(soulEnd - soulStart - summonDeaths * 0.25f) < 0.01f, "분신 소멸 1기당 영혼 0.25");
+            R12Check(Mathf.Abs(soulEnd - soulStart - summonDeaths * 0.10f) < 0.01f, "분신 소멸 1기당 영혼 0.1");
             PartyTreasury.Changed -= TreasuryChanged;
             R12Check(invalidSummonIncome == 0, "분신 생성/소멸이 재보를 생산하지 않는다");
             R12Check(anubis.StatValue(BaseEnums.StatType.MaxHp) >= anubis.BaseStat(BaseEnums.StatType.MaxHp) +

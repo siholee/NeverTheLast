@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Entities;
 using Managers.UI.HUD;
 using Managers.UI.Screens;
@@ -185,9 +185,9 @@ namespace Managers
         }
 
         /// <summary>자리가 없어 영입이 막혔을 때, 떠나보낼 사람을 고르는 화면.</summary>
-        public void ShowEventRosterPrompt(string message, List<Unit> candidates)
+        public void ShowEventRosterPrompt(string message, List<Unit> candidates, string declineText = null)
         {
-            _event.ShowRosterPrompt(message, candidates);
+            _event.ShowRosterPrompt(message, candidates, declineText);
         }
 
         public void HideEventStagePanel()
@@ -213,6 +213,7 @@ namespace Managers
         /// </summary>
         public void HandleEscape()
         {
+            if (DragAndDropManager.Instance?.IsDragging() == true) { DragAndDropManager.Instance.CancelDrag(); return; }
             if (UI.Core.GuideTermTooltip.TryDismiss()) return;
             if (_settingsUI != null && _settingsUI.IsOpen)
             {

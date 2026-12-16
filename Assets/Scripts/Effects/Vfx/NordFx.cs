@@ -22,6 +22,9 @@ namespace Effects.Vfx
             => new(sheet.Name, sheet.Columns, sheet.Rows, sheet.Columns * sheet.Rows / duration, sheet.Pivot);
 
         public static IEnumerator SurtrStrike(Unit caster, Unit target, Action impact)
+            => CardMotion.ContactSequence(caster, new[] { target }, SurtrStrikeCore(caster, target, impact), area: false, enabled: true);
+
+        private static IEnumerator SurtrStrikeCore(Unit caster, Unit target, Action impact)
         {
             if (caster == null || target == null) { impact?.Invoke(); yield break; }
             CardMotion.Throw(caster, target, .45f);

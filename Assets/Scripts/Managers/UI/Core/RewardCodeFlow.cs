@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Codes.Base;
@@ -24,11 +24,11 @@ namespace Managers.UI.Core
         private Action<Unit> _unitPicked;
         private Action<int> _codePicked;
 
-        public RewardCodeFlow(Transform parent, Action onCancel, Action<string> setTitle, string backLabel)
+        public RewardCodeFlow(Transform parent, Action onCancel, Action<string> setTitle, string backLabel, bool rewardPresentation = false)
         {
             _onCancel = onCancel;
             _setTitle = setTitle;
-            _units = new UnitTargetPicker(parent, unit => { if (unit != null) _unitPicked?.Invoke(unit); }, Cancel, backLabel);
+            _units = new UnitTargetPicker(parent, unit => { if (unit != null) _unitPicked?.Invoke(unit); }, Cancel, backLabel, rewardPresentation);
             _codes = new CodeChoicePicker(parent, Cancel, backLabel);
         }
 
@@ -69,7 +69,7 @@ namespace Managers.UI.Core
                 Hide();
                 onConfirm?.Invoke(unit, 0);
             };
-            return _units.Show(candidates, WithNote("코드를 받을 아군을 고르세요."), unit => ReceivePreview(codeId, unit));
+            return _units.ShowReceive(candidates, codeId, Note);
         }
 
         /// <summary>
@@ -89,7 +89,7 @@ namespace Managers.UI.Core
         {
             if (!unit.CanReceiveRewardCode(codeId, out int replaces, out bool needsOverwrite, out string reason))
                 return reason;
-            if (replaces > 0) return $"▲ 활성화 · {NameOf(replaces)}은 보관";
+            if (replaces > 0) return $"▲ 활성화 · {BaseClasses.KoreanParticle.With(NameOf(replaces), "은", "는")} 보관";
             int used = unit.RewardCodeIds.Count;
             return unit.FreeRewardCodeSlots == 0 ? $"활성 {used}/7 — 보관함으로 받기" : $"활성 {used}/7 — 빈 칸에 활성화";
         }
@@ -161,7 +161,7 @@ namespace Managers.UI.Core
                                 "조화의 문장을 바꿀 퍼센트 스탯 코드를 고르세요.", _codePicked);
                         }));
                 }
-                _codes.Show(options, $"{seal.name}은(는) 선택한 한 장을 최대 T{maxTier}까지 올립니다.", null);
+                _codes.Show(options, $"{BaseClasses.KoreanParticle.With(seal.name, "은", "는")} 선택한 한 장을 최대 T{maxTier}까지 올립니다.", null);
             };
             return _units.Show(candidates, "인장을 쓸 아군을 고르세요.",
                 unit => $"올릴 수 있는 코드 {unit.OwnedRewardCodeIds.Count(id => CanSeal(unit, id, maxTier))}개");

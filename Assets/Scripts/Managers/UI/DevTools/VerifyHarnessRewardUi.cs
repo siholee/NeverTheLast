@@ -849,6 +849,87 @@ namespace Managers.UI.DevTools
             yield return WaitUnscaled(0.2f);
         }
 
+        private IEnumerator ScenarioShopRecruit()
+        {
+            const int nicolId = 168;
+            GameManager game = GameManager.Instance;
+            GridManager grid = GridManager.Instance;
+            InventoryManager inventory = game.inventoryManager;
+            RunSaveData original = game.runManager.CaptureDebugSnapshot();
+            int price = 150 * game.RoundManager.Stage;
+            int startingGold = price + 350;
+            int startingPurchases = game.ShopPurchaseCount;
+            void Check(string label, bool passed)
+                => RuiCheck(label, "충족", passed ? "충족" : "불충족", passed);
+            Transform OpenRecruit()
+            {
+                game.OpenShopFromPreparation();
+                GameObject shop = GameObject.Find("ShopScreen");
+                RuiClick(RuiFind(shop, "TabRecruit"));
+                return RuiFind(shop, $"Recruit_{nicolId}");
+            }
+
+            Check("니콜 없이 시작", original.heroUnits.All(unit => unit.unitId != nicolId));
+            inventory.RestoreGold(price - 1);
+            Transform row = OpenRecruit();
+            Check("골드 부족", RuiText(row, "State") == "골드 부족");
+            game.uiManager.HideShopPanel();
+
+            inventory.RestoreGold(startingGold);
+            game.RestorePreparationState(original.restUsedThisPreparation, original.shortRestCharges, GameManager.MaxShopPurchases);
+            row = OpenRecruit();
+            Check("구매 한도", RuiText(row, "State") == "구매 한도");
+            game.uiManager.HideShopPanel();
+            game.RestorePreparationState(original.restUsedThisPreparation, original.shortRestCharges, startingPurchases);
+
+            row = OpenRecruit();
+            Check("영입 진열과 가격", RuiText(row, "Name") == "니콜" && RuiText(row, "Price") == $"{price:N0} G");
+            Check("영입 확인 열기", RuiClick(RuiFind(row?.gameObject, "StateBand")));
+            yield return null;
+            Check("취소", RuiClick(RuiFind(GameObject.Find("ConfirmCanvas"), "Cancel")) &&
+                inventory.Gold == startingGold && game.ShopPurchaseCount == startingPurchases &&
+                grid.heroList.All(hero => hero.ID != nicolId));
+            Check("영입 확정 열기", RuiClick(RuiFind(row?.gameObject, "StateBand")));
+            yield return null;
+            Check("영입 확정", RuiClick(RuiFind(GameObject.Find("ConfirmCanvas"), "Confirm")));
+
+            Unit nicol = grid.heroList.FirstOrDefault(hero => hero.isActive && hero.ID == nicolId);
+            Check("대기석 합류와 결제", nicol != null && nicol.IsBench && game.IsNewRecruit(nicol) &&
+                inventory.Gold == startingGold - price && game.ShopPurchaseCount == startingPurchases + 1);
+            Check("중복 영입 차단", RuiText(RuiFind(GameObject.Find("ShopScreen"), $"Recruit_{nicolId}"), "State") == "이미 일행에 있음");
+              yield return CaptureStill("shop_recruit_confirmed");
+            game.uiManager.HideShopPanel();
+
+            RunSaveData purchased = SaveSystem.LoadRun();
+            Check("영입과 결제 즉시 저장", purchased != null && purchased.heroUnits.Any(unit => unit.unitId == nicolId && unit.isBench) &&
+                purchased.gold == startingGold - price && purchased.shopPurchaseCount == startingPurchases + 1);
+            Check("재로드 후 영입 유지", purchased != null && game.runManager.LoadSavedRun() &&
+                grid.heroList.Any(hero => hero.isActive && hero.ID == nicolId && hero.IsBench) &&
+                inventory.Gold == startingGold - price && game.ShopPurchaseCount == startingPurchases + 1);
+            grid.heroList.FirstOrDefault(hero => hero.ID == nicolId)?.DeactivateUnit();
+            Check("쓰러진 니콜도 중복 영입 차단", RuiText(OpenRecruit(), "State") == "이미 일행에 있음");
+            game.uiManager.HideShopPanel();
+
+            game.runManager.RestoreDebugSnapshot(original);
+            int[] benchIds = game.unitDataList.units.Where(unit => unit.enabled).Select(unit => unit.id)
+                .Except(original.heroUnits.Select(unit => unit.unitId)).Where(id => id != nicolId).Take(grid.benchSize).ToArray();
+            foreach (int id in benchIds) grid.SpawnUnit(0, 0, false, id, isBench: true);
+            Check("만원일 때 영입 차단", !grid.HasAvailableAllySlot() && RuiText(OpenRecruit(), "State") == "빈 자리 없음");
+            game.uiManager.HideShopPanel();
+
+            grid.RetireUnit(grid.heroList.First(hero => hero.IsOnField));
+            inventory.RestoreGold(startingGold);
+            row = OpenRecruit();
+            Check("대기석 만원일 때 영입 확인 열기", RuiClick(RuiFind(row?.gameObject, "StateBand")));
+            yield return null;
+            Check("빈 출전 자리로 합류", RuiClick(RuiFind(GameObject.Find("ConfirmCanvas"), "Confirm")) &&
+                grid.heroList.Any(hero => hero.ID == nicolId && hero.IsOnField));
+            game.uiManager.HideShopPanel();
+
+            game.runManager.RestoreDebugSnapshot(original);
+            RuiFinish();
+        }
+
         // ── 공용 보급 ────────────────────────────────────────────────
 
         private IEnumerator RuiInventoryChecks(GameManager game, UIManager ui, InventoryManager inventory, Unit sei, Unit surya)

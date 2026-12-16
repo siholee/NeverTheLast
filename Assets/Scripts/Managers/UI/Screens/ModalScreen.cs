@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Managers.UI.Core;
 using Managers.UI.Theme;
 using TMPro;
@@ -18,6 +18,7 @@ namespace Managers.UI.Screens
     {
         private GameObject _root;
         private TextMeshProUGUI _title;
+        private RewardBackdrop _rewardBackdrop;
 
         /// <summary>떠 있는 모달. 여는 순서대로 쌓인다. ESC가 가장 위의 것부터 닫는다.</summary>
         private static readonly List<ModalScreen> Open = new();
@@ -39,6 +40,7 @@ namespace Managers.UI.Screens
         protected abstract int SortingOrder { get; }
         protected abstract string Title { get; }
         protected virtual Color BackdropTint => UITheme.Backdrop;
+        protected virtual bool FullScreenPresentation => false;
 
         /// <summary>패널이 차지하는 화면 비율. 화면마다 다르게 잡는다.</summary>
         protected virtual Vector2 AnchorMin => new(0.16f, 0.14f);
@@ -57,6 +59,7 @@ namespace Managers.UI.Screens
         /// <summary>읽을 내용이 적은 창은 기준 해상도 높이만큼만 연다. 선택 흐름은 필요한 높이로 다시 펼친다.</summary>
         protected void FitContentHeight(float height)
         {
+            if (FullScreenPresentation) return;
             if (Body == null || Body.parent is not RectTransform panel || panel.parent is not RectTransform safe) return;
             panel.anchorMin = new Vector2(AnchorMin.x, .5f);
             panel.anchorMax = new Vector2(AnchorMax.x, .5f);
@@ -82,6 +85,24 @@ namespace Managers.UI.Screens
             if (CloseOnBackdrop) UIBuild.OnClick(backdrop.gameObject, Hide);
 
             RectTransform safe = _root.AddComponent<UISafeArea>().Content;
+            if (FullScreenPresentation)
+            {
+                // 촬영/셰이더를 쓸 수 없을 때도 읽을 수 있는 불투명 대체 배경이다.
+                backdrop.sprite = UIShapes.GradientRect(8, 256, 0,
+                    RewardPresentation.Hex("121B30"), RewardPresentation.Hex("0A1022"));
+                backdrop.type = Image.Type.Simple;
+                backdrop.color = Color.white;
+                if (this is RewardScreen)
+                {
+                    _rewardBackdrop = _root.AddComponent<RewardBackdrop>();
+                    _rewardBackdrop.Initialize(backdrop);
+                }
+                Body = UIBuild.Container("Body", safe);
+                UIBuild.Stretch(Body);
+                Build();
+                _root.SetActive(false);
+                return;
+            }
             // 창은 위 모서리를 남색 제목 띠와 같은 반경(16)으로 둥글린 종이 한 장이다. 테두리 대신 얕은 그림자로 뜬다.
             Image panel = UIBuild.Panel("Panel", safe, UITheme.Surface,
                 UIShapes.Corner.All, 16, UITheme.Outline, 0);
@@ -152,6 +173,7 @@ namespace Managers.UI.Screens
         public virtual void Show()
         {
             EnsureBuilt();
+            if (!IsVisible) _rewardBackdrop?.Capture();
             _root.SetActive(true);
             Open.Remove(this);
             Open.Add(this);

@@ -62,6 +62,10 @@ namespace Managers.UI.Screens
         private GameObject _clickCatcher;
         private Button _auto;
         private Button _skip;
+        private Button _replaceRecruit;
+        private int _selectedRecruitId;
+        private readonly Dictionary<int, Image> _recruitGlows = new();
+        private readonly List<(int id, Image frame)> _recruitFrames = new();
 
         private bool _autoPlay;
         private float _autoTimer;
@@ -172,7 +176,7 @@ namespace Managers.UI.Screens
         {
             Image box = UIBuild.Panel("Box", root,
                 new Color(UITheme.SurfaceRaised.r, UITheme.SurfaceRaised.g, UITheme.SurfaceRaised.b, 0.96f),
-                UIShapes.Corner.All, 6, default, 0);
+                UIShapes.Corner.All, 16, new Color(.55f,.60f,.69f,.5f), 1);
             box.raycastTarget = false;
             RectTransform rect = box.rectTransform;
             rect.anchorMin = new Vector2(0f, 0f);
@@ -227,9 +231,9 @@ namespace Managers.UI.Screens
             UIBuild.Pin(caption.rectTransform, new Vector2(0f, 1f), new Vector2(320f, 13f),
                 new Vector2(56f, -48f));
 
-            _eventTitle = UIBuild.Text("EventTitle", root, "사건", 19f, UITheme.TextPrimary);
+            _eventTitle = UIBuild.Text("EventTitle", root, "사건", 22f, new Color(.10f, .16f, .25f, 1f));
             _eventTitle.characterSpacing = 4f;
-            UIBuild.Pin(_eventTitle.rectTransform, new Vector2(0f, 1f), new Vector2(520f, 24f),
+            UIBuild.Pin(_eventTitle.rectTransform, new Vector2(0f, 1f), new Vector2(640f, 30f),
                 new Vector2(56f, -48f));
         }
 
@@ -383,6 +387,7 @@ namespace Managers.UI.Screens
 
         public void Hide()
         {
+            GameManager.Instance?.ThemeStory?.SetRecruitModal(false);
             if (_root != null) _root.SetActive(false);
         }
 
@@ -390,6 +395,7 @@ namespace Managers.UI.Screens
         public void Show(StageEventData stageEvent, int dialogueIndex)
         {
             Show();
+            RestoreEventLayout();
 
             string title = string.IsNullOrWhiteSpace(stageEvent?.title) ? "사건" : stageEvent.title;
             _eventTitle.text = (stageEvent?.tier ?? 0) > 0 ? $"T{stageEvent.tier} · {title}" : title;
@@ -403,6 +409,7 @@ namespace Managers.UI.Screens
                 StageEventDialogueData line = dialogue[dialogueIndex];
                 SetSpeaker(line.speaker);
                 _body.text = line.text ?? "";
+                FitBodyPanel();
                 ApplyStandings(dialogue, dialogueIndex);
                 ArmAutoTimer(line.text);
                 ArmEffect(line.effect);
@@ -547,7 +554,7 @@ namespace Managers.UI.Screens
                 if (!string.IsNullOrEmpty(note))
                 {
                     TextMeshProUGUI hint = UIBuild.Label("Note", frame.transform, note,
-                        UITheme.FontMicro, UITheme.TextMuted, TextAlignmentOptions.MidlineRight);
+                        18f, UITheme.TextPrimary, TextAlignmentOptions.MidlineRight);
                     hint.characterSpacing = 2f;
                     // 적 이름·보상까지 싣게 되어 길어졌다. 오른쪽 칸에 가두고 줄바꿈·축소로 맞춘다.
                     RectTransform hintRect = hint.rectTransform;
@@ -631,11 +638,11 @@ namespace Managers.UI.Screens
         /// 선택지처럼 세로로 쌓으면 최대 12명이 화면 밖으로 밀려나므로 격자로 깐다.
         /// 메인 캐릭터는 애초에 후보에 없다 — 런의 축을 실수로 내보낼 수 있으면 안 된다.
         /// </summary>
-        public void ShowRosterPrompt(string message, List<Unit> candidates)
+        public void ShowRosterPrompt(string message, List<Unit> candidates, string declineText = null)
         {
             const int columns = 3;
             const float cardWidth = 250f;
-            const float cardHeight = 62f;
+            const float cardHeight = 78f;
             const float gapX = 14f;
             const float gapY = 12f;
 
@@ -648,13 +655,37 @@ namespace Managers.UI.Screens
             StopAuto();
             UIBuild.Clear(_choiceArea);
 
+            _selectedRecruitId = 0;
+            _recruitFrames.Clear(); _recruitGlows.Clear();
             if (candidates == null || candidates.Count == 0) return;
 
             int rows = (candidates.Count + columns - 1) / columns;
 
             // 아래에서부터 쌓되, 포기 버튼 한 줄을 대사 상자 위에 먼저 비워 둔다.
-            const float declineHeight = 52f;
-            float gridBottom = BoxBottom + BoxHeight + 46f + declineHeight + gapY;
+            float gridBottom = 454f;
+            var panel = _shakeTarget;
+            panel.anchorMin = panel.anchorMax = new Vector2(.5f, 0f);
+            panel.pivot = new Vector2(.5f,0f);
+            panel.sizeDelta = new Vector2(920f, 312f + rows * (cardHeight + gapY));
+            panel.anchoredPosition = new Vector2(0f,310f);
+            _body.fontSize = 26f;
+            _body.rectTransform.offsetMin = new Vector2(71f,panel.sizeDelta.y-170f);
+            _body.rectTransform.offsetMax = new Vector2(-71f,-84f);
+            _leftStand.enabled = _rightStand.enabled = false;
+            if (GameManager.Instance?.ThemeStoryActive == true)
+            {
+                GameManager.Instance.ThemeStory.SetRecruitModal(true);
+                foreach (string child in new[]{"Background","BottomFade"})
+                    _root.transform.Find(child)?.gameObject.SetActive(false);
+                var veil = _root.transform.Find("StoryVeil").GetComponent<Image>();
+                veil.gameObject.SetActive(true);
+                veil.color = new Color(30f/255,42f/255,68f/255,.45f);
+            }
+            _eventTitle.gameObject.SetActive(false);
+            var header = UIBuild.Text("RosterHeader",_choiceArea,
+                GameManager.Instance?.ThemeStoryActive == true ? "오르페우스 합류 · 대기석 만원" : "대기석 만원",
+                22f,new Color(.10f,.16f,.25f),TextAlignmentOptions.TopLeft);
+            UIBuild.Pin(header.rectTransform,new Vector2(.5f,0),new Vector2(778,36),new Vector2(0,310+panel.sizeDelta.y-62));
 
             for (int i = 0; i < candidates.Count; i++)
             {
@@ -673,29 +704,115 @@ namespace Managers.UI.Screens
 
                 Image frame = UIBuild.Panel($"Leave{i}", _choiceArea,
                     UITheme.SurfaceRaised, UIShapes.Corner.Diagonal, 10,
-                    UITheme.Outline, 1);
+                    new Color(.16f,.25f,.40f,.9f), 2);
                 UIBuild.Pin(frame.rectTransform, new Vector2(0.5f, 0f),
                     new Vector2(cardWidth, cardHeight), new Vector2(x, y));
+                frame.sprite = UIShapes.RoundedRect(10, UITheme.SurfaceRaised, new Color(.16f,.25f,.40f), 2);
 
+                Image shadow = UIBuild.Elevate(frame, 20, .30f, 5f);
+                shadow.sprite = UIShapes.SoftShadow(16, 20, .30f);
+                Image portraitMask = UIBuild.Solid("PortraitMask", frame.transform, Color.white);
+                portraitMask.sprite = UIShapes.RoundedRect(8, new Color(228f/255f,234f/255f,243f/255f));
+                portraitMask.type = Image.Type.Sliced;
+                portraitMask.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+                UIBuild.Anchor(portraitMask.rectTransform, new Vector2(0f,0f), new Vector2(0f,1f));
+                portraitMask.rectTransform.offsetMin = new Vector2(10f,7f);
+                portraitMask.rectTransform.offsetMax = new Vector2(70f,-4f);
+                Image portrait = UIBuild.Solid("Portrait", portraitMask.transform, Color.white);
+                portrait.sprite = UIPortraitCrop.Face(Resources.Load<Sprite>(candidate.PortraitPath));
+                portrait.preserveAspect = true;
+                portrait.raycastTarget = false;
+                UIBuild.Stretch(portrait.rectTransform);
+                var fadeTexture = new Texture2D(1, 32, TextureFormat.RGBA32, false);
+                fadeTexture.wrapMode = TextureWrapMode.Clamp;
+                for (int fy=0;fy<32;fy++) fadeTexture.SetPixel(0,fy,new Color(228f/255f,234f/255f,243f/255f,1f-Mathf.SmoothStep(0f,1f,fy/31f)));
+                fadeTexture.Apply();
+                Image fade = UIBuild.Solid("PortraitBottomFade",portraitMask.transform,Color.white);
+                fade.sprite = Sprite.Create(fadeTexture,new Rect(0,0,1,32),new Vector2(.5f,.5f));
+                UIBuild.Anchor(fade.rectTransform,new Vector2(0f,0f),new Vector2(1f,0f));
+                fade.rectTransform.offsetMin=Vector2.zero;
+                fade.rectTransform.offsetMax=new Vector2(0f,14f);
+                fade.raycastTarget=false;
                 TextMeshProUGUI name = UIBuild.Text("Name", frame.transform, candidate.UnitName ?? "",
                     19f, UITheme.TextPrimary);
                 UIBuild.Stretch(name.rectTransform);
-                name.rectTransform.offsetMin = new Vector2(18f, 0f);
+                name.rectTransform.offsetMin = new Vector2(78f, 0f);
                 name.rectTransform.offsetMax = new Vector2(-72f, 0f);
 
                 TextMeshProUGUI level = UIBuild.Label("Level", frame.transform, $"Lv {candidate.Level}",
-                    UITheme.FontMicro, UITheme.TextMuted, TextAlignmentOptions.MidlineRight);
+                    16f, UITheme.TextPrimary, TextAlignmentOptions.MidlineRight);
+                level.fontStyle = FontStyles.Bold;
                 UIBuild.Stretch(level.rectTransform);
                 level.rectTransform.offsetMax = new Vector2(-18f, 0f);
 
-                UIBuild.OnClick(frame.gameObject,
-                    () => GameManager.Instance?.DismissUnitForRecruit(unitId));
+                _recruitFrames.Add((unitId, frame));
+                Image glow = UIBuild.Solid("SelectionGlow",_choiceArea,Color.white);
+                glow.sprite = UIShapes.SoftShadow(10,6,.5f,new Color(168f/255,130f/255,46f/255)); glow.type = Image.Type.Sliced;
+                UIBuild.Pin(glow.rectTransform,new Vector2(.5f,0),new Vector2(cardWidth+12,cardHeight+12),new Vector2(x,y-6));
+                glow.transform.SetSiblingIndex(frame.transform.GetSiblingIndex()); glow.raycastTarget = false; glow.gameObject.SetActive(false); _recruitGlows[unitId] = glow;
+                UIBuild.OnClick(frame.gameObject, () => SelectRecruitCandidate(unitId));
+                frame.GetComponent<UIHoverRing>().SetSurface(UIShapes.RoundedRect(10,
+                    new Color(.25f,.40f,.67f,.12f), new Color(.25f,.40f,.67f,.75f), 1));
             }
 
-            Button decline = UIBuild.Button("DeclineRecruit", _choiceArea, "아무도 보내지 않는다",
+            _replaceRecruit = UIBuild.Button("ReplaceRecruit", _choiceArea, "교체하고 합류",
+                () => { if (_selectedRecruitId > 0) GameManager.Instance?.DismissUnitForRecruit(_selectedRecruitId); }, primary: true);
+            UIBuild.Pin(_replaceRecruit.image.rectTransform, new Vector2(.5f,0f), new Vector2(310f,58f), new Vector2(-130f,346f));
+            // 만원 전용 비활성 면은 공통 버튼의 회색 치환 대신 아래 팔레트를 쓴다.
+            _replaceRecruit.GetComponent<UIButtonStyle>().enabled = false;
+            _replaceRecruit.interactable = false;
+            _replaceRecruit.image.sprite = UIShapes.RoundedRect(12, new Color(216f/255,221f/255,228f/255), new Color(185f/255,193f/255,204f/255),1);
+            var buttonColors = _replaceRecruit.colors;
+            buttonColors.disabledColor = Color.white; _replaceRecruit.colors = buttonColors;
+            _replaceRecruit.GetComponentInChildren<TextMeshProUGUI>().color = new Color(.43f,.46f,.51f);
+            var hint = UIBuild.Label("RecruitSelectionHint", _choiceArea, "떠나보낼 동료를 고르세요",18f,UITheme.TextPrimary,TextAlignmentOptions.Center);
+            UIBuild.Pin(hint.rectTransform,new Vector2(.5f,0f),new Vector2(760f,28f),new Vector2(0f,422f));
+            Button decline = UIBuild.Button("DeclineRecruit", _choiceArea, string.IsNullOrWhiteSpace(declineText) ? "합류 포기" : declineText,
                 () => GameManager.Instance?.CancelRecruitForRoster());
             UIBuild.Pin(decline.image.rectTransform, new Vector2(0.5f, 0f),
-                new Vector2(360f, declineHeight), new Vector2(0f, BoxBottom + BoxHeight + 46f));
+                new Vector2(200f, 44f), new Vector2(175f,353f));
+            decline.image.sprite = UIShapes.RoundedRect(12, Color.clear, new Color(.55f,.60f,.69f), 1);
+        }
+
+        public void SelectRecruitCandidate(int unitId)
+        {
+            if (!_recruitFrames.Exists(c => c.id == unitId)) return;
+            _selectedRecruitId = unitId;
+            foreach (var card in _recruitFrames)
+            {
+                bool selected = card.id == unitId;
+                card.frame.sprite = UIShapes.RoundedRect(10, selected ? new Color(246f/255,235f/255,208f/255) : UITheme.SurfaceRaised,
+                    selected ? new Color(168f/255,130f/255,46f/255) : new Color(.16f,.25f,.40f), selected ? 3 : 2);
+                _recruitGlows[card.id].gameObject.SetActive(selected);
+            }
+            _replaceRecruit.interactable = true;
+            _replaceRecruit.image.sprite = UIShapes.RoundedRect(12,new Color(.83f,.69f,.40f),Color.clear,0);
+            _replaceRecruit.GetComponentInChildren<TextMeshProUGUI>().color = new Color(30f/255,42f/255,68f/255);
+            var hint = _choiceArea.Find("RecruitSelectionHint")?.GetComponent<TextMeshProUGUI>();
+            if (hint != null) hint.text = "선택한 동료를 떠나보내고 새 동료를 맞이합니다";
+        }
+
+        private void RestoreEventLayout()
+        {
+            _eventTitle.gameObject.SetActive(true);
+            _root.transform.Find("StoryVeil").GetComponent<Image>().color = new Color(.96f,.975f,.99f,.38f);
+            foreach (string child in new[]{"Background","StoryVeil","BottomFade"})
+                _root.transform.Find(child)?.gameObject.SetActive(true);
+            _shakeTarget.anchorMin = new Vector2(0,0); _shakeTarget.anchorMax = new Vector2(1,0);
+            _shakeTarget.pivot = new Vector2(.5f,0);
+            _body.rectTransform.offsetMin = new Vector2(40,44);
+            _body.rectTransform.offsetMax = new Vector2(-70,-40);
+            FitBodyPanel();
+        }
+
+        private void FitBodyPanel()
+        {
+            _body.ForceMeshUpdate();
+            float height = Mathf.Clamp(_body.GetPreferredValues(_body.text,1340f,0).y + 88f,140f,BoxHeight);
+            _shakeTarget.offsetMin = new Vector2(BoxMarginX,BoxBottom);
+            _shakeTarget.offsetMax = new Vector2(-BoxMarginX,BoxBottom+height);
+            _plate.anchoredPosition = new Vector2(BoxMarginX,BoxBottom+height-PlateOverlap);
+            _shakeBase = _shakeTarget.anchoredPosition;
         }
 
         // ── 안내 / 결말 ──────────────────────────────────────────────
@@ -713,9 +830,11 @@ namespace Managers.UI.Screens
         public void ShowResolution(string message)
         {
             Show();
+            RestoreEventLayout();
 
             SetSpeaker(null);
             _body.text = message ?? "";
+            FitBodyPanel();
             _progress.text = "";
             SetAdvanceEnabled(false);
             StopAuto();

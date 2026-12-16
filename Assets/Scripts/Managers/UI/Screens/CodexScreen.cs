@@ -563,6 +563,8 @@ namespace Managers.UI.Screens
                 var name=UIBuild.Text(filled ? "Name":"Empty",slot.transform,filled ? RewardCodeFlow.NameOf(id):"빈 코드 칸",22,filled ? UITheme.TextPrimary : UITheme.TextMuted);
                 name.fontStyle=filled ? FontStyles.Bold : FontStyles.Normal;name.overflowMode=TextOverflowModes.Ellipsis;
                 UIBuild.Anchor(name.rectTransform,new Vector2(0f,.5f),new Vector2(1f,.5f));
+                // 고정된 한 줄 안에서 최대 크기만 키운다. 하한까지 커지면 TMP가 제목 전체를 생략한다.
+                name.GetComponent<UIScaledText>().ScaleMinimumWithTextSetting = false;
                 name.rectTransform.offsetMin=new Vector2(106f,2f); name.rectTransform.offsetMax=new Vector2(filled ? -112f : -16f,34f);
                 var effect=UIBuild.Text(filled ? "Effect":"How",slot.transform,filled ? (RewardCodeCatalog.Find(id)?.capacitorCap>0 ? Combat.RewardCodeInventory.ChargeBrief(_selected.RewardCodeSlotInstances[index]) : CodeCatalog.Summary(RewardCodeCatalog.Find(id)?.description)):(_selected.StoredRewardCodeIds.Count > 0 ? "보관 코드를 끌어 활성화" : "획득 시 빈 칸에 자동 등록"),18,UITheme.TextSecondary,TextAlignmentOptions.TopLeft,true);
                 effect.richText=false;effect.overflowMode=TextOverflowModes.Ellipsis;
@@ -659,6 +661,7 @@ namespace Managers.UI.Screens
                 TextMeshProUGUI name = UIBuild.Text("Name", card.transform, RewardCodeFlow.NameOf(id), UITheme.FontReadSmall, UITheme.TextPrimary);
                 name.fontStyle = FontStyles.Bold; name.overflowMode = TextOverflowModes.Ellipsis;
                 UIBuild.Anchor(name.rectTransform, new Vector2(0f, .5f), new Vector2(1f, 1f));
+                name.GetComponent<UIScaledText>().ScaleMinimumWithTextSetting = false;
                 name.rectTransform.offsetMin = new Vector2(40f, 0f); name.rectTransform.offsetMax = new Vector2(-8f, -4f);
                 TextMeshProUGUI meta = UIBuild.Text("Meta", card.transform, $"T{tier}  ·  "+(RewardCodeCatalog.Find(id)?.capacitorCap>0 ? Combat.RewardCodeInventory.ChargeBrief(unit.StoredRewardCodeInstances[i]) : TagText(id)), 18f, UITheme.TextMuted);
                 meta.overflowMode = TextOverflowModes.Ellipsis;
@@ -714,6 +717,7 @@ namespace Managers.UI.Screens
             // 이름(26) 상자 44~80은 원(48~104)의 위쪽, 티어 줄 80~108은 아래쪽 — 두 줄 덩어리가 원의 중심(76)을 공유한다.
             TextMeshProUGUI detailName = UIBuild.Text("DetailName", parent,
                 codeId > 0 ? RewardCodeFlow.NameOf(codeId) : "빈 코드 칸", 26f, codeId > 0 ? UITheme.TextPrimary : UITheme.TextMuted);
+            detailName.GetComponent<UIScaledText>().ScaleMinimumWithTextSetting = false;
             detailName.fontStyle = FontStyles.Bold;
             detailName.overflowMode = TextOverflowModes.Ellipsis;
             ScreenKit.TopBand(detailName.rectTransform, 44f, 36f, pad + 84f, pad);

@@ -39,6 +39,34 @@ namespace Entities.View
     [DisallowMultipleComponent]
     public sealed partial class UnitCardView : MonoBehaviour
     {
+        internal static readonly List<UnitCardView> ActiveCards = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetActiveCards()
+        {
+            ActiveCards.Clear();
+            ClearGeneratedPortraits();
+        }
+
+        private static void ClearGeneratedPortraits()
+        {
+            foreach (var sprite in FadedPortraits.Values) GeneratedSpriteLifetime.Destroy(sprite);
+            FadedPortraits.Clear();
+            PortraitSources.Clear();
+            PortraitContactRows.Clear();
+            foreach (var sprite in StagePortraits.Values) GeneratedSpriteLifetime.Destroy(sprite);
+            StagePortraits.Clear();
+            foreach (var sprite in StageRings.Values) GeneratedSpriteLifetime.Destroy(sprite);
+            StageRings.Clear();
+            GeneratedSpriteLifetime.Destroy(_stageGlowSprite);
+            _stageGlowSprite = null;
+            BadgeAlpha.Clear();
+        }
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void RegisterPortraitLifetime() => GeneratedSpriteLifetime.Register(ClearGeneratedPortraits);
+#endif
+
         /// <summary>칸 한 변 대비 카드 한 변의 비율.</summary>
         public const float CardRatio = 0.96f;
 
@@ -61,12 +89,12 @@ namespace Entities.View
         private const float HpHeight = 2.4f;
         private const float ActionTop = GlassTop + 17f;
         private const float ActionHeight = 0.7f;
-        private const float DotTop = GlassTop + 20f;
+        private const float DotTop = GlassTop + 24f;
         private const float DotSize = 7.5f;
-        private const float DotGap = 9.1f;
+        private const float DotGap = 14.5f;
         private const int MaxDots = 6;
         private const float DotIconRatio = 0.78f;
-        private const float DotCountSize = 4.7f;
+        private const float DotCountSize = 7.5f;
         private const int MaxElementBadges = 3;
         private const int CompactStatusIconCount = 3;
 
@@ -86,6 +114,9 @@ namespace Entities.View
 
         /// <summary>카드 아래로 붙는 HUD(체력 · 행동 · 상태 아이콘)의 높이. 카메라가 이만큼 아래를 비운다.</summary>
         public static float HudBelow(float cardSize) => cardSize * Mathf.Max(0f, GlassTop + GlassHeight - CanvasWidth) / CanvasWidth;
+
+        // WorldSpace Canvas는 정보판보다 아래까지 이어진다. 전체 Rect 검사와 프레이밍이 같은 경계를 쓴다.
+        public static float CanvasBelow(float cardSize) => cardSize * (CanvasHeight / CanvasWidth - 1f);
 
         // ── 반응 시간 ───────────────────────────────────────────────
         private const float FlashTime = 0.14f;
@@ -115,13 +146,15 @@ namespace Entities.View
         private bool _stageUltimate;
         public StageFigure StageProxy => VisualModeState.Current == VisualMode.Stage && _stageFigure != null &&
             _stageFigure.gameObject.activeSelf ? _stageFigure : null;
-        private bool IsStage => VisualModeState.Current == VisualMode.Stage;
+        private bool IsStage => VisualModeState.Current == VisualMode.Stage && (_unit == null || !_unit.IsBench);
         private float StageMotion(float normalPx, float ultimatePx) => (_stageUltimate ? ultimatePx : normalPx) *
             StageLayout.WorldHeight / StageLayout.HeightPx / Mathf.Max(.001f, transform.lossyScale.x);
         private bool _pointerHovered, _pointerPressed;
+        private bool _dragPicked;
         private float _pointerScale=1f;
         public void SetPointerFeedback(bool hovered,bool pressed)
         {
+            if (DragAndDropManager.Instance?.IsDragging() == true && DragAndDropManager.Instance.DraggedUnit != _unit) hovered = pressed = false;
             _pointerHovered=hovered; _pointerPressed=pressed;
             StageUnitFocus.Set(this, _unit, hovered);
         }
@@ -179,6 +212,9 @@ namespace Entities.View
         private Image[] _dotRims = new Image[MaxDots];
         private Image[] _dotArrows = new Image[MaxDots];
         private Image[] _dotCountBacks = new Image[MaxDots];
+        private TextMeshPro _benchNewLabel;
+        private SpriteRenderer _benchNamePlate;
+        private SpriteRenderer _benchNewPlate;
         private Image[] _dotCounts = new Image[MaxDots];
         private Image[] _elementBadges = new Image[MaxElementBadges];
         private List<UnitStatus> _dotStatuses = new();
@@ -196,6 +232,7 @@ namespace Entities.View
             _resourcePulseAge = 0f;
             _resourcePulseStrength = Mathf.Clamp01(strength);
             ApplyBattleInformationLayout();
+            ApplyAlpha();
         }
 
         private string _ringElementName;
@@ -254,6 +291,8 @@ namespace Entities.View
         private float _airborneLift;
         private int _facing = 1;
         private int _lastHp = -1;
+        private int? _formattedHp;
+        private (bool visible, bool surya, int unitId, int current, int max, int souls, float soulFraction, bool stage)? _formattedResourceBadge;
 
         /// <summary>돌진 등으로 카드가 떠나 있는 거리(월드).</summary>
         private Vector3 _motionOffset;
@@ -272,10 +311,12 @@ namespace Entities.View
 
         private void OnEnable()
         {
+            if (!ActiveCards.Contains(this)) ActiveCards.Add(this);
             VisualModeState.Changed += OnVisualModeChanged;
             ActionScheduler.AnyActionStarted += OnStageActionStarted;
             ActionScheduler.AnyActionFinished += OnStageActionFinished;
             Unit.AnyUltimateCast += OnStageUltimate;
+            Unit.AnyDamageIncoming += OnContactDamageIncoming;
             // Play 중 스크립트 재컴파일 뒤에는 런타임 생성 계층은 복원되지만, 새 배열 필드의
             // 원소는 복원되지 않을 수 있다. 완성된 캔버스처럼 보이는 반쪽 HUD를 여기서 바로 수선한다.
             if (_body != null && !HudIsComplete()) RebuildHud();
@@ -284,12 +325,15 @@ namespace Entities.View
 
         private void OnDisable()
         {
+            ActiveCards.Remove(this);
+            EndContactMotion(_contactTicket);
             UltimateCutIn.Stop(_unit);
             StageUnitFocus.Set(this, _unit, false);
             VisualModeState.Changed -= OnVisualModeChanged;
             ActionScheduler.AnyActionStarted -= OnStageActionStarted;
             ActionScheduler.AnyActionFinished -= OnStageActionFinished;
             Unit.AnyUltimateCast -= OnStageUltimate;
+            Unit.AnyDamageIncoming -= OnContactDamageIncoming;
             if (_stageFigure != null) _stageFigure.SetVisible(false);
         }
 
@@ -301,15 +345,24 @@ namespace Entities.View
         private void OnStageActionFinished(Unit unit, ActionScheduler.ActionKind kind)
         {
             if (unit != _unit) return;
+            EndContactMotion(_contactTicket);
             _stageUltimate = false;
             if (kind == ActionScheduler.ActionKind.Ultimate) UltimateCutIn.Stop(unit);
         }
         private void OnStageUltimate(Unit unit) { if (unit == _unit) _stageUltimate = true; }
+        private void OnContactDamageIncoming(Unit target, DamageContext context)
+        {
+            if (IsContactMotion && context.Attacker == _unit && context.HasTag(DamageTag.ContactAttack) &&
+                !context.HasTag(DamageTag.PassiveAttack) && !context.HasTag(DamageTag.BonusDamage))
+                ResolveContactArrival();
+        }
 
         private void OnVisualModeChanged(VisualMode mode)
         {
+            EndContactMotion(_contactTicket);
             if (mode != VisualMode.Stage) UltimateCutIn.Stop(_unit);
             if (_body == null || !HudIsComplete()) return;
+            _formattedResourceBadge = null;
             StageUnitFocus.Clear();
             RestoreStageHud();
             if (_stageFigure != null) _stageFigure.SetVisible(false);
@@ -323,6 +376,130 @@ namespace Entities.View
 
         /// <summary>돌진처럼 카드가 스스로 움직이는 중인가. 이 동안에는 들린 상태를 반응이 건드리지 않는다.</summary>
         public bool IsPerformingMotion { get; private set; }
+
+        private int _contactTicket;
+        private int _shadowContactTicket;
+        private bool _contactWasCasting;
+        private bool _contactArrived;
+        private bool _contactReadyForImpact;
+        private Vector3 _contactHome, _contactDestination;
+        public bool IsContactMotion { get; private set; }
+        public bool CanApproachContact => IsStage && _unit != null && _unit.currentCell != null &&
+            !_unit.IsSummon && _unit.isActive && _unit.IsOnField && !_unit.isControlled &&
+            StageProxy != null && isActiveAndEnabled;
+        public Vector3 ContactOffset => _motionOffset;
+        public int ContactArrivalFrame { get; private set; } = -1;
+        public const float ContactApproachSeconds = .24f, ContactReturnSeconds = .26f;
+
+        /// <summary>발 높이를 맞추고 얼굴 실루엣 폭과 손의 도달 거리를 비운다. 배치 좌표는 바꾸지 않는다.</summary>
+        public Vector3 ContactDestination(IReadOnlyList<Unit> targets, bool area)
+        {
+            var views = targets.Select(CardMotion.ViewOf).Where(view => view != null).ToList();
+            if (views.Count == 0) return transform.position;
+            float side = _unit.IsEnemy ? 1f : -1f;
+            var first = views[0];
+            Vector3 feet = first.StageProxy != null ? first.StageProxy.transform.position : first.transform.position;
+            float targetWidth = first.ContactHalfWidth;
+            if (area)
+            {
+                feet.x = side < 0f ? views.Min(view => view.transform.position.x) : views.Max(view => view.transform.position.x);
+                feet.y = views.Average(view => view.StageProxy != null ? view.StageProxy.transform.position.y : view.transform.position.y);
+                targetWidth = views.Max(view => view.ContactHalfWidth);
+            }
+            float reach = StageProxy != null ? Mathf.Abs(StageProxy.HandWorld.x - StageProxy.transform.position.x) : 0f;
+            float spacing = targetWidth + Mathf.Max(ContactHalfWidth, reach) + StageFigure.BaseWorldHeight * .06f;
+            feet.x += side * spacing;
+            feet.z = transform.position.z;
+            return feet;
+        }
+
+        private float ContactHalfWidth
+        {
+            get
+            {
+                var figure = StageProxy;
+                if (figure == null) return _cardSize * .3f;
+                // SD 원본의 투명 캔버스 폭 대신 보정된 얼굴 실루엣과 몸통 폭을 사용한다.
+                return Mathf.Max(figure.VisibleHeadWorldBounds.extents.x,
+                    Mathf.Min(figure.LowerWorldBounds.extents.x, figure.BodyWorldHeight * .30f));
+            }
+        }
+
+        public int BeginContactMotion()
+        {
+            IsContactMotion = IsPerformingMotion = true;
+            _contactWasCasting = _unit.isCasting;
+            _contactArrived = false;
+            _contactReadyForImpact = false;
+            ContactArrivalFrame = -1;
+            _contactHome = transform.position - _motionOffset;
+            SetSortBoost(VfxSpace.FlyingCardSortingOrder);
+            StageProxy?.Frames?.BeginContact();
+            return ++_contactTicket;
+        }
+
+        public IEnumerator ApproachContact(Func<Vector3> destination, int ticket)
+        {
+            Vector3 from = _motionOffset;
+            Vector3 ApproachOffset()
+            {
+                _contactDestination = destination();
+                Vector3 offset = _contactDestination - _contactHome;
+                // 기존 피격 정점까지 WINDUP을 유지한다. 마지막 2px는 실제 임팩트 프레임에 마친다.
+                float step = 2f * StageLayout.WorldHeight / StageLayout.HeightPx;
+                return offset - Vector3.ClampMagnitude(offset, step);
+            }
+            for (float age = 0f; age < ContactApproachSeconds && ContactOwns(ticket); age += Time.deltaTime)
+            {
+                _motionOffset = Vector3.Lerp(from, ApproachOffset(), EaseInOutQuad(age / ContactApproachSeconds));
+                ApplyTransforms();
+                yield return null;
+            }
+            if (!ContactOwns(ticket)) yield break;
+            _motionOffset = ApproachOffset();
+            _contactReadyForImpact = true;
+            ApplyTransforms();
+        }
+
+        /// <summary>피해 판정의 기존 진입 프레임에 마지막 접근과 STRIKE를 함께 확정한다.</summary>
+        public void ResolveContactArrival()
+        {
+            if (!IsContactMotion || !_contactReadyForImpact || _contactArrived) return;
+            _contactArrived = true;
+            ContactArrivalFrame = Time.frameCount;
+            _motionOffset = _contactDestination - _contactHome;
+            ApplyTransforms();
+            StageProxy?.Frames?.ContactImpact();
+        }
+
+        public IEnumerator ReturnContact(int ticket)
+        {
+            Vector3 from = _motionOffset;
+            bool released = false;
+            for (float age = 0f; age < ContactReturnSeconds && ContactOwns(ticket); age += Time.deltaTime)
+            {
+                if (!released && age >= ContactReturnSeconds * .4f) { released = true; StageProxy?.Frames?.ContactReturn(); }
+                _motionOffset = Vector3.Lerp(from, Vector3.zero, EaseInOutQuad(age / ContactReturnSeconds));
+                ApplyTransforms();
+                yield return null;
+            }
+        }
+
+        private bool ContactOwns(int ticket) => this != null && IsContactMotion && _contactTicket == ticket;
+
+        public void EndContactMotion(int ticket)
+        {
+            if (!ContactOwns(ticket)) return;
+            IsContactMotion = IsPerformingMotion = false;
+            ++_contactTicket;
+            _motionOffset = Vector3.zero;
+            _lift = _tilt = 0f;
+            _alpha = 1f;
+            _squash = Vector2.one;
+            SetSortBoost(0);
+            _stageFigure?.Frames?.EndContact();
+            ApplyTransforms();
+        }
 
         /// <summary>카드 몸체의 월드 중심. 투사체의 출발점과 착탄점이다.</summary>
         public Vector3 CenterWorld => StageProxy != null ? StageProxy.ChestWorld : _body != null ? _body.position : transform.position;
@@ -432,6 +609,51 @@ namespace Entities.View
             return _portrait.transform.TransformPoint(local);
         }
 
+        /// <summary>명령 대상 표지가 피해야 하는 원화 전체와 실제 원소 HUD. 정렬 순서와 무관하다.</summary>
+        public List<(Rect rect, bool badge)> CommandMarkerAvoidanceRects(Camera camera)
+        {
+            var regions=new List<(Rect rect,bool badge)>();
+            if(camera==null) return regions;
+            if(StageProxy!=null) {
+                regions.Add((StageBoundsScreenRect(StageProxy.HeadWorldBounds,camera),false));
+                regions.Add((StageBoundsScreenRect(StageProxy.Lower.bounds,camera),false));
+            }
+            else if(_portrait!=null && _portrait.enabled) regions.Add((StageBoundsScreenRect(VisiblePortraitBounds(),camera),false));
+            void Badge(RectTransform rect) {
+                var points=new Vector3[4]; rect.GetWorldCorners(points);
+                Vector2 min=new(float.PositiveInfinity,float.PositiveInfinity),max=new(float.NegativeInfinity,float.NegativeInfinity);
+                foreach(var p in points) { Vector2 q=camera.WorldToScreenPoint(p); min=Vector2.Min(min,q); max=Vector2.Max(max,q); }
+                regions.Add((Rect.MinMaxRect(min.x,min.y,max.x,max.y),true));
+            }
+            if(StageProxy==null && _ultRoot!=null && _ultRoot.gameObject.activeInHierarchy) Badge(_ultRoot);
+            if(_ultMark!=null && _ultMark.isActiveAndEnabled) Badge(_ultMark.rectTransform);
+            foreach(var badge in _elementBadges) if(badge!=null && badge.isActiveAndEnabled) Badge(badge.rectTransform);
+            return regions;
+        }
+        // 명령 표지는 HP판의 가시 그림자까지 피한다. 기존 HUD의 그리기와 배치는 유지한다.
+        public Rect CommandMarkerHudScreenRect(Camera camera)
+        {
+            Rect hud=HudScreenRect(camera);
+            if(camera==null || StageProxy!=null || _bottomGlassShadow==null || !_bottomGlassShadow.activeInHierarchy) return hud;
+            var points=new Vector3[4];
+            ((RectTransform)_bottomGlassShadow.transform).GetWorldCorners(points);
+            foreach(var point in points) {
+                Vector2 p=camera.WorldToScreenPoint(point);
+                hud=Rect.MinMaxRect(Mathf.Min(hud.xMin,p.x),Mathf.Min(hud.yMin,p.y),Mathf.Max(hud.xMax,p.x),Mathf.Max(hud.yMax,p.y));
+            }
+            return hud;
+        }
+
+        // 명령 헤더도 전장 카드의 원소 글리프·유리 원화 자산을 공유한다.
+        public static Sprite CommandElementGlass => HudSprite("energy_orb_glass_bright", UIShapes.Disc(96, Color.white, .76f));
+        public static Sprite CommandElementGlyph(Unit unit) => UltimateGlyph(unit,ElementPalette.Parse(unit?.Element));
+        public Rect CommandPortraitSlotScreenRect(Camera camera)
+        {
+            // 카드 초상 칸의 고정 사각형. 원화 alpha 경계를 테두리로 오인하지 않는다.
+            Vector3 a=camera.WorldToScreenPoint(_body.TransformPoint(new Vector3(-_cardSize/2,-_cardSize/2,0)));
+            Vector3 b=camera.WorldToScreenPoint(_body.TransformPoint(new Vector3(_cardSize/2,_cardSize/2,0)));
+            return Rect.MinMaxRect(a.x,a.y,b.x,b.y);
+        }
         public Rect PortraitFocusScreenRect(Camera camera)
         {
             if (StageProxy != null) return StageBoundsScreenRect(StageProxy.HeadWorldBounds, camera);
@@ -553,6 +775,7 @@ namespace Entities.View
         {
             if (_resourceBadgeText == null)
             {
+                _formattedResourceBadge = null;
                 _resourceBadgeText = NewLabel("ResourceValue", FontStyles.Bold, TextAlignmentOptions.Center);
                 _resourceBadgeText.color = Color.white;
                 _resourceBadgeText.outlineColor = new Color(0.075f, 0.125f, 0.20f, 0.98f);
@@ -597,6 +820,7 @@ namespace Entities.View
 
         private void BuildHud()
         {
+            _formattedResourceBadge = null;
             var orbCanvasObject = new GameObject("OrbHud", typeof(RectTransform), typeof(Canvas));
             orbCanvasObject.transform.SetParent(_body, false);
             _orbCanvas = orbCanvasObject.GetComponent<Canvas>();
@@ -881,23 +1105,24 @@ namespace Entities.View
                 arrow.rectTransform.anchorMax = new Vector2(1f, 1f);
                 arrow.rectTransform.pivot = new Vector2(1f, 1f);
                 arrow.rectTransform.sizeDelta = new Vector2(DotSize * 0.43f, DotSize * 0.43f);
-                arrow.rectTransform.anchoredPosition = new Vector2(DotSize * 0.08f, DotSize * 0.08f);
+                arrow.rectTransform.anchoredPosition = new Vector2(DotSize * .18f, DotSize * .18f);
                 arrow.enabled = false;
                 _dotArrows[i] = arrow;
 
-                Image countBack = NewImage(back.transform, $"StatusCountBack{i}", new Color(0.075f, 0.125f, 0.20f, 0.86f));
-                countBack.sprite = UIShapes.Disc(48, Color.white);
+                Image countBack = NewImage(back.transform, $"StatusCountBack{i}", Color.white);
+                countBack.sprite = UIShapes.RoundedRect(3, new Color(.075f,.125f,.20f,.96f), new Color(.75f,.85f,.98f), 1);
+                countBack.type = Image.Type.Sliced;
                 countBack.rectTransform.anchorMin = new Vector2(1f, 0f);
                 countBack.rectTransform.anchorMax = new Vector2(1f, 0f);
                 countBack.rectTransform.pivot = new Vector2(1f, 0f);
                 countBack.rectTransform.sizeDelta = new Vector2(DotCountSize, DotCountSize);
-                countBack.rectTransform.anchoredPosition = new Vector2(DotCountSize * 0.24f, -DotCountSize * 0.18f);
+                countBack.rectTransform.anchoredPosition = new Vector2(3f, -3f);
                 countBack.enabled = false;
                 _dotCountBacks[i] = countBack;
 
                 Image count = NewImage(countBack.transform, $"StatusCount{i}", Color.white);
                 count.preserveAspect = true;
-                UIBuild.Stretch(count.rectTransform, DotCountSize * 0.22f, DotCountSize * 0.14f);
+                UIBuild.Stretch(count.rectTransform, 1.25f, 1.25f);
                 count.enabled = false;
                 _dotCounts[i] = count;
             }
@@ -1306,15 +1531,33 @@ namespace Entities.View
                     0f);
             }
             if (size.x <= 0.0001f || size.y <= 0.0001f) return;
-            float fit = _cardSize * PortraitFit;
+            // 심연의 공포의 넓은 결정·촉수만 카드 폭과 자기 원형 HUD 안쪽으로 피팅한다.
+            bool abyssHorror = _unit?.ID == 12071;
+            float fit = abyssHorror
+                ? Mathf.Min(_cardSize * .85f, BottomHudSize(_cardSize) * GlassWidth / CanvasWidth * .99f)
+                : _cardSize * PortraitFit;
             float scale = Mathf.Min(fit / size.x, fit / size.y);
             center *= scale;
             _portrait.transform.localScale = new Vector3(scale, scale, 1f);
             // 머리 장식이 큰 원화는 몸통이 HP판 아래에 묻히지 않도록 등록된 여백만큼 세운다.
             // 원화 자체·크기·카드/HUD·전투 좌표는 그대로이며, 반복 레이아웃에도 누적하지 않는다.
             float lift=Mathf.Clamp(VfxDefinitionCatalog.PortraitContact(sprite.name)?.presentationLiftInCards??0f,0f,.25f);
-            _portrait.transform.localPosition = new Vector3(-center.x, -center.y+lift*_cardSize, 0f);
+            float portraitY = -center.y + lift * _cardSize;
+            if (abyssHorror)
+            {
+                float panelTop = _cardSize * (.5f - GlassCenterY / CanvasWidth) +
+                    BottomHudSize(_cardSize) * (GlassCenterY - GlassTop) / CanvasWidth;
+                portraitY = panelTop - .13f * _cardSize - center.y + size.y * scale * .5f;
+            }
+            _portrait.transform.localPosition = new Vector3(-center.x - (abyssHorror ? .008f * _cardSize : 0f), portraitY, 0f);
             AlignPortraitGauge();
+        }
+
+        internal float CardNoticeTopScreenY(Camera camera)
+        {
+            var corners = new Vector3[4];
+            _ultRoot.GetWorldCorners(corners);
+            return camera.WorldToScreenPoint(corners[2]).y;
         }
 
         private void AlignPortraitGauge()
@@ -1768,7 +2011,7 @@ namespace Entities.View
                 _portrait.gameObject.SetActive(!IsHidden("portrait", "portrait_copy", "art", "art_copy"));
             if (_shadow != null) _shadow.enabled = !IsHidden("shadow", "ground_shadow");
             if (_auraGlow != null) _auraGlow.enabled = !IsHidden("aura", "foot_marker");
-            if (_orbCanvas != null) _orbCanvas.gameObject.SetActive(!IsHidden("orb"));
+            if (_orbCanvas != null) _orbCanvas.gameObject.SetActive(!IsStage && !IsHidden("orb"));
             bool panelHidden = IsHidden("panel", "bottom_panel");
             if (_bottomGlass != null) _bottomGlass.SetActive(_combatHud && !panelHidden);
             if (_bottomGlassShadow != null) _bottomGlassShadow.SetActive(_combatHud && !panelHidden);
@@ -1971,6 +2214,7 @@ namespace Entities.View
 
         public void Bind(Unit unit, bool combatHud)
         {
+            _formattedResourceBadge = null;
             if (!EnsureHudReady()) return;
             if (_stageHudActive && !ReferenceEquals(_unit, unit)) StageBattleHud.Current?.Freeze(_unit, _canvas);
             RestoreStageHud();
@@ -1986,6 +2230,8 @@ namespace Entities.View
             _facing = unit.IsEnemy ? -1 : 1;
             _lastHp = unit.HpCurr;
 
+            _nameLabel.color = new Color(.973f,.984f,1f,1f);
+            LayOutNameLabel(_cardSize,_compactHud);
             _nameLabel.text = unit.UnitName;
             _ringElementName = null;
             RefreshUltimateRingColor();
@@ -2002,6 +2248,7 @@ namespace Entities.View
             bool visible = _unit != null && _combatHud;
 
             // 대기석 카드는 전투 정보를 들지 않는다. 원화와 이름만 남는다.
+            _actionTrack.gameObject.SetActive(visible);
             _ultRoot.gameObject.SetActive(visible);
             _bottomGlass.SetActive(visible);
             _bottomGlassShadow.SetActive(visible && !IsStage);
@@ -2071,12 +2318,26 @@ namespace Entities.View
             _hpFill.color = _unit.IsEnemy
                 ? new Color(0.878f, 0.353f, 0.408f, 1f)
                 : new Color(0.29f, 0.86f, 0.94f, 1f);
-            _hpLabel.text = $"{Mathf.Max(0, _unit.HpCurr):N0}";
+            if (_formattedHp != _unit.HpCurr)
+            {
+                _formattedHp = _unit.HpCurr;
+                _hpLabel.text = $"{Mathf.Max(0, _unit.HpCurr):N0}";
+            }
             _hpLabel.transform.localScale = Vector3.one;
 
             RefreshUltimateRingColor();
-            string passiveResource = _unit.UltimateResourceType == BaseEnums.UltimateResourceType.Passive
-                ? _unit.CombatResourceIds.FirstOrDefault(id => _unit.GetCombatResourceMaximum(id) > 0) : null;
+            string passiveResource = null;
+            if (_unit.UltimateResourceType == BaseEnums.UltimateResourceType.Passive)
+            {
+                var resourceIds = _unit.CombatResourceIds;
+                for (int i = 0; i < resourceIds.Count; i++)
+                {
+                    string id = resourceIds[i];
+                    if (_unit.GetCombatResourceMaximum(id) <= 0) continue;
+                    passiveResource = id;
+                    break;
+                }
+            }
             float fill = passiveResource != null
                 ? Mathf.Clamp01(_unit.GetCombatResource(passiveResource) / (float)_unit.GetCombatResourceMaximum(passiveResource))
                 : _unit.ManaMax > 0 ? Mathf.Clamp01(_unit.ManaCurr / (float)_unit.ManaMax) : 0f;
@@ -2085,7 +2346,8 @@ namespace Entities.View
             _ultFill.fillAmount = fill;
             _ultFillLight.fillAmount = fill;
             _ultFillShade.fillAmount = fill;
-            RefreshUltimateReady(_unit.UltimateResourceType != BaseEnums.UltimateResourceType.Passive && fill >= 0.999f);
+            RefreshUltimateReady(_unit.CanCastUltimateCode());
+            RefreshManaThreshold();
 
             ActionScheduler scheduler = GameManager.Instance?.ActionScheduler;
             SetSpan(_actionFill.rectTransform, 0f, scheduler?.ActionProgress(_unit) ?? 0f);
@@ -2193,7 +2455,7 @@ namespace Entities.View
             string resource = BadgeResourceId(_unit);
             int max = treasure ? 8 : _combatHud && resource != null ? _unit.GetCombatResourceMaximum(resource) : 0;
             int current = treasure ? treasureCount : max > 0 ? _unit.GetCombatResource(resource) : 0;
-            bool visible = treasure || max > 0 && (_unit.ID is 2 or 7 or 67 or 82 or 121 || current > 0);
+            bool visible = treasure || max > 0 && (_unit.ID is 2 or 7 or 67 or 82 or 121 || current > 0 || IsStage);
             bool surya = _unit?.ID == 67;
             _resourceBadge.enabled = visible && !surya;
             if (_suryaResourcePlate != null) _suryaResourcePlate.enabled = visible && surya;
@@ -2202,11 +2464,19 @@ namespace Entities.View
             if (_strongShotText != null)
                 _strongShotText.enabled = _combatHud && _unit != null && _unit.ID == 67 && _unit.isActive &&
                     _unit.GetCombatResource(Codes.Passive.SuryaBeforeSunset.EmpoweredResourceId) > 0;
+            int souls = visible && _unit.ID == 121 ? _unit.GetPermanentStacks(Codes.Passive.AnubisSoulHarvest.SoulKey) : 0;
+            float soulFraction = visible && _unit.ID == 121 ? _unit.GetPermanentStackFraction(Codes.Passive.AnubisSoulHarvest.SoulKey) : 0f;
+            var badgeState = (visible, surya, _unit?.ID ?? 0, current, max, souls, soulFraction, IsStage);
+            bool textChanged = _formattedResourceBadge != badgeState;
+            _formattedResourceBadge = badgeState;
             if (!visible) return;
 
-            _resourceBadgeText.text = surya ? $"탄 {current}/{max}" : _unit.ID == 82 ? $"{Mathf.RoundToInt(current / (float)Mathf.Max(1,max)*100)}%"
-                : _unit.ID == 121 ? $"영혼 {_unit.GetPermanentStacks(Codes.Passive.AnubisSoulHarvest.SoulKey)+_unit.GetPermanentStackFraction(Codes.Passive.AnubisSoulHarvest.SoulKey):0.0}" : current.ToString();
-            _resourceBadge.rectTransform.sizeDelta = new Vector2(Mathf.Max(9.2f, 5.4f + _resourceBadgeText.text.Length * 3.8f), 7.2f);
+            if (textChanged)
+            {
+                _resourceBadgeText.text = surya ? IsStage ? current.ToString() : $"탄 {current}/{max}" : _unit.ID == 82 ? $"{Mathf.RoundToInt(current / (float)Mathf.Max(1,max)*100)}%"
+                    : _unit.ID == 121 ? $"영혼 {souls+soulFraction:0.0}" : current.ToString();
+                _resourceBadge.rectTransform.sizeDelta = new Vector2(Mathf.Max(9.2f, 5.4f + _resourceBadgeText.text.Length * 3.8f), 7.2f);
+            }
             float complete = current >= max ? 1f : 0f;
             _resourceBadge.color = Color.Lerp(
                 new Color(0.70f, 0.82f, 0.90f, 0.88f),
@@ -2262,6 +2532,15 @@ namespace Entities.View
         private void RefreshUltimateReady(bool ready)
         {
             _ultReady = ready;
+            _ultFill.enabled = true;
+            if (_unit?.ActiveStatuses.Any(StatusIcons.OdysseyCharge) == true)
+            {
+                _ultFill.enabled = _ultRearFill.enabled = _ultFillLight.enabled = false;
+                _ultFillShade.enabled = _ultGlass.enabled = _ultRearWave.enabled = _ultWave.enabled = false;
+                _ultOutline.color = StatusIcons.ChargeWarning;
+                _ultReadyRing.color = StatusIcons.ChargeWarning;
+                return;
+            }
             if (!ready)
             {
                 _ultMark.color = MarkIdle;
@@ -2296,21 +2575,24 @@ namespace Entities.View
                 {
                     UnitStatus status = statuses[i];
                     if (status == null) continue;
+                    int odysseyCount = StatusIcons.DisplayCount(status);
+                    if (odysseyCount == 0) continue;
+                    int stackCount = odysseyCount >= 0 ? odysseyCount : Mathf.Max(1, Codes.Passive.Reward.NewRewardCode.TachyonCount(status));
                     int slot = IndexOfLook(status);
                     if (slot >= 0)
                     {
-                        _dotStackCounts[slot]++;
+                        _dotStackCounts[slot] += stackCount;
                         continue;
                     }
                     _dotStatuses.Add(status);
-                    _dotStackCounts.Add(1);
+                    _dotStackCounts.Add(stackCount);
                 }
             }
 
             SortDotsByUrgency();
             ApplyGlassHeight(_dotStatuses.Count > 0);
 
-            int slots = IsStage ? 3 : Mathf.Clamp(_visibleDotSlots, 1, MaxDots);
+            int slots = IsStage ? _stageStatusSlots : Mathf.Clamp(_visibleDotSlots, 1, MaxDots);
             int iconCapacity = IsStage ? slots : _compactHud ? Mathf.Min(CompactStatusIconCount, slots - 1) : slots;
             bool overflow = _dotStatuses.Count > iconCapacity;
             int iconSlots = overflow && (IsStage || !_compactHud)
@@ -2325,8 +2607,10 @@ namespace Entities.View
                 _dotRims[i].enabled = has;
                 _dots[i].enabled = has;
                 _dotArrows[i].enabled = false;
-                _dotCountBacks[i].enabled = has && !isOverflow && _dotStackCounts[i] > 1;
-                _dotCounts[i].enabled = has && !isOverflow && _dotStackCounts[i] > 1;
+                bool showCount = has && !isOverflow && (_dotStackCounts[i] > 1 ||
+                    StatusIcons.DisplayCount(_dotStatuses[i]) > 0);
+                _dotCountBacks[i].enabled = showCount;
+                _dotCounts[i].enabled = showCount;
                 if (!has) continue;
 
                 _dotBacks[i].color = _compactHud
@@ -2360,7 +2644,10 @@ namespace Entities.View
                 _dotArrows[i].sprite = StatusIcons.Arrow(arrow);
                 _dotArrows[i].enabled = _dotArrows[i].sprite != null;
                 if (!_dotCounts[i].enabled) continue;
-                _dotCounts[i].sprite = StatusIcons.StackDigit(Mathf.Min(9, _dotStackCounts[i]));
+                _dotCounts[i].sprite = status.IsBattleRule ? StatusIcons.PixelStackDigit(_dotStackCounts[i], true) : StatusIcons.DisplayCount(status) >= 0 ||
+                    Codes.Passive.Reward.NewRewardCode.TachyonCount(status) > 0
+                    ? UIShapes.Digit(_dotStackCounts[i], Color.white)
+                    : StatusIcons.StackDigit(Mathf.Min(9, _dotStackCounts[i]));
                 _dotCounts[i].color = Color.white;
             }
         }
@@ -2393,7 +2680,12 @@ namespace Entities.View
             {
                 UnitStatus other = _dotStatuses[i];
                 if (string.Equals(other.Key, status.Key, StringComparison.Ordinal)) return i;
+                // 격랑·머리 수에 다른 상태의 개수를 합산하지 않는다.
+                if (StatusIcons.DisplayCount(status) >= 0 ||
+                    StatusIcons.DisplayCount(other) >= 0) continue;
                 (StatusGlyph otherGlyph, StatusArrow otherArrow) = StatusIcons.Resolve(other);
+                if (Codes.Passive.Reward.NewRewardCode.TachyonCount(status) > 0 ||
+                    Codes.Passive.Reward.NewRewardCode.TachyonCount(other) > 0) continue;
                 if (otherGlyph == glyph && otherArrow == arrow && StatusIcons.FrameKind(other) == frame) return i;
             }
             return -1;
@@ -2405,9 +2697,10 @@ namespace Entities.View
             {
                 UnitStatus status = _dotStatuses[i];
                 int count = _dotStackCounts[i];
-                int rank = Urgency(status);
+                int rank = StatusIcons.SortPriority(status);
                 int j = i - 1;
-                while (j >= 0 && Urgency(_dotStatuses[j]) > rank)
+                while (j >= 0 && (StatusIcons.SortPriority(_dotStatuses[j]) > rank ||
+                    (StatusIcons.SortPriority(_dotStatuses[j]) == rank && string.CompareOrdinal(_dotStatuses[j].Key, status.Key) > 0)))
                 {
                     _dotStatuses[j + 1] = _dotStatuses[j];
                     _dotStackCounts[j + 1] = _dotStackCounts[j];
@@ -2416,17 +2709,6 @@ namespace Entities.View
                 _dotStatuses[j + 1] = status;
                 _dotStackCounts[j + 1] = count;
             }
-        }
-
-        private static int Urgency(UnitStatus status)
-        {
-            return StatusIcons.FrameKind(status) switch
-            {
-                StatusFrameKind.Control => 0,
-                StatusFrameKind.Harmful => 1,
-                StatusFrameKind.Neutral => 2,
-                _ => 3,
-            };
         }
 
         // ══════════════════════════════════════════════════════
@@ -2652,6 +2934,26 @@ namespace Entities.View
         /// </summary>
         public IEnumerator Charge(Func<Vector3> targetCenter, Action<Vector3, Vector3> onImpact)
         {
+            if (IsStage)
+            {
+                IEnumerator Impact()
+                {
+                    Vector3 point = targetCenter();
+                    ResolveContactArrival();
+                    onImpact?.Invoke(point, (point - CenterWorld).normalized);
+                    StageProxy?.Frames?.ContactImpact();
+                    yield return new WaitForSeconds(ChargeHoldTime);
+                }
+                Vector3 Destination()
+                {
+                    Vector3 point = targetCenter();
+                    point.x += (_unit.IsEnemy ? 1f : -1f) * (ContactHalfWidth * 2f + StageFigure.BaseWorldHeight * .06f);
+                    point.y -= StageFigure.BaseWorldHeight * .4f;
+                    return point;
+                }
+                yield return CardMotion.ContactSequenceAt(_unit, Destination, Impact());
+                yield break;
+            }
             IsPerformingMotion = true;
             SetSortBoost(VfxSpace.FlyingCardSortingOrder);
 
@@ -2746,6 +3048,11 @@ namespace Entities.View
         /// </summary>
         public IEnumerator ShadowApproach(Func<Vector3> targetCenter)
         {
+            if (IsStage)
+            {
+                _shadowContactTicket = BeginContactMotion();
+                _contactArrived = true; // 그림자 프리셋은 자신의 고유 경로로 접점을 확정한다.
+            }
             IsPerformingMotion = true;
             SetSortBoost(VfxSpace.FlyingCardSortingOrder);
             Vector3 home = transform.parent != null ? transform.parent.position : transform.position;
@@ -2753,6 +3060,7 @@ namespace Entities.View
             const float meltTime = 0.16f;
             for (float age = 0f; age < meltTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 float t = EaseInOutQuad(age / meltTime);
                 _alpha = 1f - t;
                 _squash = new Vector2(1f + t * 0.10f, 1f - t * 0.66f);
@@ -2764,6 +3072,7 @@ namespace Entities.View
             const float travelTime = 0.24f;
             for (float age = 0f; age < travelTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 float t = Mathf.SmoothStep(0f, 1f, age / travelTime);
                 Vector3 direction = targetCenter() - home;
                 direction.z = 0f;
@@ -2778,6 +3087,7 @@ namespace Entities.View
             const float reformTime = 0.14f;
             for (float age = 0f; age < reformTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 float t = EaseOutCubic(age / reformTime);
                 _alpha = t;
                 _squash = new Vector2(1f - t * 0.04f, Mathf.Lerp(0.32f, 1f, t));
@@ -2787,14 +3097,17 @@ namespace Entities.View
             _alpha = 1f;
             _squash = Vector2.one;
             _lift = 0.18f;
+            if (IsStage) ContactArrivalFrame = Time.frameCount;
         }
 
         /// <summary>대상 앞에서 다시 녹아 원래 칸으로 미끄러진 뒤 복원한다.</summary>
         public IEnumerator ShadowReturn()
         {
+            if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
             const float meltTime = 0.11f;
             for (float age = 0f; age < meltTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 float t = EaseInOutQuad(age / meltTime);
                 _alpha = 1f - t;
                 _squash = new Vector2(1f + t * 0.08f, 1f - t * 0.62f);
@@ -2806,6 +3119,7 @@ namespace Entities.View
             const float travelTime = 0.20f;
             for (float age = 0f; age < travelTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 _motionOffset = Vector3.Lerp(from, Vector3.zero,
                     Mathf.SmoothStep(0f, 1f, age / travelTime));
                 _alpha = 0f;
@@ -2815,6 +3129,7 @@ namespace Entities.View
             const float reformTime = 0.15f;
             for (float age = 0f; age < reformTime; age += Time.deltaTime)
             {
+                if (IsStage && !ContactOwns(_shadowContactTicket)) yield break;
                 float t = EaseOutCubic(age / reformTime);
                 _alpha = t;
                 _squash = new Vector2(1f - t * 0.03f, Mathf.Lerp(0.34f, 1f, t));
@@ -2827,6 +3142,7 @@ namespace Entities.View
             _tilt = 0f;
             _lift = 0f;
             _squash = Vector2.one;
+            if (IsStage) EndContactMotion(_shadowContactTicket);
             SetSortBoost(0);
             IsPerformingMotion = false;
         }
@@ -2936,8 +3252,22 @@ namespace Entities.View
 
         private void LateUpdate()
         {
-            if (_body == null || !_body.gameObject.activeSelf) return;
+            if (IsContactMotion && (_unit == null || !_unit.isActive || !_unit.IsOnField || _unit.isControlled ||
+                (_contactWasCasting && !_unit.isCasting) || !IsStage ||
+                GameManager.Instance?.gameState != BaseEnums.GameState.RoundInProgress))
+                EndContactMotion(_contactTicket);
+            if (_body == null || !_body.gameObject.activeSelf)
+            {
+                if (IsStage && _stageHudStale) UpdateStageHud(force: true);
+                return;
+            }
             float dt = Time.deltaTime;
+            bool picked = DragAndDropManager.Instance?.IsDragging() == true && DragAndDropManager.Instance.DraggedUnit == _unit;
+            if (_dragPicked != picked)
+            {
+                _dragPicked = picked;
+                ApplySorting();
+            }
             float desired=_pointerPressed?.985f:_pointerHovered?1.008f:1f;
             _pointerScale=Mathf.Lerp(_pointerScale,desired,1f-Mathf.Exp(-Time.unscaledDeltaTime*(_pointerPressed?38f:22f)));
             AdvanceEntry(dt);
@@ -2950,6 +3280,7 @@ namespace Entities.View
             AdvanceHpDamageTrail(VfxTiming.ReadableDeltaTime);
             AdvanceActionGatePulse(VfxTiming.ReadableDeltaTime);
             ApplyBattleInformationLayout();
+            ApplyAlpha();
             if (_resourcePulseAge >= 0f)
             {
                 _resourcePulseAge += Time.deltaTime;
@@ -2960,12 +3291,110 @@ namespace Entities.View
                 _resourceBadgeText.transform.localScale = Vector3.one * (1f+.07f*_resourcePulseStrength*Mathf.Sin(t*Mathf.PI));
                 if (t >= 1f) _resourcePulseAge = -1f;
             }
-            if (IsStage) UpdateStageHud();
+            if (IsStage) UpdateStageHud(force: true);
+            else SnapCardCountPixels();
+            SnapOdysseyLifePixels();
+        }
+
+        private void SnapOdysseyLifePixels()
+        {
+            var camera=Camera.main;
+            if(camera==null) return;
+            for(int i=0;i<_dotStatuses.Count && i<MaxDots;i++)
+            {
+                if(_dotStatuses[i].Key != Codes.Restored.OdysseyEnemyTrait.LivesKey) continue;
+                var rect=_dots[i].rectTransform;
+                float unit=camera.orthographicSize*2f/Screen.height;
+                rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,.5f);
+                rect.sizeDelta=new Vector2(14f*unit/rect.lossyScale.x,14f*unit/rect.lossyScale.y);
+                rect.anchoredPosition=Vector2.zero;
+                Vector3 pixel=camera.WorldToScreenPoint(rect.position);
+                pixel.x=Mathf.Round(pixel.x); pixel.y=Mathf.Round(pixel.y);
+                rect.position=camera.ScreenToWorldPoint(pixel);
+            }
+        }
+
+        private void SnapCardCountPixels()
+        {
+            var camera = Camera.main;
+            if (camera == null) return;
+            for(int i=0;i<MaxDots;i++)
+            {
+                var image = _dotCounts[i];
+                if(image == null || !image.enabled || _dotStackCounts[i] < 0) continue;
+                image.sprite = StatusIcons.PixelStackDigit(_dotStackCounts[i], i < _dotStatuses.Count && _dotStatuses[i].IsBattleRule);
+                var rect = image.rectTransform;
+                float unit = camera.orthographicSize*2f/Screen.height;
+                rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);
+                rect.pivot=new Vector2(.5f,.5f);
+                rect.sizeDelta=new Vector2(image.sprite.rect.width*unit/rect.lossyScale.x,7f*unit/rect.lossyScale.y);
+                rect.anchoredPosition=Vector2.zero;
+                Vector3 pixel=camera.WorldToScreenPoint(rect.position);
+                pixel.x=Mathf.Round(pixel.x-image.sprite.rect.width*.5f)+image.sprite.rect.width*.5f;
+                pixel.y=Mathf.Round(pixel.y-3.5f)+3.5f;
+                rect.position=camera.ScreenToWorldPoint(pixel);
+            }
         }
 
         /// <summary>기존 적의 원화·하단 정보판 구조를 모든 진영에서 공통으로 사용한다.</summary>
         private void ApplyBattleInformationLayout()
         {
+            if (_unit != null && _unit.IsBench && _nameLabel != null)
+            {
+                _nameLabel.enabled = Cell.PlacementModeActive;
+                _nameLabel.text = _unit.UnitName;
+                if (_benchNewLabel == null)
+                {
+                    _benchNewLabel = NewLabel("BenchNew", FontStyles.Bold, TextAlignmentOptions.Center);
+                    _benchNewLabel.text = "NEW";
+                    _benchNewLabel.color = new Color(.30f,.12f,.02f);
+                    _benchNewLabel.outlineColor = Color.white;
+                    _benchNewLabel.outlineWidth = 0f;
+                    _benchNamePlate = VfxSpace.NewSprite(_body, "BenchNamePlate", UIShapes.RoundedRect(18,Color.white), new Color(.92f,.96f,1f,.93f),0,0);
+                    _benchNewPlate = VfxSpace.NewSprite(_body, "BenchNewPlate", UIShapes.RoundedRect(18,Color.white), new Color(1f,.89f,.65f,.97f),0,0);
+                    _benchNamePlate.drawMode = _benchNewPlate.drawMode = SpriteDrawMode.Sliced;
+                }
+                _benchNewLabel.enabled = Cell.PlacementModeActive && GameManager.Instance.IsNewRecruit(_unit);
+                PlaceLabel(_benchNewLabel, new Vector2(-_cardSize * .28f, _cardSize * .52f), new Vector2(_cardSize * .6f,_cardSize * .24f),_cardSize * 1.3f);
+                var badgeRenderer = _benchNewLabel.GetComponent<MeshRenderer>();
+                badgeRenderer.sortingLayerID = _nameLabel.renderer.sortingLayerID;
+                badgeRenderer.sortingOrder = _nameLabel.renderer.sortingOrder + 1;
+                _benchNamePlate.enabled = Cell.PlacementModeActive;
+                _benchNewPlate.enabled = _benchNewLabel.enabled;
+                _benchNamePlate.transform.localPosition = new Vector3(0f,-_cardSize*.60f,0f);
+                _benchNewPlate.transform.localPosition = new Vector3(-_cardSize*.28f,_cardSize*.52f,0f);
+                _benchNamePlate.size = new Vector2(_cardSize*.94f,_cardSize*.25f);
+                _benchNewPlate.size = new Vector2(_cardSize*.48f,_cardSize*.23f);
+                _benchNamePlate.sortingLayerID = _benchNewPlate.sortingLayerID = badgeRenderer.sortingLayerID;
+                _benchNamePlate.sortingOrder = _benchNewPlate.sortingOrder = _nameLabel.renderer.sortingOrder - 1;
+                PlaceLabel(_nameLabel, new Vector2(0f, -_cardSize * .60f), new Vector2(_cardSize * 1.5f, _cardSize * .26f), _cardSize * 1.65f);
+                _nameLabel.enableAutoSizing = false;
+                _nameLabel.color = new Color(.10f,.16f,.25f,1f);
+                _nameLabel.alignment = TextAlignmentOptions.Center;
+                _nameLabel.outlineColor = new Color(1f,1f,1f,.9f);
+                _nameLabel.outlineWidth = 0f;
+                bool benchVisible = Cell.PlacementModeActive;
+                _bottomGlass.SetActive(benchVisible);
+                _hpLabel.gameObject.SetActive(benchVisible);
+                _hpLabel.enabled = benchVisible;
+                _hpLabel.text = $"{Mathf.Max(0,_unit.HpCurr):N0}";
+                _hpFill.enabled = _unit.HpCurr > 0;
+                SetSpan(_hpFill.rectTransform,0f,_unit.HpMax > 0 ? Mathf.Clamp01((float)_unit.HpCurr/_unit.HpMax) : 0f);
+                _actionTrack.gameObject.SetActive(false);
+                _ultRoot.gameObject.SetActive(benchVisible);
+                _orbGroup.alpha = 1f;
+                RefreshUltimateRingColor();
+                _ultRearFill.enabled = _ultFillLight.enabled = _ultFillShade.enabled = false;
+                _ultGlass.enabled = _ultRearWave.enabled = _ultWave.enabled = false;
+                _ultReadyGlow.color = _ultReadyRing.color = Color.clear;
+                _ultFill.fillAmount = 0f;
+                _ultOutline.color = RingIdle;
+                return;
+            }
+            if (_benchNewLabel != null) _benchNewLabel.enabled = false;
+            if (_benchNamePlate != null) _benchNamePlate.enabled = false;
+            if (_benchNewPlate != null) _benchNewPlate.enabled = false;
+            if (_nameLabel != null) _nameLabel.enabled = false;
             if (_unit == null || !_combatHud) return;
             if (_orbGroup != null) _orbGroup.alpha = _alpha;
             if (_group != null) _group.alpha = _alpha;
@@ -3002,7 +3431,9 @@ namespace Entities.View
             float t = Mathf.Clamp01(_supportHudPulseAge / SupportHudPulseDuration);
             // 게이지 가로 폭은 유지한다. 폭까지 늘리면 카드 양옆으로 HP 선이 튀어나온다.
             float wave = Mathf.Sin(t * Mathf.PI);
-            _supportHudPulseTarget.localScale = new Vector3(1f,1f+.18f*wave,1f);
+            // Stage 상태 줄의18px 규격과 알약 크기는 유지하고 획득 색 강조만 쓴다.
+            bool stageChip=IsStage&&Array.IndexOf(_dotRims,_supportHudPulseImage)>=0;
+            _supportHudPulseTarget.localScale = stageChip?Vector3.one:new Vector3(1f,1f+.18f*wave,1f);
             if (_supportHudPulseImage != null)
                 _supportHudPulseImage.color = Color.Lerp(Color.Lerp(_supportHudPulseBaseColor,Color.white,.24f),_supportHudPulseBaseColor,t);
             if (t < 1f) return;
@@ -3059,10 +3490,12 @@ namespace Entities.View
             _compactHud = compact;
             _visibleDotSlots = compact ? CompactStatusIconCount + 1 : MaxDots;
 
-            float size = compact ? 8.6f * _hudPixelScale : DotSize;
-            float gap = compact ? size + 1.05f : DotGap;
+            float size = compact ? 8.6f * _hudPixelScale : 10f;
+            float gap = compact ? size + 6f * _hudPixelScale : DotGap;
             float top = DotTop;
-            float countSize = compact ? 5.5f * _hudPixelScale : DotCountSize;
+            // 상태 숫자 배지는 확대된 카드에서도 화면 13px를 유지한다.
+            float pixelsPerUnit = Camera.main != null ? Screen.height / (2f * Camera.main.orthographicSize) * _dotBacks[0].transform.lossyScale.x : 2f;
+            float countSize = 13f / Mathf.Max(.001f, pixelsPerUnit);
             float iconRatio = compact ? 0.74f : DotIconRatio;
             for (int i = 0; i < MaxDots; i++)
             {
@@ -3070,9 +3503,10 @@ namespace Entities.View
                 float inset = size * (1f - iconRatio) * 0.5f;
                 UIBuild.Stretch(_dots[i].rectTransform, inset, inset);
                 _dotArrows[i].rectTransform.sizeDelta = new Vector2(size * 0.43f, size * 0.43f);
-                _dotArrows[i].rectTransform.anchoredPosition = new Vector2(size * 0.08f, size * 0.08f);
+                _dotArrows[i].rectTransform.anchoredPosition = new Vector2(size * .18f, size * .18f);
                 _dotCountBacks[i].rectTransform.sizeDelta = new Vector2(countSize, countSize);
-                _dotCountBacks[i].rectTransform.anchoredPosition = new Vector2(countSize * 0.24f, -countSize * 0.18f);
+                UIBuild.Stretch(_dotCounts[i].rectTransform, countSize * (2.5f / 13f), countSize * (2.5f / 13f));
+                _dotCountBacks[i].rectTransform.anchoredPosition = new Vector2(countSize * .65f, -2f);
             }
 
             if (_cardSize > 0f)
@@ -3255,8 +3689,8 @@ namespace Entities.View
         private void ApplyAlpha()
         {
             float alive = _unit == null || (_unit.isActive && _unit.HpCurr > 0) ? 1f : InactiveAlpha;
-            float a = _alpha * alive;
-            if (Mathf.Approximately(a, _appliedAlpha)) return;
+            float a = _alpha * alive * (_dragPicked ? .30f : 1f);
+            // 배치 명판은 매 프레임 갱신되므로 부속 알파도 함께 적용한다.
             _appliedAlpha = a;
 
             SetAlpha(_portrait, a);
@@ -3268,6 +3702,9 @@ namespace Entities.View
             Color hpColor = _hpLabel.color;
             hpColor.a = a;
             _hpLabel.color = hpColor;
+            SetAlpha(_benchNamePlate, a * .93f);
+            SetAlpha(_benchNewPlate, a * .97f);
+            if (_benchNewLabel != null) { var c = _benchNewLabel.color; c.a = a; _benchNewLabel.color = c; }
         }
 
         private static void SetAlpha(SpriteRenderer renderer, float alpha)
@@ -3318,6 +3755,7 @@ namespace Entities.View
 
         private void ResetMotion()
         {
+            EndContactMotion(_contactTicket);
             _actionGatePulseAge = -1f;
             ActionGatePulseStrength = 0f;
             if (_actionGateRim != null) _actionGateRim.color = Color.clear;

@@ -47,11 +47,21 @@ namespace Managers.UI.Core
         }
 
         public static System.Collections.Generic.IReadOnlyList<UITooltip.Line> IdentityLines(Unit unit)
-            => new[]
+        {
+            var lines = new System.Collections.Generic.List<UITooltip.Line>
             {
                 new UITooltip.Line("원소", ElementName(unit.Element), Theme.UITheme.TextPrimary),
                 UITooltip.Line.Note(CardIntroduction(unit), Theme.UITheme.TextSecondary),
             };
+            if (unit.HasClasses)
+            {
+                lines.Add(new UITooltip.Line("클래스", unit.ClassSummary + (unit.IsRangedWeapon ? " · 원거리" : " · 근거리"), Theme.UITheme.TextPrimary));
+                if (unit.FeatSummary.Length > 0) lines.Add(new UITooltip.Line("재주", unit.FeatSummary, Theme.UITheme.Accent));
+            }
+            if (unit.ActiveUltimateCode != null)
+                lines.Add(UITooltip.Line.Note($"{unit.ActiveUltimateCode.CodeName} · 필요 마나 {unit.UltimateManaRequired}", Theme.UITheme.TextSecondary));
+            return lines;
+        }
 
         /// <summary>카드에는 긴 스킬 요약 대신 소개의 첫 문장만 보여 준다.</summary>
         public static string CardIntroduction(Unit unit)

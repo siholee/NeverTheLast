@@ -47,7 +47,7 @@ namespace Codes.Ultimate
                 foreach (Unit ally in AliveAllies())
                 {
                     if (!DirectAttack.CasterCanContinue(Caster, true)) break;
-                    ally.Heal(healing, Caster);
+                    ally.Heal(healing, Caster, ultimateCoefficient: true);
                     MarkEffectApplied();
                 }
                 AudioManager.PlayAction(Caster, SfxActionSlot.Ultimate, SfxCuePhase.Hit, CodeName);

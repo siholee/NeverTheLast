@@ -155,7 +155,7 @@ namespace Effects.Negative
             if (target == null || !target.isActive || turns <= 0) return false;
             if (immune)
             {
-                Debug.Log($"[{name}] {target.UnitName}은(는) 면역입니다.");
+                Debug.Log($"[{name}] {BaseClasses.KoreanParticle.With(target.UnitName, "은", "는")} 면역입니다.");
                 return false;
             }
 

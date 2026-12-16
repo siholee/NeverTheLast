@@ -1,6 +1,6 @@
 # 테세우스 · ID 21
 
-최종 갱신: **2026-11-04**
+최종 갱신: **2026-11-29**
 
 [아군 목록](../Detail_08_Confirmed_Characters.md) · [원소 반응](../Detail_16_Elements.md) · [효과 명중](../Detail_02_Combat.md)
 
@@ -48,4 +48,7 @@ Unlocked · Hydro · Greek · [Precision, Burst, Infusion]. 기존 ID를 재배�
 
 구현: Codes/TheseusCodes.cs · CodeFactory · 10_units/20_codes/30_synergies/95_sfx_cues/96_vfx.
 기존 구매 물 부품과 논리 SFX 큐를 연결한다. 전용 신규 원화·음성 생성은 없다.
+Stage의 일반 본타와 초월기는 대상 앞까지 이동해 베고 돌아온다. 표시 이동일 뿐 판정 태그는 비접촉을 유지하며, 전체 파장은 복귀 뒤 제자리에서 나간다.
 🔸 검증 필요: 여러 보상 예산·적 특방·레벨·파티에서의 장기 밸런스, 실제 모션의 최종 미술과 SFX 실청. 기술 검사 결과와 구분한다.
+
+2026-11-29: 시작 후보는 Locked, 조건 “획득 방법 준비 중”. 기존 플레이 기록이 있는 계정은 무알림 계정 해금 이관으로 보존한다. 명령형 키트 추가 없음. 🔸 검증 필요: 선택·해금·저장 회귀.

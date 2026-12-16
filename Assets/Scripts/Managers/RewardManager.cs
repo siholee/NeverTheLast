@@ -295,7 +295,7 @@ namespace Managers
             bool hasToughness = party.Any(hero => hero.ActivePassiveCodesResolved().Any(code => code is Codes.Passive.OrpheusCheatedDeath));
 
             return Codes.Base.RewardCodeCatalog.All()
-                .Where(entry => !entry.shopOnly)
+                .Where(entry => !entry.shopOnly && !entry.retired)
                 .Where(entry => Codes.Passive.Reward.RewardCodeFactory.IsImplemented(entry.id))
                 .Where(entry => entry.requiresAttackForm <= 0 || Combat.AttackForms.PartyHas(entry.requiresAttackForm))
                 .Where(entry => !entry.requiresGrowth || hasGrowth)
@@ -632,7 +632,7 @@ namespace Managers
             {
                 if (target == null || target.IsEnemy || target.IsSummon)
                 {
-                    Debug.LogWarning($"[보상] {reward.displayName}은(는) 받을 아군이 필요합니다.");
+                    Debug.LogWarning($"[보상] {BaseClasses.KoreanParticle.With(reward.displayName, "은", "는")} 받을 아군이 필요합니다.");
                     return false;
                 }
                 return target.TryGrantRewardCode(reward.codeId, overwriteCodeId);
@@ -653,17 +653,17 @@ namespace Managers
 
             if (reward.RequiresHealingTargetSelection && !IsValidHealingTarget(target))
             {
-                Debug.LogWarning($"[보상] {reward.displayName}은(는) 회복할 아군 대상이 필요합니다.");
+                Debug.LogWarning($"[보상] {BaseClasses.KoreanParticle.With(reward.displayName, "은", "는")} 회복할 아군 대상이 필요합니다.");
                 return false;
             }
             if (reward.RequiresReviveTargetSelection && !IsValidReviveTarget(target))
             {
-                Debug.LogWarning($"[보상] {reward.displayName}은(는) 되살릴 아군 대상이 필요합니다.");
+                Debug.LogWarning($"[보상] {BaseClasses.KoreanParticle.With(reward.displayName, "은", "는")} 되살릴 아군 대상이 필요합니다.");
                 return false;
             }
             if (reward.RequiresLevelTargetSelection && !IsValidLevelTarget(target))
             {
-                Debug.LogWarning($"[보상] {reward.displayName}은(는) 레벨을 올릴 아군 대상이 필요합니다.");
+                Debug.LogWarning($"[보상] {BaseClasses.KoreanParticle.With(reward.displayName, "은", "는")} 레벨을 올릴 아군 대상이 필요합니다.");
                 return false;
             }
 

@@ -78,7 +78,7 @@ namespace Effects.Vfx
             if (stageOrder.HasValue) ghost.sortingOrder = stageOrder.Value;
             ghost.flipX = flip;
             ghost.transform.position=point;ghost.transform.localScale=scale;
-            VfxRunner.Run(Fade(ghost,tint,clone.GetInstanceID(),point));
+            VfxRunner.Run(Fade(ghost,tint,EntityId.ToULong(clone.GetEntityId()),point));
             float c=VfxSpace.CardSize;
             // 작은 종이 조각만 규칙적으로 흩어 전투 난수열을 건드리지 않는다.
             for(int i=0;i<5;i++)
@@ -89,7 +89,7 @@ namespace Effects.Vfx
                     new Vector2(.018f,.05f)*c,.26f,angle,fadeOutFrom:.1f,sortingLayer:layer,order:VfxSpace.OverlaySortingOrder+20);
             }
             AudioManager.PlayCue("uchi.depart.resolve");
-            Trace("clone_depart_start", clone.GetInstanceID(), point);
+            Trace("clone_depart_start", EntityId.ToULong(clone.GetEntityId()), point);
         }
 
         private static Sprite Paper()
@@ -112,7 +112,7 @@ namespace Effects.Vfx
             return _paper;
         }
 
-        private static IEnumerator Fade(SpriteRenderer ghost,Color color, int instanceId, Vector3 point)
+        private static IEnumerator Fade(SpriteRenderer ghost,Color color, ulong instanceId, Vector3 point)
         {
             for(float t=0f;t<.26f;t+=Time.deltaTime)
             {
@@ -123,7 +123,7 @@ namespace Effects.Vfx
             if(ghost!=null)UnityEngine.Object.Destroy(ghost.gameObject);
             Trace("clone_depart_end", instanceId, point);
         }
-        private static void Trace(string tag, int instanceId, Vector3 point)
+        private static void Trace(string tag, ulong instanceId, Vector3 point)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             Core.VerifyEvents.Raise(FormattableString.Invariant($"{tag}|{instanceId}|{point.x:F5}|{point.y:F5}"));

@@ -23,6 +23,7 @@ namespace Combat
             if (enemy == null || !enemy.IsOnField || !enemy.IsEnemy) return;
             enemy.Invoke(BaseEnums.UnitEventType.OnRoundStart, new EventContext(enemy));
             EnemyCombatBudget.Apply(enemy);
+            Managers.GameManager.Instance?.ActionScheduler?.Enrage.Apply(enemy);
         }
 
         public static void End(IEnumerable<Unit> heroes, IEnumerable<Unit> enemies)

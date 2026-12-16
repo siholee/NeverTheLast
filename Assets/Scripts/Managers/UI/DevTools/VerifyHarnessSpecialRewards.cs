@@ -288,7 +288,7 @@ namespace Managers.UI.DevTools
                 {
                     yield return Special(surya);
                     var hits=log.Incoming.Where(x=>Primary(x,surya)).ToList();
-                    Check("수리야 미표식 전체 조준140%",hits.Count==AliveEnemies().Count && hits.All(x=>x.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*1.4f) && !x.AppliesElement));
+                    Check("수리야 미표식 전체 조준180%",hits.Count==AliveEnemies().Count && hits.All(x=>x.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*1.8f) && !x.AppliesElement));
                     Check("조준 성공 표식1",AliveEnemies().All(x=>passive.Marks(x)==1));
                     Check("특수는 일반 턴·마나 미생성",turn==surya.TurnCount && mana==surya.ManaCurr);
                 }
@@ -296,7 +296,7 @@ namespace Managers.UI.DevTools
                 {
                     yield return Special(surya);
                     var hits=log.Incoming.Where(x=>Primary(x,surya)).ToList();
-                    Check("표식 종언탄600%·방어25%무시",hits.Count==AliveEnemies().Count && hits.All(x=>x.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*6f) && Near(x.DefenseStatMultiplier,.75f) && x.AppliesElement));
+                    Check("표식 종언탄750%·방어25%무시",hits.Count==AliveEnemies().Count && hits.All(x=>x.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*7.5f) && Near(x.DefenseStatMultiplier,.75f) && x.AppliesElement));
                     Check("특수는 표식 보존",AliveEnemies().All(x=>passive.Marks(x)==1));
                 }
                 Unit selected=null;
@@ -310,7 +310,7 @@ namespace Managers.UI.DevTools
                 {
                     yield return NordAction(surya,ActionScheduler.ActionKind.Normal,sch=>sch.AdvanceAction(surya,1));
                     var hit=log.Incoming.First(x=>Primary(x,surya));
-                    Check("일반 종언탄600%·표식소모",hit.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*6f) && hit.AppliesElement && passive.Marks(selected)==0);
+                    Check("일반 종언탄750%·표식소모",hit.Damage==Mathf.RoundToInt(surya.StatValue(StatType.Attack)*7.5f) && hit.AppliesElement && passive.Marks(selected)==0);
                 }
                 using(var log=new YvRecorder())
                 {
@@ -552,7 +552,7 @@ namespace Managers.UI.DevTools
             }
             var pool = RewardManager.Instance.BuildCodePool();
             Check("데이터 DTO·후보 조건 연결", RewardCodeCatalog.Find(917).requiresSpecialGate && RewardCodeCatalog.Find(765).requiresSpecialAction && !RewardCodeCatalog.Find(766).requiresSpecialAction);
-            Check("전체 코드 수210", RewardCodeCatalog.All().Count()==210);
+            Check("전체 코드 수294", RewardCodeCatalog.All().Count()==294);
             foreach (int id in SpecialElementRewardCode.Ids)
                 Check("등록·추첨·상점 " + id, RewardCodeFactory.IsImplemented(id) && RewardCodeCatalog.Find(id).shopFixed && pool.Any(r => r.codeId == id));
             Check("개시·참여 능력 분리", SpecialAction.CanOpen(indra) && !SpecialAction.CanOpen(yama) && SpecialAction.CanUse(yama));
@@ -573,12 +573,12 @@ namespace Managers.UI.DevTools
             Check("개전 마나25%·전원 보호막", initialMana == Mathf.RoundToInt(indra.ManaMax * .25f) && initialShield == Mathf.RoundToInt(indra.StatValue(StatType.Defense)) * 2, initialMana + "/" + initialShield);
             YvCode(indra, 666).CastCode(); YvCode(indra, 767).CastCode();
             Check("개전 재시전 중복 방지", indra.ManaCurr == initialMana && chandra.ShieldCurr == initialShield);
-            Equip(indra); Equip(yama, 765, 663, 513);
+            Equip(indra); Equip(yama, 765, 663);
             foreach (Unit ally in AliveAllies()) { ally.RemoveShield(ally.ShieldCurr); ally.ModifyHp(ally.HpMax / 2); }
             hp = chandra.HpCurr;
             yield return NordAction(yama, ActionScheduler.ActionKind.Special, s => s.EnqueueSpecial(yama, "special_reward_test", "특수 보상", () => { }));
             int shield = chandra.ShieldCurr;
-            Check("특수 회복·방어력 보호막·망루", chandra.HpCurr - hp == Mathf.RoundToInt(chandra.HpMax * .04f) && shield > 0 && yama.ShieldCurr > shield);
+            Check("특수 회복·방어력 보호막", chandra.HpCurr - hp == Mathf.RoundToInt(chandra.HpMax * .04f) && shield > 0 && yama.ShieldCurr == shield);
             var bad = BuffStatus.Create(99894,"special_bad","저항 검사",enemy,chandra,new StatModifierEffect(StatType.Defense,-.1f,true),duration:2,category:StatusCategory.Negative);
             bad.SkipEffectHitRoll = true; chandra.AddStatus(bad);
             bool resisted = !bad.ApplicationSucceeded;

@@ -1,3 +1,4 @@
+using Helpers;
 using System.Collections.Generic;
 using BaseClasses;
 using Effects.Base;
@@ -22,7 +23,7 @@ namespace Effects.Negative
 
         public override void OnApply()
         {
-            Debug.Log($"[DOT] {Target.UnitName}에게 지속 피해 효과 적용 (계수: {Coefficient}%)");
+            DevLog.Log($"[DOT] {Target.UnitName}에게 지속 피해 효과 적용 (계수: {Coefficient}%)");
         }
 
         /// <summary>
@@ -56,7 +57,7 @@ namespace Effects.Negative
         
         public override void OnRemove()
         {
-            Debug.Log($"[DOT] {Target.UnitName}에게서 지속 피해 효과 제거");
+            DevLog.Log($"[DOT] {Target.UnitName}에게서 지속 피해 효과 제거");
         }
     }
 }

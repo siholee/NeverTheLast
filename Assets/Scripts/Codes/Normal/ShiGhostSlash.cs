@@ -16,7 +16,7 @@ namespace Codes.Normal
     {
         public override int AttackForm => DamageTag.Slash;
 
-        public const float AttackRatio = 3f;
+        public const float AttackRatio = 3.3f;
 
         public enum SpecialSource
         {
@@ -103,7 +103,7 @@ namespace Codes.Normal
                         new EventContext(Caster, target, context));
                     OnAttackResolved(target, context);
                 }
-                bool killed = !target.isActive || target.HpCurr <= 0 || context.ToughnessBroken;
+                bool killed = !target.isActive || target.HpCurr <= 0 || context.ToughnessBroken || context.LifeLost;
                 SlashResolved?.Invoke(target, source, killed);
             }, context.IsCrit ? 1.16f : 1f);
 

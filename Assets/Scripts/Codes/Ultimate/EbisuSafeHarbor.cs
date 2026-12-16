@@ -25,7 +25,7 @@ namespace Codes.Ultimate
         {
             if (!Combat.DirectAttack.CasterCanContinue(Caster, true)) yield break;
             Effects.Vfx.PurchasedArcherFx.RosterPreparation(Caster,Caster);
-            Caster.Heal(Mathf.RoundToInt(Caster.HpMax * HealRatio), Caster);
+            Caster.Heal(Mathf.RoundToInt(Caster.HpMax * HealRatio), Caster, ultimateCoefficient: true);
             var grid = GridManager.Instance;
             var allies = grid.heroList.Concat(grid.enemyList).Concat(grid.summonList)
                 .Where(unit => unit != null && unit.isActive && unit.IsOnField && unit.IsEnemy == Caster.IsEnemy).Distinct().ToList();

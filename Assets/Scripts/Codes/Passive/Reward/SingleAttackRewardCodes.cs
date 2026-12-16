@@ -41,8 +41,9 @@ namespace Codes.Passive.Reward
             _spentMana = _haste = _executionKills = 0; _refunded = _consuming = false;
             AddStatus(Caster, new HolderEffect(this), category: StatusCategory.Neutral);
             if (RewardId is 661 or 758) Auras.Add(this);
-            if (RewardId is 759 or 762 or 835 or 914 or 915 or 916) Unit.AnyDamageDealt += Damaged;
-            if (RewardId is 762 or 916) Unit.AnyUnitDied += Died;
+            if (RewardId is 759 or 762 or 835 or 914 or 915) Unit.AnyDamageDealt += Damaged;
+            if (RewardId == 762) Unit.AnyUnitDied += Died;
+            if (RewardId == 916) Toughness.LifeEnded += LifeEnded;
             if (RewardId == 761) Unit.AnyNegativeStatusGranted += Debuffed;
             if (RewardId == 916) Unit.AnyUltimateManaSpent += Spent;
             if (RewardId is 834 or 915) Caster.AddListener<EventContext>(UnitEventType.OnNormalActionResolved, NormalResolved);
@@ -52,6 +53,7 @@ namespace Codes.Passive.Reward
         {
             Auras.Remove(this);
             Unit.AnyDamageDealt -= Damaged; Unit.AnyUnitDied -= Died;
+            Toughness.LifeEnded -= LifeEnded;
             Unit.AnyNegativeStatusGranted -= Debuffed; Unit.AnyUltimateManaSpent -= Spent;
             Caster?.RemoveListener<EventContext>(UnitEventType.OnNormalActionResolved, NormalResolved);
             Caster?.RemoveListener<EventContext>(UnitEventType.OnAfterDamageTaken, AfterDamage);
@@ -61,15 +63,15 @@ namespace Codes.Passive.Reward
         {
             if (!Working) return;
             if (RewardId == 834) { _haste++; Caster.RefreshAttributes(); }
-            if (RewardId == 915 && Scheduler?.ExecutingUnit == Caster && _singleAction == Scheduler.CurrentActionId)
-                Caster.RecoverMana(Unit.ManaPerNormalAction / 2);
+            if (RewardId == 915 && Caster.IsResolvingScheduledNormalAction && _singleAction == Scheduler.CurrentActionId)
+                Caster.RecoverMana(Caster.OwnNormalActionMana / 2);
         }
         private void Damaged(DamageResolvedContext hit)
         {
             if (!Working || hit?.Target == null || hit.Attacker != Caster || hit.Target.IsEnemy == Caster.IsEnemy ||
                 hit.DamageContext == null || hit.DamageContext.IsSharedDamage || hit.DamageDealt <= 0) return;
             Unit target = hit.Target; var context = hit.DamageContext;
-            if (target.HpCurr <= 0) _fatal[target] = context;
+            if (RewardId == 762 && target.HpCurr <= 0) _fatal[target] = context;
             if (SingleNormal(context))
             {
                 if (Scheduler?.ExecutingUnit == Caster) _singleAction = Scheduler.CurrentActionId;
@@ -92,11 +94,18 @@ namespace Codes.Passive.Reward
             {
                 if (RewardId == 762 && hit.IsExecution && _executionKills < 5)
                 { _executionKills++; GameManager.Instance?.AddBattleGoldBonus(.10f); }
-                if (RewardId == 916 && !_refunded && _spentMana > 0 && _spentAction == Scheduler?.CurrentActionId &&
-                    hit.HasTag(DamageTag.UltAttack) && !hit.IsDamageOverTime)
-                { _refunded = true; Caster.AddUltimateResource(Mathf.RoundToInt(_spentMana * .30f)); }
             }
             if (target != null) _fatal.Remove(target);
+        }
+        private void LifeEnded(CombatDefeatContext defeat)
+        {
+            var hit = defeat.DmgCtx;
+            if (!Working || defeat.Grantee != Caster || defeat.Grantor.IsSummon || defeat.Grantor.IsEnemy == Caster.IsEnemy ||
+                _refunded || _spentMana <= 0 || _spentAction != Scheduler?.CurrentActionId ||
+                hit == null || hit.ResolvedDamage <= 0 || hit.IsDamageOverTime || hit.IsSharedDamage ||
+                !hit.HasTag(DamageTag.UltAttack)) return;
+            _refunded = true;
+            Caster.AddUltimateResource(Mathf.RoundToInt(_spentMana * .30f));
         }
         private bool Consume()
         {

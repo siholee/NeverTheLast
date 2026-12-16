@@ -28,6 +28,7 @@ namespace Core
         public float timeoutSeconds = 30f;
         public int captureWidth = 1920;
         public int captureHeight = 1080;
+        public string captureDirectory;
         // 출시 UI 캡처에서도 테스트 런의 저장 격리는 유지한다.
         public bool hideDebugBanner;
         public bool freshLineupPerScenario;
@@ -44,6 +45,8 @@ namespace Core
         public string name;
         public int stage;
         public int partyLevel;
+        public bool enforceCycleLimit;
+        public string enrageJson;
         public float captureSeconds;
         public int everyFrames;
         public float warmupSeconds;
@@ -73,6 +76,13 @@ namespace Core
         public int vfxThemeId;
         // 대량 연결 검사는 실제 행동/사건만 기록한다. 이 결과에 미술 판정을 붙이지 않는다.
         public bool vfxMechanicsOnly;
+        // 편성·전선 비교: 실제 전투를 같은 성장/보상 예산과 시드 묶음으로 반복한다.
+        public string balanceLabel;
+        public string balanceBuildVariant;
+        public int[] balanceStages = Array.Empty<int>();
+        public int[] balanceSeeds = Array.Empty<int>();
+        public bool balanceNeutralJapan;
+        public bool balanceNoRewardCodes;
         // 캐릭터 전용 부품은 실제 시전자와 아군 지원 대상으로 검수한다. 0은 기본 편성.
         public int vfxCasterAllyId;
         public int vfxTargetAllyId;
@@ -160,8 +170,8 @@ namespace Core
         public string partId;
         public string phase;
         public int slotIndex;
-        public int casterInstanceId;
-        public int targetInstanceId;
+        public ulong casterInstanceId;
+        public ulong targetInstanceId;
         public string caster;
         public string target;
         public float screenX;
@@ -180,7 +190,7 @@ namespace Core
         public string scenario;
         public float realtime;
         public int frame;
-        public int instanceId;
+        public ulong instanceId;
         public float worldX;
         public float worldY;
         public string unit;
@@ -196,7 +206,7 @@ namespace Core
         public string scenario;
         public float realtime;
         public int frame;
-        public int groupId;
+        public ulong groupId;
         public string element;
         public string text;
         public float xMin;

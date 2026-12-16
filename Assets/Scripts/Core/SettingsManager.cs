@@ -16,6 +16,8 @@ namespace Core
     {
         public static SettingsManager Instance { get; private set; }
 
+        public bool AutoBattle { get; set; }
+
         private const string KeyMusic = "NTL_MusicVol";
         private const string KeySfx   = "NTL_SfxVol";
         private const string KeyTextScale = "NTL_TextScale";
@@ -152,8 +154,17 @@ namespace Core
             }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 실제 UI 토글을 검사할 때 일반 설정 저장소에는 쓰지 않는다.
+        internal bool DebugSuppressSettingsSave;
+        internal int DebugSuppressedSettingsSaves;
+#endif
         public void SaveSettings()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugSuppressSettingsSave) { DebugSuppressedSettingsSaves++; return; }
+#endif
+            PlayerPrefs.SetInt("NTL_AutoBattle", AutoBattle ? 1 : 0);
             PlayerPrefs.SetFloat(KeyMusic, _musicVolume);
             PlayerPrefs.SetFloat(KeySfx,   _sfxVolume);
             PlayerPrefs.SetInt(KeyTextScale, _textScaleIndex);
@@ -168,6 +179,7 @@ namespace Core
 
         public void LoadSettings()
         {
+            AutoBattle = PlayerPrefs.GetInt("NTL_AutoBattle", 0) != 0;
             _musicVolume = PlayerPrefs.GetFloat(KeyMusic, 1f);
             _sfxVolume   = PlayerPrefs.GetFloat(KeySfx,   1f);
             _textScaleIndex = Mathf.Clamp(PlayerPrefs.GetInt(KeyTextScale, 0), 0, TextScaleSteps.Length - 1);
@@ -278,6 +290,9 @@ namespace Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // 검증 실행의 무음은 설정 로딩·음량 적용 뒤에도 유지한다. 저장 음량은 변경하지 않는다.
             bool verificationMuted = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--ntl-verify-silent") >= 0;
+#if UNITY_EDITOR
+            verificationMuted |= !string.IsNullOrWhiteSpace(UnityEditor.SessionState.GetString(VerifyHarnessSession.RequestJsonKey, ""));
+#endif
             AudioListener.volume = verificationMuted ? 0f : 1f;
 #else
             AudioListener.volume = 1f;

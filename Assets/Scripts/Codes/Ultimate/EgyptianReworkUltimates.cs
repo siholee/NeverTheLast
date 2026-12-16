@@ -38,7 +38,7 @@ namespace Codes.Ultimate
             yield return EgyptianReworkFx.Chant(Caster,true,true);
             if(Caster==null||!Caster.IsOnField||Caster.isControlled)yield break;
             foreach(var enemy in AliveEnemies())ActionDot.Apply(Caster,enemy,ActionDotKind.Bleed);
-            Caster.Heal(Mathf.RoundToInt(Caster.HpMax*.12f),Caster);
+            Caster.Heal(Mathf.RoundToInt(Caster.HpMax*.12f),Caster, ultimateCoefficient: true);
             Caster.ActivePassiveCodes.OfType<SetDesertBlood>().FirstOrDefault()?.ResetBudget();
             AudioManager.PlayAction(Caster,SfxActionSlot.Ultimate,SfxCuePhase.Hit,CodeName);MarkEffectApplied();
         }

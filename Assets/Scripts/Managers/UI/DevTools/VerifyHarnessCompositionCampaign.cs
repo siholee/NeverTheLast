@@ -36,10 +36,13 @@ namespace Managers.UI.DevTools
         {
             public string run, team, category, stageKind, enemies, reason, party, damage, formation;
             public int attempt, seed, stage, theme, turns, survivors;
-            public float av, cycles, meanLevel;
+            public int earlyThreatMetricsVersion, allyDeaths, partyHpEnd, partyHpMaxEnd;
+            public float av, cycles, meanLevel, cycleLimitAv;
             public bool won;
             public long partyDamage, damageTaken, effectiveHealing, shielding;
             public int actions, gold, food;
+            public int enrageMaxStacks, allyDotApplications;
+            public float enrageFirstAv = -1;
         }
         [Serializable] private sealed class CampaignRewardRejection
         { public string team, reward; public int attempt, stage, code, target; }
@@ -51,12 +54,16 @@ namespace Managers.UI.DevTools
             public float wallSeconds;
         }
         private void CampaignWrite(string name, object value)
-            => File.AppendAllText(Path.Combine(_requestDirectory, name + ".jsonl"), JsonUtility.ToJson(value) + Environment.NewLine);
+            => File.AppendAllText(Path.Combine(_requestDirectory, name + ".jsonl"), System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(value), "\"enrageFirstAv\":-1(?:[.]0+)?(?=[,}])", "\"enrageFirstAv\":null") + Environment.NewLine);
 
         private CampaignCatalog CampaignBuildCatalog()
         {
             CampaignLineups.Clear();
             var data = GameManager.Instance.dataManager.FetchSynergyDataList();
+            var heldIds = GameManager.Instance.unitDataList.units.Where(unit => !unit.enabled).Select(unit => unit.id).ToHashSet();
+            bool IsExcluded(CampaignSpec spec) => spec.ids.Any(heldIds.Contains) ||
+                spec.key is "intent_06" or "intent_11" or "intent_bastet_astolfo" ||
+                spec.name is "수호령의 소환 전열" or "바스테트 경호 편성" or "바스테트 경호 · 아스톨포";
             var catalog = new CampaignCatalog();
             var keys = new Dictionary<string, CampaignSpec>();
             void Add(string alias, string name, IEnumerable<int> members, Dictionary<int, string> rows = null)
@@ -136,7 +143,8 @@ namespace Managers.UI.DevTools
             Add("점검/잔_세이후열", "잔 반격 · 세이 후열", new[] { 1, 7, 122, 162, 160 },
                 new Dictionary<int, string> { [1] = "Rear", [7] = "Front", [122] = "Rear", [162] = "Rear", [160] = "Rear" });
             // 생성 순서로 매긴 기존 키는 보존한다. 제외 편성의 번호는 재사용하지 않는다.
-            foreach (var retired in catalog.teams.Where(spec => (spec.ids.Contains(180) && spec.ids.Contains(125) && spec.ids.Contains(121)) ||
+            foreach (var retired in catalog.teams.Where(spec => IsExcluded(spec) ||
+                         (spec.ids.Contains(180) && spec.ids.Contains(125) && spec.ids.Contains(121)) ||
                          (Array.IndexOf(spec.ids, 7) is int jean && jean >= 0 && spec.xs[jean] == -1 &&
                           Array.IndexOf(spec.ids, 1) is int sei && sei >= 0 && spec.xs[sei] == -1)).ToList())
             {
@@ -156,13 +164,15 @@ namespace Managers.UI.DevTools
                 var study = JsonUtility.FromJson<CampaignCatalog>(File.ReadAllText(studyPath));
                 foreach (var spec in study.teams)
                 {
-                    if (!spec.key.StartsWith("intent_", StringComparison.Ordinal) || spec.ids.Length != 5 ||
-                        spec.ids.Distinct().Count() != 5 || spec.xs.Length != 5 || spec.ys.Length != 5 ||
+                    int memberCount = spec.ids?.Length ?? 0;
+                    if (string.IsNullOrEmpty(spec.key) || !spec.key.StartsWith("intent_", StringComparison.Ordinal) || memberCount is < 1 or > 5 ||
+                        spec.ids.Distinct().Count() != memberCount || spec.xs?.Length != memberCount || spec.ys?.Length != memberCount ||
                         spec.ids.Any(id => !data.units.Any(unit => unit.id == id)) ||
-                        Enumerable.Range(0, 5).Any(i => spec.xs[i] is not (-1 or -2) || spec.ys[i] < 1 || spec.ys[i] > 4) ||
-                        Enumerable.Range(0, 5).Select(i => (spec.xs[i], spec.ys[i])).Distinct().Count() != 5 ||
+                        Enumerable.Range(0, memberCount).Any(i => spec.xs[i] is not (-1 or -2) || spec.ys[i] < 1 || spec.ys[i] > 4) ||
+                        Enumerable.Range(0, memberCount).Select(i => (spec.xs[i], spec.ys[i])).Distinct().Count() != memberCount ||
                         CampaignLineups.ContainsKey(spec.key))
                         throw new InvalidOperationException("의도별 비교 편성 입력 오류: " + spec.key);
+                    if (IsExcluded(spec)) continue;
                     catalog.teams.Add(spec); CampaignLineups.Add(spec.key, spec);
                 }
             }
@@ -203,11 +213,39 @@ namespace Managers.UI.DevTools
             return B48Build(unit, unit.ID == 121 ? "tank" : "baseline");
         }
         private static bool _campaignInventoryAware;
+        private const int OpeningShieldCodeId = 739;
+        private const float OpeningShieldPriority = 200f;
+        // 쓰러진 아군도 준비 중 교환 후보가 되므로 마지막 필드 ID로 세이를 식별한다.
+        private static bool IsOpeningShieldHolder(Unit unit)
+            => unit != null && (unit.ID > 0 ? unit.ID : unit.LastActiveId) == SeiId;
+
         // 전투 중 사망·부활과 무관한 런 시작 편성의 개시 능력. 종료 시 해제한다.
         private static bool? _campaignGateRoster;
+        // 21_code_guide.yaml을 그대로 따르는 선택. 현재 구간의 추천을 다른 구간의 추천보다 먼저 고른다.
+        private static bool _campaignCodeGuide;
+        private static float? CampaignGuideValue(Unit unit, int id)
+        {
+            int unitId = unit.ID > 0 ? unit.ID : unit.LastActiveId;
+            if (id <= 0 || CodeGuideCatalog.Find(unitId) == null) return null;
+            float score = 8 + RewardCodeCatalog.TierOf(id) * 5;
+            if (CodeGuideCatalog.TryMatch(unitId, id, out CodeGuideCatalog.Phase phase, out _))
+                return score + (phase == CodeGuideCatalog.PhaseOfStage(GameManager.Instance.RoundManager.Stage) ? 35 : 20);
+            var tags = RewardCodeCatalog.TagsOf(id);
+            var roles = SynergyCatalog.UnitOf(unit.ID)?.roles ?? new List<string>();
+            if (tags.Contains("Healing") && !roles.Contains("HEAL")) return 2;
+            if (tags.Contains("Shielding") && !roles.Contains("SHIELD")) return 2;
+            if (tags.Contains("FollowUp") && !CampaignUsesAdditional(unit) && unit.ID is not (7 or 22 or 123)) return 2;
+            return score;
+        }
         private static float CampaignCodeValue(Unit unit, int id)
         {
+            if (_campaignCodeGuide && CampaignGuideValue(unit, id) is float guided)
+                return guided + (_campaignInventoryAware && id == OpeningShieldCodeId && IsOpeningShieldHolder(unit) &&
+                                 unit.OwnedRewardCodeIds.Contains(id) ? OpeningShieldPriority : 0f);
             float value = CampaignHimikoStatValue(unit, id) ?? CampaignBaseCodeValue(unit, id);
+            if (_campaignInventoryAware && id == OpeningShieldCodeId && IsOpeningShieldHolder(unit) &&
+                unit.OwnedRewardCodeIds.Contains(id))
+                value += OpeningShieldPriority;
             return value + BaselineCodeBonus(unit, id) + Shi200CodeBonus(unit, id);
         }
         private static float? CampaignHimikoStatValue(Unit unit, int id)
@@ -258,7 +296,6 @@ namespace Managers.UI.DevTools
                 {
                     917 or 763 or 764 or 767 or 666 => gate ? (id == 767 ? 109 : 100) : 1,
                     765 => special ? (front ? 108 : 95) : 1,
-                    513 => special ? (front ? 56 : 30) : 1,
                     663 => special ? 76 : 1,
                     837 => specialDamage && hasGate && unit.HasSpecialAction && unit.HasUnitTag(Combat.SpecialAction.LokapalaTag) ? (unit.ID == 66 ? 65 : 95) : 1,
                     664 or 839 => specialDamage && unit.ID != 66 ? 95 : specialDamage ? 65 : 1,
@@ -285,19 +322,22 @@ namespace Managers.UI.DevTools
             var roles = SynergyCatalog.UnitOf(unit.ID)?.roles ?? new List<string>();
             if (tags.Contains("Healing") && !roles.Contains("HEAL")) return 2;
             if (tags.Contains("Shielding") && !roles.Contains("SHIELD") && unit.ID != 83) return 2;
-            if (tags.Contains("Counter") && unit.ID is not (7 or 22 or 123)) return 2;
-            if (tags.Contains("FollowUp") && !CampaignUsesAdditional(unit) && unit.ID != 180) return 2;
+            if (tags.Contains("FollowUp") && !CampaignUsesAdditional(unit) && unit.ID is not (180 or 7 or 22 or 123)) return 2;
             if (id == 634 && !roles.Contains("HEAL")) return 1;
             if (id == 635 && !roles.Contains("SHIELD") && unit.ID != 83) return 1;
             return score;
         }
-        private static (Unit target, int replace, float score) CampaignCodeChoice(int id, bool allowNegative = false)
+        private static (Unit target, int replace, float score) CampaignCodeChoice(int id, bool allowNegative = false, bool forShop = false)
         {
             Unit best = null; int replace = 0; float score = allowNegative ? float.NegativeInfinity : -1;
+            bool buyOpeningShield = forShop && _campaignInventoryAware && id == OpeningShieldCodeId &&
+                GridManager.Instance.heroList.Any(IsOpeningShieldHolder);
             foreach (Unit unit in GridManager.Instance.heroList.Where(u => u != null && u.ID > 0))
             {
+                if (buyOpeningShield && (unit.ID != SeiId || !unit.IsOnField || ShieldCapability.StrongestBaseAmount(unit) <= 0)) continue;
                 if (!unit.CanReceiveRewardCode(id, out int lower, out bool overwrite, out _)) continue;
                 float value = CampaignCodeValue(unit, id); int old = 0;
+                if (buyOpeningShield) value += OpeningShieldPriority;
                 if (overwrite)
                 {
                     old = unit.RewardCodeSlots.Where(x => x > 0).OrderBy(x => CampaignCodeValue(unit, x)).FirstOrDefault();
@@ -310,17 +350,19 @@ namespace Managers.UI.DevTools
             }
             return (best, replace, score);
         }
-        private static Unit CampaignTarget(RewardDef reward)
+        private static Unit CampaignTarget(RewardDef reward, bool forShop = false)
         {
-            if (reward.IsCodeReward) return CampaignCodeChoice(reward.codeId).target;
+            if (reward.IsCodeReward) return CampaignCodeChoice(reward.codeId, forShop: forShop).target;
             return Managers.UI.Screens.RewardScreen.TargetCandidates(reward)
                 .OrderBy(u => reward.IsLevelGrant || reward.IsExpGrant ? u.Level : u.HpCurr / (float)Mathf.Max(1, u.HpMax)).FirstOrDefault();
         }
-        private static float CampaignRewardScore(RewardDef reward)
+        private static float CampaignRewardScore(RewardDef reward) => CampaignRewardScore(reward, forShop: false);
+
+        private static float CampaignRewardScore(RewardDef reward, bool forShop)
         {
-            if (reward == null || reward.RequiresTargetSelection && CampaignTarget(reward) == null) return -1;
+            if (reward == null || reward.RequiresTargetSelection && CampaignTarget(reward, forShop) == null) return -1;
             var party = GridManager.Instance.heroList.Where(u => u != null && !u.IsEnemy && (u.ID > 0 || u.LastActiveId > 0)).ToList();
-            if (reward.IsCodeReward) return CampaignCodeChoice(reward.codeId).score;
+            if (reward.IsCodeReward) return CampaignCodeChoice(reward.codeId, forShop: forShop).score;
             if (reward.IsRevivalReward) return party.Any(u => !u.IsOnField) ? 100 : -1;
             if (reward.IsHealingReward) return party.Any(u => u.IsOnField && u.HpCurr < u.HpMax * .65f) ? 75 : 1;
             if (reward.IsLevelGrant || reward.IsExpGrant) return 44;
@@ -379,16 +421,16 @@ namespace Managers.UI.DevTools
             var supplies = RewardManager.Instance.BuildShopItems().OrderBy(_ => supplyRandom.Next()).Take(supplyCount);
             var stock = RewardManager.Instance.BuildShopGoods().Concat(supplies)
                 .Concat((List<RewardDef>)typeof(Managers.UI.Screens.ShopScreen).GetMethod("BuildCodeStock", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null))
-                .OrderByDescending(CampaignRewardScore).ToList();
+                .OrderByDescending(reward => CampaignRewardScore(reward, forShop: true)).ToList();
             BaselineOffers("shop", stock);
             foreach (var reward in stock)
             {
                 if (game.ShopPurchasesLeft <= 0) break;
-                if (CampaignRewardScore(reward) < 35) continue;
+                if (CampaignRewardScore(reward, forShop: true) < 35) continue;
                 int price = RewardManager.ShopPrice(reward, game.RoundManager.Stage);
                 if (price <= 0 || price > game.inventoryManager.Gold) continue;
-                Unit target = reward.RequiresTargetSelection ? CampaignTarget(reward) : null;
-                int replace = reward.IsCodeReward ? CampaignCodeChoice(reward.codeId).replace : 0;
+                Unit target = reward.RequiresTargetSelection ? CampaignTarget(reward, forShop: true) : null;
+                int replace = reward.IsCodeReward ? CampaignCodeChoice(reward.codeId, forShop: true).replace : 0;
                 // 일회 생존기를 전원에게 반복 구매해 식량/성장을 굶기지 않는다. 자연 보상 수령은 별도다.
                 if (_campaignDotRewardStudy && reward.codeId == 638 && (target?.ID != 167 || game.inventoryManager.FoodUnits < GameManager.LongRestFoodCost)) continue;
                 if (!game.inventoryManager.TrySpendGold(price)) continue;
@@ -411,6 +453,7 @@ namespace Managers.UI.DevTools
         {
             _yvFailures.Clear();
             _campaignInventoryAware = config.trigger != "legacy_policy";
+            _campaignCodeGuide = config.trigger != "legacy_policy";
             _campaignSummonRewardStudy = config.trigger is "summon_rewards_old" or "summon_rewards_new";
             _campaignDotRewardStudy = _campaignSummonRewardStudy || config.trigger is "dot_rewards_old" or "dot_rewards_new" or "failure_branches";
             var hiddenNewCodes = new Dictionary<CodeCatalog.Entry, int>();
@@ -427,6 +470,7 @@ namespace Managers.UI.DevTools
             int attempts = config.partyLevel > 0 ? config.partyLevel : 5; // 이 시나리오만 반복 수이며 레벨을 주입하지 않는다.
             var specs = string.IsNullOrEmpty(config.lineup) || !CampaignLineups.ContainsKey(config.lineup) ? catalog.teams : new List<CampaignSpec> { CampaignLineups[config.lineup] };
             bool intentStudy = config.trigger == "intent_study";
+
             if (intentStudy) specs = catalog.teams.Where(spec => spec.key.StartsWith("intent_", StringComparison.Ordinal)).ToList();
             if (intentStudy && specs.Count == 0) throw new InvalidOperationException("의도별 비교 편성이 없습니다.");
             if (config.lineup == "sabah_overgrowth")
@@ -469,6 +513,9 @@ namespace Managers.UI.DevTools
             ActionScheduler.AnyActionStarted -= OnActionStarted; AudioManager.SfxEventRecorded -= OnSfxEvent;
             Effects.Vfx.VfxComposer.SlotPlayed -= OnVfxSlotPlayed;
             VerifyEvents.Raised -= OnVerifyEvent;
+            var oldEnrage = BattleEnrage.MeasurementOverride;
+            BattleEnrage.MeasurementOverride = config.enrageJson;
+            IntentBattleMetrics intentMetrics = null;
             try
             {
                 foreach (var spec in specs)
@@ -499,7 +546,7 @@ namespace Managers.UI.DevTools
                         .SetValue(game, new RoundManager(game.dataManager));
                     UnityEngine.Random.InitState(seed);
                     game.DebugLoadStage(1);
-                    Managers.UI.HUD.BattleHud.TrySetSpeedMultiplier(intentStudy ? 1 : 5);
+                    Managers.UI.HUD.BattleHud.TrySetSpeedMultiplier(intentStudy ? (config.timeScale > 0 ? config.timeScale : 1) : 5);
                     var result = new CampaignRun { id = Guid.NewGuid().ToString("N"), team = spec.key, attempt = attempt, seed = seed, valid = true };
                     _baselineRun = result;
                     if (!string.IsNullOrEmpty(_baselinePolicy))
@@ -513,7 +560,7 @@ namespace Managers.UI.DevTools
                             CampaignCodeValue(himiko, 615).ToString(), CampaignHimikoStatValue(himiko, 615) == null && CampaignCodeValue(himiko, 615) == 2);
                     }
                     CampaignBattle battle = null;
-                    IntentBattleMetrics intentMetrics = null;
+                    intentMetrics?.Dispose(); intentMetrics = null;
                     CampaignFailureCheckpoint failureCheckpoint = null;
                     DotDiagnosisRow telemetry = null; DotDiagnosisRecorder studyRecorder = null;
                     Boss48Replay checkpointTraceRow = null; Boss48Recorder checkpointTrace = null;
@@ -529,22 +576,32 @@ namespace Managers.UI.DevTools
                         if (battle == null && game.gameState == GameState.RoundInProgress)
                         {
                             result.reached = Mathf.Max(result.reached, floor);
+                            if (game.ActionScheduler.ActionValueLimit <= 0)
+                                game.ActionScheduler.ActionValueLimit = config.enforceCycleLimit ?
+                                    ActionScheduler.SimulationCycleActionValueLimit(game.RoundManager.CurrentCombatKind) : 3000f;
                             StageKind kind = game.RoundManager.CurrentCombatKind;
                             bool fixedBoss = game.RoundManager.IsCurrentFixedBossStage;
                             battle = new CampaignBattle { run = result.id, team = spec.key, attempt = attempt, seed = seed, stage = floor,
                                 theme = game.RoundManager.CurrentThemeId, stageKind = kind.ToString(),
+                                cycleLimitAv = game.ActionScheduler.ActionValueLimit,
                                 formation = string.Join(";", AliveAllies().Select(u => u.ID + ":" + u.currentCell.xPos + ":" + u.currentCell.yPos)),
                                 category = fixedBoss ? "FixedBoss" : kind is StageKind.Elite or StageKind.MidBoss ? "Elite" : kind == StageKind.Boss ? "Boss" : kind == StageKind.Event ? "Event" : "Normal",
                                 enemies = string.Join(",", AliveEnemies().Select(u => u.ID)), meanLevel = AliveAllies().Select(u => (float)u.Level).DefaultIfEmpty().Average(),
                                 party = string.Join(";", GridManager.Instance.heroList.Where(u => u != null && (u.ID > 0 || u.LastActiveId > 0)).Select(u => (u.ID > 0 ? u.ID : u.LastActiveId) + ":L" + u.Level + ":HP" + u.HpCurr + "/" + u.HpMax + ":C" + string.Join("/", u.RewardCodeSlots))) };
                             Shi200BattleStarted(battle);
                         }
-                        if (battle != null && game.gameState != GameState.RoundInProgress)
+                        bool cycleLimitReached = game.ActionScheduler.ActionValueLimitReached;
+                        if (battle != null && (game.gameState != GameState.RoundInProgress || cycleLimitReached))
                         {
                             battle.av = game.ActionScheduler.CombatActionValueElapsed; battle.cycles = game.ActionScheduler.ReferenceCyclesElapsed;
                             battle.turns = game.ActionScheduler.TurnsTaken;
+                            battle.enrageMaxStacks = game.ActionScheduler.Enrage.MaxStacks;
+                            battle.enrageFirstAv = game.ActionScheduler.Enrage.FirstAv ?? -1;
+                            battle.allyDotApplications = intentMetrics?.AllyDotApplications ?? 0;
+                            battle.allyDeaths = intentMetrics?.AllyDeaths ?? 0;
                             string text = CombatLog.Current.LastOrDefault(e => e.Text.StartsWith("전투 종료 — ")).Text ?? "";
-                            battle.won = text.Contains("전투 종료 — 승리"); battle.reason = text;
+                            battle.won = !cycleLimitReached && text.Contains("전투 종료 — 승리");
+                            battle.reason = cycleLimitReached ? (config.enforceCycleLimit ? "cycle_limit" : "safety_limit") : text;
                             battle.survivors = AliveAllies().Count;
                             battle.damage = string.Join(";", DamageMeter.Current.Select(entry =>
                                 (entry.Unit.ID > 0 ? entry.Unit.ID : entry.Unit.LastActiveId) + ":" + entry.Damage));
@@ -552,6 +609,12 @@ namespace Managers.UI.DevTools
                             {
                                 battle.partyDamage = DamageMeter.Total();
                                 battle.damageTaken = intentMetrics?.Taken ?? 0;
+                                // 전투 시작 party 스냅샷과 종료 HP를 구분한다. 소환수는 파티 HP에서 제외한다.
+                                var endParty = GridManager.Instance.heroList.Where(u => u != null && !u.IsEnemy && !u.IsSummon && (u.ID > 0 || u.LastActiveId > 0)).ToList();
+                                battle.earlyThreatMetricsVersion = 1;
+                                battle.allyDeaths = intentMetrics?.AllyDeaths ?? 0;
+                                battle.partyHpEnd = endParty.Sum(u => u.IsOnField ? u.HpCurr : 0);
+                                battle.partyHpMaxEnd = endParty.Sum(u => u.HpMax);
                                 battle.effectiveHealing = intentMetrics?.Healing ?? 0;
                                 battle.shielding = intentMetrics?.Shielding ?? 0;
                                 battle.actions = game.ActionScheduler.ActionCount;
@@ -574,6 +637,7 @@ namespace Managers.UI.DevTools
                                 CampaignWrite("checkpoint_fights", checkpointTraceRow);
                                 checkpointTrace = null; checkpointTraceRow = null;
                             }
+                            intentMetrics?.Dispose(); intentMetrics = null;
                             Shi200BattleFinished(battle);
                             CampaignWrite("battles", battle); result.battles++;
                             if (!battle.won && failureCheckpoint != null) CampaignSaveFailure(failureCheckpoint, battle, false);
@@ -581,6 +645,7 @@ namespace Managers.UI.DevTools
                             else if (result.firstLoss == 0) result.firstLoss = battle.stage;
                             battle = null;
                         }
+                        if (cycleLimitReached) { result.stop = config.enforceCycleLimit ? "cycle_limit" : "safety_limit"; break; }
                         if (game.gameState == GameState.GameOver) { result.stop = "game_over"; break; }
                         if (game.gameState == GameState.Preparation && floor > cap) { result.capped = true; result.stop = "observation_cap"; break; }
                         if (Time.realtimeSinceStartup - changed > 180 || Time.realtimeSinceStartup - start > 3600)
@@ -640,9 +705,12 @@ namespace Managers.UI.DevTools
                                     profile = config.trigger, initialAlive = AliveAllies().Count, telemetry = telemetry };
                                 checkpointTrace = new Boss48Recorder(checkpointTraceRow);
                             }
-                            if (intentStudy) { intentMetrics?.Dispose(); intentMetrics = new IntentBattleMetrics(); }
+                            intentMetrics?.Dispose(); intentMetrics = new IntentBattleMetrics();
                             Shi200BeforeFight();
                             CauseBeginFight(); game.StartRound(); studyRecorder?.SealEnemyBudget(); checkpointTrace?.Seal();
+                            if (game.gameState == GameState.RoundInProgress)
+                                game.ActionScheduler.ActionValueLimit =
+                                    config.enforceCycleLimit ? ActionScheduler.SimulationCycleActionValueLimit(game.RoundManager.CurrentCombatKind) : 3000f;
                             if (config.trigger != "visible")
                                 foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                                     if (canvas.enabled) { hiddenCanvases.Add(canvas); canvas.enabled = false; }
@@ -679,6 +747,11 @@ namespace Managers.UI.DevTools
                             }
                             RewardManager.Instance.FinishRewardSelection(); eventChosen = false;
                         }
+                        else if (game.ThemeStoryActive)
+                        {
+                            // 테마 도입은 해당 층의 준비로 돌아간다. 측정은 지정 편성으로 진행한다.
+                            game.CompleteThemeStory();
+                        }
                         else if (game.gameState == GameState.EventStage)
                         {
                             game.SkipEventDialogue();
@@ -689,6 +762,7 @@ namespace Managers.UI.DevTools
                                 if (choice != null) game.SelectEventChoice(choice.id);
                                 eventChosen = true; result.events++;
                             }
+                            game.CancelRecruitForRoster();
                             game.CompleteEventStage();
                             if (game.gameState != GameState.EventStage) eventChosen = false;
                         }
@@ -712,6 +786,8 @@ namespace Managers.UI.DevTools
             finally
             {
                 foreach (var entry in hiddenNewCodes) entry.Key.tier = entry.Value;
+                intentMetrics?.Dispose();
+                BattleEnrage.MeasurementOverride = oldEnrage;
                 _campaignGateRoster = null;
                 _baselinePolicy = null; _baselineRun = null;
                 Shi200Restore();

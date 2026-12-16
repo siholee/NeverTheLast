@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
@@ -11,7 +11,7 @@ using static BaseClasses.BaseEnums;
 
 namespace Managers
 {
-    public class GameManager : MonoBehaviour
+    public partial class GameManager : MonoBehaviour
     {
         public static GameManager Instance { get; private set; }
         private RoundManager _roundManager;
@@ -219,6 +219,7 @@ namespace Managers
                 return;
             }
             AudioManager.PlayCue("ui.battle.start");
+            _newRecruitIds.Clear();
             gameState = GameState.RoundInProgress;
             Cell.PlacementModeActive = false;
             isPreparationTimerActive = false;
@@ -557,6 +558,7 @@ namespace Managers
 
         private void OnDestroy()
         {
+            ActionScheduler.Enrage.End();
             if (Instance == this)
             {
                 Instance = null;
@@ -582,8 +584,21 @@ namespace Managers
             restUsedThisPreparation = false;
             ShopPurchaseCount = 0;
             Cell.PlacementModeActive = false;
-            StartPreparationTimer();
+            if (!TryEnterThemeStory()) StartPreparationTimer();
         }
+
+        private readonly HashSet<int> _newRecruitIds = new();
+        private int _newRecruitStage = -1;
+        public bool IsNewRecruit(Unit unit) => unit != null && _newRecruitStage == RoundManager.Stage &&
+            gameState == GameState.Preparation && _newRecruitIds.Contains(unit.ID);
+        private void MarkNewRecruit(int id)
+        {
+            if (_newRecruitStage != RoundManager.Stage) _newRecruitIds.Clear();
+            _newRecruitStage = RoundManager.Stage;
+            _newRecruitIds.Add(id);
+        }
+
+        public const string OdysseyRecruitEventId = "odyssey_orpheus_join";
 
         public void EnterNextStageAfterLoad()
         {
@@ -734,6 +749,11 @@ namespace Managers
             if (gameState != GameState.EventStage || currentStageEvent?.choices == null) return;
             StageEventChoiceData choice = currentStageEvent.choices.FirstOrDefault(entry => entry.id == choiceId);
             if (choice == null) return;
+            if (choice.grantUnitId > 0 && !CanRecruitUnit(choice.grantUnitId))
+            {
+                uiManager?.ShowEventMessage("현재 영입할 수 없는 동료입니다.");
+                return;
+            }
 
             if (string.Equals(choice.action, "pay_gold", StringComparison.OrdinalIgnoreCase))
             {
@@ -761,16 +781,19 @@ namespace Managers
             }
 
             // 사건이 예약된 뒤 편성이 바뀌거나 구버전 저장을 불러와도 같은 유닛은 다시 합류할 수 없다.
-            if (choice.grantUnitId > 0 && IsUnitInParty(choice.grantUnitId))
+            if (choice.grantUnitId > 0 && (IsUnitInParty(choice.grantUnitId) ||
+                choice.grantToBench && GridManager.Instance.heroList.Any(hero => hero != null && !hero.IsEnemy &&
+                    hero.LastActiveId == choice.grantUnitId && hero.currentCell?.unit == hero.gameObject)))
             {
                 MarkCurrentEventTriggered();
                 runManager?.SaveCurrentRun();
-                uiManager?.ShowEventResolution("이미 일행에 있는 동료입니다. 같은 캐릭터는 한 명만 합류할 수 있습니다.");
+                string recruitName = unitDataList.units.Find(u => u.id == choice.grantUnitId)?.name ?? "동료";
+                uiManager?.ShowEventResolution($"{BaseClasses.KoreanParticle.With(recruitName, "은", "는")} 이미 일행에 있다.");
                 return;
             }
 
             // 자리가 없는 채로 합류시키면 영입이 조용히 실패한다. 먼저 자리를 묻는다.
-            if (choice.grantUnitId > 0 && !HasRoomForRecruit(choice.grantUnitId))
+            if (choice.grantUnitId > 0 && !HasRoomForRecruit(choice))
             {
                 BeginRecruitRosterPrompt(choice);
                 return;
@@ -784,23 +807,24 @@ namespace Managers
         // ── 영입 자리 비우기 ─────────────────────────────────────────
 
         /// <summary>이 유닛을 지금 받을 수 있는가. 이미 일행이면 자리를 묻지 않는다.</summary>
-        private static bool HasRoomForRecruit(int unitId)
+        private static bool HasRoomForRecruit(StageEventChoiceData choice)
         {
             GridManager grid = GridManager.Instance;
             if (grid == null) return false;
-            if (grid.heroList.Any(hero => hero != null && hero.isActive && !hero.IsEnemy && hero.ID == unitId))
+            if (grid.heroList.Any(hero => hero != null && hero.isActive && !hero.IsEnemy && hero.ID == choice.grantUnitId))
             {
                 return true;
             }
-            return grid.HasAvailableAllySlot();
+            return grid.HasAvailableAllySlot() && (!choice.grantToBench || grid.HasAvailableBenchSlot());
         }
 
         /// <summary>자리가 없다고 알리고, 떠나보낼 사람을 고르거나 합류를 포기하게 한다.</summary>
         private void BeginRecruitRosterPrompt(StageEventChoiceData choice)
         {
-            List<Unit> leavable = GetDismissableUnits();
+            List<Unit> leavable = GetDismissableUnits(choice.grantToBench);
             if (leavable.Count == 0)
             {
+                MarkCurrentEventTriggered();
                 // 메인 혼자 자리를 다 채우는 편성은 없지만, 그래도 막다른 길을 만들지 않는다.
                 uiManager?.ShowEventResolution(string.IsNullOrWhiteSpace(choice.failureText)
                     ? "자리를 비울 수 없었다. 합류는 없던 일이 되었다."
@@ -813,19 +837,20 @@ namespace Managers
                 string.IsNullOrWhiteSpace(choice.rosterFullText)
                     ? "자리가 꽉 찼다. 새로 맞이하려면 누군가가 떠나야 할 것 같다."
                     : choice.rosterFullText,
-                leavable);
+                leavable, choice.recruitDeclineText);
         }
 
         /// <summary>
         /// 떠나보낼 수 있는 아군. 메인 캐릭터가 없어졌으므로(무한 모드 단일화) 필드의 아군 누구나 된다.
         /// </summary>
-        private static List<Unit> GetDismissableUnits()
+        private static List<Unit> GetDismissableUnits(bool benchOnly = false)
         {
             GridManager grid = GridManager.Instance;
             if (grid == null) return new List<Unit>();
 
             return grid.heroList
-                .Where(hero => hero != null && hero.isActive && !hero.IsEnemy)
+                .Where(hero => hero != null && hero.isActive && !hero.IsEnemy &&
+                    (!benchOnly || grid.IsBenchCell(hero.currentCell)))
                 .ToList();
         }
 
@@ -836,7 +861,7 @@ namespace Managers
             StageEventChoiceData choice = pendingRecruitChoice;
             if (choice == null) return;
 
-            Unit leaving = GetDismissableUnits().FirstOrDefault(hero => hero.ID == unitId);
+            Unit leaving = GetDismissableUnits(choice.grantToBench).FirstOrDefault(hero => hero.ID == unitId);
             if (leaving == null) return;
 
             string leavingName = leaving.UnitName;
@@ -855,8 +880,9 @@ namespace Managers
             pendingRecruitChoice = null;
             ApplyEventChoiceRewards(choice);
             runManager?.SaveCurrentRun();
+            if (ThemeStoryActive) { FinishThemeRecruit(true); return; }
             string joined = choice.successText ?? "새로운 동료가 합류했다.";
-            uiManager?.ShowEventResolution($"{leavingName}은(는) 일행과 헤어졌다.\n{joined}");
+            uiManager?.ShowEventResolution($"{BaseClasses.KoreanParticle.With(leavingName, "은", "는")} 일행과 헤어졌다.\n{joined}");
         }
 
         /// <summary>자리를 비우지 않고 합류를 포기한다. 사건 화면이 부른다.</summary>
@@ -867,6 +893,7 @@ namespace Managers
             if (choice == null) return;
 
             pendingRecruitChoice = null;
+            if (ThemeStoryActive) { FinishThemeRecruit(false); return; }
             MarkCurrentEventTriggered();
             runManager?.SaveCurrentRun();
             uiManager?.ShowEventResolution(string.IsNullOrWhiteSpace(choice.failureText)
@@ -890,6 +917,7 @@ namespace Managers
             // 사건 전투도 결과 화면과 딜 그래프를 쓴다. 시작 시점 값을 여기서도 잡아야 지난 전투 값이 남지 않는다.
             ResetBattleAccounting();
             CaptureBattleStart();
+            _newRecruitIds.Clear();
             gameState = GameState.RoundInProgress;
             isBattleActive = true;
             GridManager.Instance.OnRoundStart();
@@ -900,6 +928,7 @@ namespace Managers
         /// <summary>일반·사건 전투 모두 직전 전투의 처치·추가 골드·재보 집계를 이어받지 않는다.</summary>
         private void ResetBattleAccounting()
         {
+            runManager?.BeginAchievementBattle(eventBattleInProgress ? currentStageEvent?.id : null);
             _battleKilledEnemyIds.Clear();
             _battleKillGold = 0;
             _battleGoldBonus = 0f;
@@ -986,8 +1015,9 @@ namespace Managers
             if (!CanRest || IsFreeLongRestPreparation || ShortRestCharges <= 0) return false;
 
             HealActiveHeroesByRatio(ShortRestHealRatio);
+            foreach (Unit hero in GridManager.Instance.heroList) hero?.RecoverCommandCharges(false);
             ShortRestCharges--;
-            CompleteRest($"짧은 휴식 완료: 파티 체력 {Mathf.RoundToInt(ShortRestHealRatio * 100f)}% 회복");
+            CompleteRest($"짧은 휴식 완료: 파티 체력 {Mathf.RoundToInt(ShortRestHealRatio * 100f)}% 회복 · 짧은 충전·주문 슬롯 회복");
             return true;
         }
 
@@ -1005,10 +1035,11 @@ namespace Managers
                 if (!hero.isActive) hero.ReviveAfterBattle(1f);
                 if (hero.isActive) hero.RestoreHpOutsideCombat(hero.HpMax);
                 hero.RestoreUltimateResourceOutsideCombat();
+                hero.RecoverCommandCharges(true);
             }
 
             ShortRestCharges = MaxShortRestCharges;
-            CompleteRest(cost == 0 ? "무료 긴 휴식 완료: 파티 부활·완전 회복 · 소모품 사용 없음" : $"긴 휴식 완료: 식량 {cost} 소모 · 파티 완전 회복");
+            CompleteRest(cost == 0 ? "무료 긴 휴식 완료: 파티 부활·완전 회복 · 모든 충전·주문 슬롯 회복 · 소모품 사용 없음" : $"긴 휴식 완료: 식량 {cost} 소모 · 파티 완전 회복 · 모든 충전·주문 슬롯 회복");
             return true;
         }
 
@@ -1081,6 +1112,47 @@ namespace Managers
         {
             if (!CanOpenShop) return;
             uiManager?.ShowShopPanel();
+        }
+
+        internal int ShopRecruitPrice(UnitData unit)
+            => (int)Math.Min(int.MaxValue, (long)unit.shopRecruitPrice * Mathf.Max(1, RoundManager.Stage));
+
+        internal string ShopRecruitBlockReason(UnitData unit)
+        {
+            GridManager grid = GridManager.Instance;
+            if (!CanOpenShop) return "준비 중에만 영입";
+            if (unit?.enabled != true || unit.shopRecruitPrice <= 0 || grid == null || inventoryManager == null)
+                return "영입할 수 없음";
+            if (grid.heroList.Any(hero => hero != null && !hero.IsEnemy && !hero.IsSummon &&
+                hero.currentCell != null && (hero.ID > 0 ? hero.ID : hero.LastActiveId) == unit.id))
+                return "이미 일행에 있음";
+            if (!grid.HasAvailableAllySlot()) return "빈 자리 없음";
+            if (ShopPurchasesLeft <= 0) return "구매 한도";
+            if (inventoryManager.Gold < ShopRecruitPrice(unit)) return "골드 부족";
+            return null;
+        }
+
+        internal bool TryRecruitFromShop(UnitData unit, out string reason)
+        {
+            reason = ShopRecruitBlockReason(unit);
+            if (reason != null) return false;
+
+            int price = ShopRecruitPrice(unit);
+            if (!inventoryManager.TrySpendGold(price))
+            {
+                reason = "골드 부족";
+                return false;
+            }
+            if (!RecruitSupportUnit(unit.id))
+            {
+                inventoryManager.AddGold(price);
+                reason = "합류할 수 없음";
+                return false;
+            }
+
+            GridManager.Instance.RequestFieldLayoutRefresh();
+            NotifyShopPurchase();
+            return true;
         }
 
         /// <summary>상점에서 한 번 샀다. 횟수는 준비 페이즈가 바뀔 때 0으로 돌아간다.</summary>
@@ -1265,6 +1337,7 @@ namespace Managers
 
         private void EndRound(bool victory)
         {
+            runManager?.FlushAchievementBattle();
             AudioManager.PlayCue(victory ? "ui.battle.victory" : "ui.battle.defeat");
             _roundManager?.StopRound();
             gameState = GameState.RoundEnd;
@@ -1307,6 +1380,7 @@ namespace Managers
             if (victory)
             {
                 earnedExp += ExpPerStageClearBase + ExpPerStageClearPerStage * CurrentStageForExp;
+                earnedExp += ColosseumClearCompensationKills * (ExpPerKillBase + ExpPerKillPerStage * CurrentStageForExp);
             }
             // 승리 정산 코드(축적의 서 · 목욕재계 · 죽은 자의 소생)는 복원된 유닛 위에서 일한다.
             SettleBattleCodes(victory);
@@ -1333,8 +1407,14 @@ namespace Managers
             {
                 // 전투 승리 직후·보상 표시 직전(after battle, before reward)은 사건 발생 지점이다.
                 // 예약된 사건이 있으면 먼저 처리하고, 끝나면 보상 화면을 연다.
-                result.NextStep = "보상 선택";
-                PresentBattleResult(result, () => RunEventCheckpoint(ShowRewardSelection));
+                bool grow = runManager != null && runManager.HasClassReward(_roundManager);
+                result.NextStep = grow ? "클래스 성장" : "보상 선택";
+                PresentBattleResult(result, () =>
+                {
+                    void Rewards() => RunEventCheckpoint(ShowRewardSelection);
+                    if (grow) runManager.AwardClassLevel(_roundManager, Rewards);
+                    else Rewards();
+                });
             }
         }
 
@@ -1444,9 +1524,15 @@ namespace Managers
         }
 
         /// <summary>전투 승리 보수.</summary>
+        public int BaseBattleGoldReward => GoldPerClearBase + GoldPerClearPerStage * CurrentStageForExp;
+        // 승리 정산만 보완한다. 처치 이벤트·토큰·드랍·영혼/축전기 성장에는 포함하지 않는다.
+        public int ColosseumClearCompensationKills => !eventBattleInProgress &&
+            _roundManager?.CurrentThemeHasTag("Colosseum") == true &&
+            _roundManager.CurrentCombatKind == StageKind.Normal ? 2 : 0;
+
         private void GrantClearGold()
         {
-            int gold = GoldPerClearBase + GoldPerClearPerStage * CurrentStageForExp;
+            int gold = BaseBattleGoldReward + ColosseumClearCompensationKills * Combat.CombatKillEconomy.GoldForStage(CurrentStageForExp);
             inventoryManager?.AddGold(gold);
             // 골드 보너스는 이번 전투에서 번 골드(처치 + 승리 보수) 전체에 한 번 얹는다.
             float bonusRatio = PartyAuraBonus(code => code.PartyGoldAuraBonus()) + _battleGoldBonus;
@@ -1540,6 +1626,7 @@ namespace Managers
 
             int recruitUnitId = stageEvent.RecruitUnitId;
             if (recruitUnitId <= 0) return true;
+            if (!stageEvent.RecruitUnitIds.Any(CanRecruitUnit)) return false;
 
             if (!stageEvent.allowUnlockedRecruit && SaveSystem.IsStarterUnlocked(recruitUnitId)) return false;
             return !IsUnitInParty(recruitUnitId);
@@ -1565,7 +1652,7 @@ namespace Managers
             // 한 명만 데려가도 나머지가 다음 런에서 사라지면 안 된다.
             foreach (int recruitUnitId in stageEvent.RecruitUnitIds)
             {
-                SaveSystem.AddStarterUnlock(recruitUnitId);
+                if (CanRecruitUnit(recruitUnitId)) SaveSystem.AddStarterUnlock(recruitUnitId);
             }
         }
 
@@ -1592,7 +1679,11 @@ namespace Managers
         {
             if (choice == null) return;
             MarkCurrentEventTriggered();
-            if (choice.grantUnitId > 0) RecruitSupportUnit(choice.grantUnitId);
+            if (choice.grantUnitId > 0)
+            {
+                if (choice.grantToBench) RecruitSupportUnitToSlot(choice.grantUnitId, true);
+                else RecruitSupportUnit(choice.grantUnitId);
+            }
             if (choice.grantItemId > 0) inventoryManager?.AddItem(choice.grantItemId);
             if (choice.grantPassiveCodeId <= 0) return;
 
@@ -1613,9 +1704,14 @@ namespace Managers
             }
         }
 
-        private bool RecruitSupportUnit(int unitId)
+        private bool RecruitSupportUnit(int unitId) => RecruitSupportUnitToSlot(unitId, false);
+
+        internal bool CanRecruitUnit(int unitId)
+            => unitDataList?.units?.Any(unit => unit.id == unitId && unit.enabled) == true;
+
+        private bool RecruitSupportUnitToSlot(int unitId, bool benchOnly)
         {
-            if (unitId <= 0 || GridManager.Instance == null) return false;
+            if (!CanRecruitUnit(unitId) || GridManager.Instance == null) return false;
             if (GridManager.Instance.heroList.Any(hero => hero != null && hero.isActive && !hero.IsEnemy && hero.ID == unitId))
             {
                 Debug.LogWarning($"[사건] 서포트 유닛 {unitId} 영입 차단: 이미 일행에 있습니다.");
@@ -1623,6 +1719,7 @@ namespace Managers
             }
             if (!GridManager.Instance.HasAvailableBenchSlot())
             {
+                if (benchOnly) return false;
                 if (GridManager.Instance.ActiveAllyFieldCount >= CharacterSelectionManager.MaxSelection) return false;
                 for (int x = GridManager.Instance.GetRearColumn(false); x <= GridManager.Instance.GetFrontColumn(false); x++)
                 {
@@ -1631,13 +1728,15 @@ namespace Managers
                     {
                         if (!GridManager.Instance.IsCellAvailable(x, y)) continue;
                         Unit joined = GridManager.Instance.SpawnUnit(x, y, false, unitId, playEntry: true);
+                        if (joined != null) MarkNewRecruit(unitId);
                         return joined != null;
                     }
                 }
                 Debug.LogWarning($"[사건] 서포트 유닛 {unitId} 영입 실패: 빈 슬롯이 없습니다.");
                 return false;
             }
-            GridManager.Instance.SpawnUnit(0, 0, false, unitId, true);
+            Unit recruited = GridManager.Instance.SpawnUnit(0, 0, false, unitId, true);
+            if (recruited != null) MarkNewRecruit(unitId);
             return GridManager.Instance.heroList.Any(hero => hero != null && hero.isActive && !hero.IsEnemy && hero.ID == unitId);
         }
 
@@ -1832,7 +1931,7 @@ namespace Managers
             switch (GameStartIntent.Current)
             {
                 case GameStartIntent.Intent.NewGame:
-                    runManager.StartRun();
+                    runManager.StartRun(achievementEligible: true);
                     _roundManager.InitializeStage(1);
                     // 테스트 흐름: 시작 대사를 건너뛰고 즉시 캐릭터 선택으로 이동한다.
                     EnterCharacterSelection();

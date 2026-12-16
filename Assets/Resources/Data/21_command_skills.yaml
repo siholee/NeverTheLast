@@ -1,0 +1,125 @@
+# 공유 기술 단일 정의. 같은 이름은 같은 ID/클래스. 충전·시전 상태는 Unit별.
+skills:
+  - {"code":30081,"name":"무스펠의 검","description":"단일 공격. HP40% 이상이면 최대HP10% 소모, 소모 비율×2.5만큼 공격력 증가 1턴. 실제 적중 시 전원 방어20% 보호막 2턴.","cost":"Free","target":"EnemySingle","ratio":1.16470588,"kind":"Normal","flat":82.5,"normalizeFlatToBaseStat":true}
+  - {"code":30082,"name":"화염의 장벽","description":"자신에게 도발과 받는 피해 30% 감소 2턴.","cost":"Free","target":"Self","priority":100,"damageReduction":0.3,"duration":2,"kind":"Normal"}
+  - {"code":30083,"name":"잿불","description":"자신의 최대 체력 25% 회복.","cost":"ShortRest","charges":1,"target":"Self","healRatio":0.25,"kind":"Normal"}
+  - {"code":30081,"name":"라그나로크","description":"적 전체에 공격력 240%의 불 피해. 최대 체력 10%를 소모하고 실제 소모량의 200%를 적에게 나누어 가한다.","cost":"Mana","target":"EnemyAll","ratio":2.4,"kind":"Ultimate","flat":0,"normalizeFlatToBaseStat":false,"element":"Pyro"}
+  - {"code":30003,"name":"검격","description":"단일 110+특공132% 번개 공격·부착, 스택형 시전자만 검격 스택+1. 실제 디버프 부여·갱신 시 별도로 행동당 최대1스택.","cost":"Free","target":"EnemySingle","element":"Electro","flat":110,"ratio":1.32,"kind":"Normal"}
+  - {"code":30004,"name":"암살","description":"선택한 적과 가까운 우선도 순 최대 2명에게 85.56 + 특공 102.67% 피해와 번개 부착.","cost":"Stack","amount":1,"target":"EnemyUpTo","targetCount":3,"flat":85.56,"ratio":1.0267,"kind":"Normal"}
+  - {"code":30005,"name":"심판","description":"적 전체에 110 + 특공 132% 피해와 번개 부착.","cost":"Stack","amount":3,"target":"EnemyAll","flat":110,"ratio":1.32,"kind":"Normal"}
+  - {"code":30003,"name":"아즈라엘","description":"스택7 전부 소모. 적 전체 150+특공132% 번개 공격·부착.","cost":"Stack","target":"EnemyAll","flat":150,"ratio":1.32,"kind":"Ultimate"}
+  - {"code":30040,"name":"녹음의 아치","description":"단일 적에게 특공180% 특수피해 후 풀 부착(기본75%×특공/특방).","cost":"Free","stat":"SpecialAttack","specialDamage":true,"ratio":1.8,"elementChance":0.75}
+  - {"code":30041,"name":"위대한 건축가","description":"아군1명에게 시전자 방어200% 보호막.","cost":"Free","target":"AllySingle","shieldRatio":2,"duration":2}
+  - {"code":30900,"name":"대지의 방패","description":"마나40. 아군 전체에게 시전자 방어200% 보호막.","cost":"Mana","amount":40,"target":"AllyAll","shieldRatio":2,"duration":2}
+  - {"code":31004,"name":"불멸의 유산","description":"마나 전부. 전원 시전자 방어300% 보호막 후 무작위 생존 적에게 특공80% 6회 바운스·풀 부착.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":0.8,"hits":6,"elementChance":0.75,"shieldRatio":3,"duration":2}
+  - {"code":30010,"name":"땅고르기","description":"단일 적에게 55+특공100% 특수피해. 해당 자원 보유 시 창세의 결정+1, 기본25%×특공/특방 바위 부착.","cost":"Free","stat":"SpecialAttack","specialDamage":true,"flat":55,"ratio":1,"elementChance":0.25,"element":"Geo","resource":"sei_genesis_crystal","resourceGain":1}
+  - {"code":30011,"name":"창세의 노래","description":"짧은 휴식당2회. 아군 전체 가하는 피해+25%, 대상3턴.","cost":"ShortRest","charges":2,"target":"AllyAll","damageBonus":0.25,"duration":3}
+  - {"code":31001,"name":"빅뱅","description":"마나 전부. 적 전체 방어200% 피해, 기본25%×특공/특방 바위 부착. 결정은 유지.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","stat":"Defense","ratio":2,"elementChance":0.25}
+  - {"code":32001,"name":"창세의 결정 파쇄","description":"결정7개 전부 소모. 무작위 생존 적에게 방어25% 7회 바운스, 타격마다 기본25% 바위 부착.","kind":"Additional","target":"EnemyAll","stat":"Defense","ratio":0.25,"hits":7,"elementChance":0.25}
+  - {"code":30064,"name":"돌풍","description":"단일 적 공격150%, 기본25%×특공/특방 바람 부착.","cost":"Free","ratio":1.5,"elementChance":0.25}
+  - {"code":30065,"name":"이전 서풍","description":"마나40. 아군1명의 행동을50% 앞당김.","cost":"Mana","amount":40,"target":"AllySingle","advance":0.5}
+  - {"code":30066,"name":"태풍","description":"긴 휴식당5회. 적 전체 공격160%, 기본25%×특공/특방 바람 부착.","cost":"LongRest","charges":5,"target":"EnemyAll","ratio":1.6,"elementChance":0.25}
+  - {"code":31064,"name":"자유로운 방랑자","description":"마나 전부. 적 전체 공격200% 피해, 받는 피해+20% 2턴(기본75%×특공/특방).","kind":"Ultimate","cost":"Mana","target":"EnemyAll","ratio":2,"damageBonus":0.2,"duration":2}
+  - {"code":33064,"name":"떠도는 삶","description":"로카팔라 묶음에서 적 전체 특수행동으로 받는 피해+25% 1턴(기본75%×특공/특방).","kind":"Special","target":"EnemyAll","damageBonus":0.25,"duration":1}
+  - {"code":30160,"name":"사격","description":"단일 적에게 공격150% 피해.","cost":"Free","ratio":1.5}
+  - {"code":30161,"name":"부상 치료","description":"짧은 휴식당3회. 아군1명 대상 최대HP35% 치유.","cost":"ShortRest","charges":3,"target":"AllySingle","healRatio":0.35}
+  - {"code":30901,"name":"치유의 노래","description":"긴 휴식당3회. 아군 전체 각 대상 최대HP25% 치유.","cost":"LongRest","charges":3,"target":"AllyAll","healRatio":0.25,"ratio":0}
+  - {"code":31160,"name":"혁명의 메아리","description":"마나 전부. 아군 전체 각 대상 최대HP30% 치유와 모든 디버프 해제.","kind":"Ultimate","cost":"Mana","target":"AllyAll","healRatio":0.3,"cleanse":true,"autoAllyHpBelow":0.7}
+  - {"code":30084,"name":"돌아오는 봄","description":"아군 전체에 대상 턴 시작 시 프레이아 최대HP6% 회복 3턴.","cost":"Free","target":"AllyAll","healRatio":0.06,"casterHealth":true,"regeneration":true,"duration":3,"ratio":0}
+  - {"code":31082,"name":"브리싱가멘","description":"마나·온기 전부. 온기/프레이아 최대HP×40%만큼 전원 가하는 피해·치명타 피해 증가(각 최대30%), 대상3턴.","kind":"Ultimate","cost":"Mana","target":"AllyAll","damageBonus":0.4,"critBonus":0.4,"cap":0.3,"duration":3,"resource":"freya_brisingamen","autoResourceAtLeast":1}
+  - {"code":34081,"name":"불의 수호","kind":"Passive","description":"공용 공격과 무료 마셜 공격 시 최대 체력 10%를 소모해 실제 소모량의 200%만큼 추가 피해를 준다. 체력은 1 이상 남긴다.","healthCost":0.1,"attackPerHealth":2}
+  - {"code":34003,"name":"빈틈의 사냥꾼","description":"공용 공격 완료 시 1스택. 아군·소환수의 적 디버프 실제 부여·갱신 시 행동당 최대1스택. 직접 공격 시 대상 디버프당 피해+15%, 최대3개.","kind":"Passive","damageBonus":0.15,"limit":1,"cap":3}
+  - {"code":34004,"name":"사그라다 파밀리아","description":"필드에서 아군의 풀 포함 반응 피해·수치 효과+20%. 풀·바위 필드 아군 특공·특방에 가우디 방어20% 가산.","kind":"Passive","damageBonus":0.2,"statBonus":0.2}
+  - {"code":34001,"name":"창세의 결정","description":"창세의 결정7에 도달하면 7회 바운스 우선 추가행동 예약. 실행 시 결정0, 마나와 독립.","kind":"Passive","capacity":7}
+  - {"code":34064,"name":"바람이 남긴 길","description":"아군의 바람 포함 반응이 실제 발생한 적에게 방어력-20% 2턴, 기본75%×바유 특공/대상 특방 명중.","kind":"Passive","statBonus":0.2,"duration":2}
+  - {"code":34160,"name":"돌아올 자리","description":"필드 아군 치명타 피해에 마리 치명타 피해20% 가산. HP40% 이하 중 최저 비율 아군 대상 최대HP25% 우선 추가 치유, 자신의 일반 차례 사이1회.","kind":"Passive","critBonus":0.2,"threshold":0.4,"healRatio":0.25}
+  - {"code":34082,"name":"다시 일어날 수 있도록","description":"자신의 순수 치유를 온기로 저장(최대 자신의 최대HP75%). 아군의 스스로 HP 소모 시 최대HP+15% 2턴, 비중첩 갱신.","kind":"Passive","capacity":0.75,"statBonus":0.15,"duration":2}
+
+  - {"code":30440,"name":"불화살","description":"단일 공격150% 피해, 기본25%×특공/특방 불 부착.","cost":"Free","ratio":1.5,"elementChance":0.25}
+  - {"code":30441,"name":"저주","description":"주문 슬롯1. 단일 특공200% 피해, 가하는 피해-20% 2턴(기본75%×특공/특방).","cost":"SpellSlot","amount":1,"stat":"SpecialAttack","specialDamage":true,"ratio":2,"outgoingReduction":0.2,"duration":2}
+  - {"code":30442,"name":"불타는 대지","description":"주문 슬롯3. 히미코 자신의 턴3회 동안 결계. 적의 행동 시작마다 방어-20% 1턴(기본75%×특공/특방).","cost":"SpellSlot","amount":3,"target":"Self","field":true,"duration":3,"statBonus":0.2,"attackDuration":1,"ratio":0}
+  - {"code":31044,"name":"태양의 사제","description":"마나 전부. 적 전체 특공200% 피해, 받는 피해+20% 3턴(기본75%×특공/특방), 기본25% 불 부착.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":2,"damageBonus":0.2,"duration":3,"elementChance":0.25}
+  - {"code":34044,"name":"맹화","description":"필드에서 아군의 실제 적 디버프마다 중립 맹화+1. 셋이면 0으로 돌리고 특공100% 고정 피해 및 순간 디버프 성공1회. 폭발 자체로 맹화를 쌓지 않음.","kind":"Passive","capacity":3,"ratio":1}
+  - {"code":30670,"name":"상처 벌리기","description":"단일 특공200% 피해. 대상 디버프당 피해+12%, 최대5개.","cost":"Free","stat":"SpecialAttack","specialDamage":true,"ratio":2,"debuffDamageBonus":0.12,"debuffDamageCap":5,"preferDebuffs":true}
+  - {"code":30671,"name":"이전 고통스러운 상처","description":"마나40. 적 전체 특공160% 피해, 치유량-50% 3턴(기본75%×특공/특방).","cost":"Mana","amount":40,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":1.6,"healingReduction":0.5,"duration":3}
+  - {"code":30672,"name":"평등한 안식","description":"마나50. 적 전체 특공180% 피해, 해제 가능한 이로운 상태 전부 제거. 기본75%×특공/특방·상태 저항 통과 후 실제 제거를 순간 디버프 성공1회로 셈.","cost":"Mana","amount":50,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":1.8,"dispel":true}
+  - {"code":31167,"name":"명계의 문","description":"마나 전부. 전원 각 대상 최대HP25% 회복·디버프 정화·가하는 지속피해+25% 3턴.","kind":"Ultimate","cost":"Mana","target":"AllyAll","healRatio":0.25,"cleanse":true,"dotBonus":0.25,"duration":3,"ratio":0,"autoAllyHpBelow":0.75}
+  - {"code":34167,"name":"명계의 양식","description":"필드에서 아군이 적에게 준 실제 지속피해마다 전원 각 대상 최대HP2% 회복. 실제 행동당3회, 같은 원본 틱 파생 중복 없음.","kind":"Passive","healRatio":0.02,"limit":3}
+
+  - {"code":30902,"name":"이전 행동 폭증","description":"짧은 휴식당1회. 차례를 끝내지 않고 이번 차례 일반행동을2번 선택. 중복 선택 가능, 비용 각각 소모. 자체는 행동·마나·완료 이벤트를 만들지 않음.","cost":"ShortRest","charges":1,"target":"Self","actionSurge":true,"ratio":0}
+  - {"code":30650,"name":"독화살","description":"단일 공격150% 피해와 맹독2일반행동(기본75%×특공/특방).","cost":"Free","ratio":1.5,"poison":true,"duration":2}
+  - {"code":31165,"name":"칼리돈의 사냥","description":"마나 전부. 적 전체 공격200% 피해. 타격 직전 지속피해 상태가 있으면 피해+50%, 이후 맹독2일반행동(기본75%×특공/특방).","kind":"Ultimate","cost":"Mana","target":"EnemyAll","ratio":2,"dotTargetBonus":0.5,"poison":true,"duration":2}
+  - {"code":34165,"name":"칼리돈의 사냥꾼","description":"필드 아군 공격력에 자신의 공격력15% 고정 가산(같은 공격 오라군 제외). 아군 맹독은 자신의 치확으로 치명 판정, 치명 피해+50% 고정.","kind":"Passive","statBonus":0.15,"critBonus":0.5}
+  - {"code":30680,"name":"전자포","description":"단일 공격150% 피해, 기본75%×특공/특방 번개 부착.","cost":"Free","ratio":1.5,"elementChance":0.75,"element":"Electro"}
+  - {"code":30681,"name":"유도 화살","description":"주문 슬롯1. 단일 특공200% 피해, 방어·특공 각-20% 2턴 및 회피 계열 버프 제거(각 기본75%×특공/특방).","cost":"SpellSlot","amount":1,"stat":"SpecialAttack","specialDamage":true,"ratio":2,"defenseReduction":0.2,"specialAttackReduction":0.2,"dispelEvasion":true,"duration":2}
+  - {"code":30682,"name":"교류 발전기","description":"주문 슬롯2. 번개가 실제 부착된 적 전체 공격160% 피해. 실제 맞은 적1명당 번개 속성 아군 공격력+8%(최대40%) 2턴. 대상0이면 사용 불가.","cost":"SpellSlot","amount":2,"target":"EnemyAll","attachedElectroOnly":true,"ratio":1.6,"hitCountAttackBonus":0.08,"cap":0.4,"duration":2}
+  - {"code":31168,"name":"테슬라 코일","description":"마나 전부. 적 전체 공격200% 번개 피해, 번개 속성 공격자에게 받는 피해+20% 3턴(기본75%×특공/특방), 기본75% 번개 부착.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","ratio":2,"damageBonus":0.2,"electroSourceVulnerability":true,"duration":3,"elementChance":0.75}
+  - {"code":34168,"name":"테슬라 발전기","description":"필드에서 유발 진영과 무관한 모든 번개 포함 반응 수치+20%. 번개 속성 아군 공격력에 자신의 공격력15% 고정 가산(같은 공격 오라군 제외).","kind":"Passive","statBonus":0.15,"damageBonus":0.2}
+
+  - {"code":30101,"name":"마력 방출","description":"주문 슬롯2. 적 전체 특공264% 특수피해.","cost":"SpellSlot","amount":2,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":2.64}
+  - {"code":30102,"name":"눈보라 스파이크","description":"주문 슬롯4. 적 전체 특공396% 특수피해, 기본25% 얼음 부착.","cost":"SpellSlot","amount":4,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":3.96,"element":"Cryo","elementChance":0.25}
+  - {"code":30100,"name":"전격전","description":"주문 슬롯2. 자신 제외 아군1명 행동100% 앞당김.","cost":"SpellSlot","amount":2,"target":"AllySingle","excludeCaster":true,"advance":1,"ratio":0}
+  - {"code":31101,"name":"닫히는 수평선","description":"필요 마나100만 소모, 잔여 유지. 적 전체 특공528% 특수피해.","kind":"Ultimate","cost":"Mana","amount":100,"preserveRemainingMana":true,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":5.28}
+  - {"code":31100,"name":"승리를 위한 포석","description":"마나 전부. 아군 전체 공격·특공+20% 3턴, 자신 제외 마나형 아군 최대마나20% 회복.","kind":"Ultimate","cost":"Mana","target":"AllyAll","statBonus":0.2,"duration":3,"manaRecovery":0.2,"ratio":0}
+  - {"code":34101,"name":"수평선의 방출","description":"특공100당 초월 피해+10%(최대100%). 최대마나=필요량2배. 일반 공격 마나: 추가 적중 대상당+40%(최대+160%).","kind":"Passive","damageBonus":0.001,"cap":1,"manaTargetBonus":0.4,"manaTargetCap":1.6}
+  - {"code":34100,"name":"초월의 진형","description":"필드 아군 초월기 치명타 피해에 자신의 치피30% 가산. 다른 필드 아군 초월기1회당 마나20.","kind":"Passive","critBonus":0.3,"resourceGain":20}
+
+  - {"code":34166,"name":"촉진의 직조","kind":"Passive","description":"필드에서 아군 감전은 자신의 치확으로 치명 판정. 치명 피해+50% 고정.","critBonus":0.5}
+  - {"code":34164,"name":"독안의 정원","kind":"Passive","description":"필드에서 적의 맹독 최초 부여·실제 맹독 피해마다 독안+1. 기간 갱신은 제외. 중립·정화 불가. 개화·정원으로 소비.","markCap":2147483647}
+  - {"code":30660,"name":"뇌사의 화살","description":"주문 슬롯1. 감전 상태인 적 전체 공격200% 피해, 특방-20% 2턴(기본75%×특공/특방). 감전 적이 없으면 사용 불가.","cost":"SpellSlot","amount":1,"target":"EnemyAll","ratio":2,"shockedOnly":true,"specialDefenseReduction":0.2,"duration":2}
+  - {"code":30661,"name":"뇌운의 실","description":"주문 슬롯3. 아군1명에게 시전자 현재 특공30% 고정 가산1턴. 고유 물·번개 대상은45%·2턴. 재시전은 자신의 실을 제외해 스냅샷.","cost":"SpellSlot","amount":3,"target":"AllySingle","ratio":0,"casterSpecialAttackBonus":0.3,"waterElectroBonus":0.15,"waterElectroDuration":2,"duration":1,"preferReadyElementalAttacker":true}
+  - {"code":31166,"name":"천둥의 직조","description":"마나 전부. 시전 시 생존 필드 아군(소환수 포함) 특공 합80% 특수피해를 적 전체에. 기본25% 번개 부착.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":0.8,"allySpecialAttackSum":true,"element":"Electro","elementChance":0.25}
+  - {"code":30640,"name":"죽음의 개화","description":"주문 슬롯1. 단일 특공200% 특수피해 후 자신의 독안당 현재 특공40% 고정 추가 피해, 대상의 자신의 독안 전부 삭제.","cost":"SpellSlot","amount":1,"stat":"SpecialAttack","specialDamage":true,"ratio":2,"eyeDamageRatio":0.4,"preferEyes":true}
+  - {"code":30641,"name":"독무","description":"주문 슬롯3. 적 전체 특공240% 특수피해 후 맹독2일반행동(기본75%×특공/특방·공통 상태 저항).","cost":"SpellSlot","amount":3,"target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":2.4,"poison":true,"duration":2}
+  - {"code":31164,"name":"가시투성이 정원","description":"마나 전부. 적 전체 특공300% 특수피해 후 각 대상 자신의 독안당 현재 특공40% 고정 추가 피해, 자신의 독안 전부 삭제.","kind":"Ultimate","cost":"Mana","target":"EnemyAll","stat":"SpecialAttack","specialDamage":true,"ratio":3,"eyeDamageRatio":0.4}
+  - {"code":30045,"name":"말없는 저주","description":"절제된 달빛으로 단일 공격력150% 피해. 저주2일반행동(기본75%×특공/특방). 번개 부착 없음.","ratio":1.5,"curse":true,"hitChance":0.75}
+  - {"code":30046,"name":"월식","description":"마나40. 소리 없이 적 전체에 저주2일반행동(기본75%×특공/특방). 직접 피해 없음.","cost":"Mana","amount":40,"target":"EnemyAll","hostileUtility":true,"ratio":0,"curse":true,"hitChance":0.75}
+  - {"code":30047,"name":"달의 장막","description":"짧은 휴식1회. 고요한 장막으로 생존 필드 아군 전체에 자신의 방어300% 보호막.","cost":"ShortRest","charges":1,"target":"AllyAll","ratio":0,"shieldRatio":3}
+  - {"code":31045,"name":"달 아래의 계약","description":"마나 전부. 생존 필드 아군 전체에 자신의 시전 시 특공20% 고정 가산과 방어550% 보호막. 계약은 자신의 일반행동2회, 사망·라운드 종료에 해제. 저주를 추가하지 않는다.","kind":"Ultimate","cost":"Mana","target":"AllyAll","ratio":0,"shieldRatio":5.5,"casterSpecialAttackBonus":0.2,"duration":2}
+  - {"code":30025,"name":"애도의 선율","description":"단일 공격력150% 피해와 바람 부착(기본75%×특공/특방). 강인도15 삭감(아군 효율 반영).","ratio":1.5,"element":"Anemo","elementChance":0.75,"toughnessReduction":15}
+  - {"code":30026,"name":"저승의 현","description":"마나30. 적1명 강인도60 삭감(아군 효율 반영). 직접 피해·원소 부착 없음. 격파는 처치 연계만 발동한다.","cost":"Mana","amount":30,"target":"EnemySingle","hostileUtility":true,"ratio":0,"toughnessReduction":60}
+  - {"code":30027,"name":"리라의 위로","description":"짧은 휴식1회. 생존 필드 아군 전체를 각 대상 최대HP10% 치유하고 해로운 상태1개 정화. 중립 표식 보존.","cost":"ShortRest","charges":1,"target":"AllyAll","ratio":0,"healRatio":0.1,"cleanseCount":1}
+  - {"code":31025,"name":"비탄의 연주","description":"마나 전부. 생존 필드 아군 전체 강인도 삭감 효율 +10%+40%×특공/(특공+레벨K). 각 대상 일반행동3회, 비중첩 갱신.","kind":"Ultimate","cost":"Mana","target":"AllyAll","ratio":0,"toughnessEfficiencyBase":0.1,"toughnessEfficiencyRatio":0.4,"duration":3}
+  - {"code":31000,"name":"공격","description":"적 1명에게 공격력 100%의 물리 피해를 준다.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1}
+  - {"code":31001,"name":"막기","description":"다음 자기 차례 시작까지 받는 피해가 30% 감소한다.","kind":"Normal","cost":"Free","target":"Self","ratio":0,"duration":1,"damageReduction":0.3}
+  - {"code":31002,"name":"명상","description":"자기 마나를 30 회복한다. 기본 마나 배분은 생략한다.","kind":"Normal","cost":"Free","target":"Self","ratio":0,"manaRecovery":30}
+  - {"code":31003,"name":"준비","description":"이번 차례를 넘기고 다음 차례의 첫 마셜 공격 피해가 110% 증가한다. 연속으로 준비할 수 없다.","kind":"Normal","cost":"Free","target":"Self","ratio":0,"damageBonus":1.1}
+  - {"code":31004,"name":"휩쓸기","description":"적 전체에 공격력 70%씩 피해를 준다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemyAll","ratio":0.7}
+  - {"code":31005,"name":"강타","description":"적 1명에게 공격력 110% 피해를 준다. 치명타 피해 +75%p. 강타 1회 소모.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.1,"critBonus":0.75}
+  - {"code":31006,"name":"기습","description":"첫 자기 차례에 적 1명에게 공격력 110%의 확정 치명타를 가한다. 전투당 1회.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.1}
+  - {"code":31007,"name":"열참","description":"적 1명에게 공격력 100% 피해를 주고 출혈을 2턴간 부여한다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1,"duration":2,"hitChance":0.75}
+  - {"code":31008,"name":"독 바르기","description":"이번 차례부터 이후 3턴 동안 공용·마셜 공격 적중 시 대상별로 맹독을 2턴간 부여할 수 있다.","kind":"Normal","cost":"Mana","target":"Self","ratio":0,"amount":20,"duration":3,"poison":true,"hitChance":0.75}
+  - {"code":31009,"name":"돌진","description":"적 1명에게 공격력 100% 피해를 준다. 속도 1당 피해 +0.5%, 최대 +80%. 전투당 1회.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1,"damageBonus":0.005,"cap":0.8}
+  - {"code":31010,"name":"행동 폭증","description":"첫 명령 전에 남은 행동을 1회 늘린다. 차례당 1회. 행동을 소모하지 않는다.","kind":"Normal","cost":"ShortRest","target":"Self","ratio":0,"charges":2,"actionSurge":true}
+  - {"code":31011,"name":"원소 강타","description":"적 1명에게 자신의 원소로 공격력 110% 피해를 준다. 기존 부착이 있는 적에게 확정 반응. 치명타 피해 +75%p. 강타 1회 소모.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.1,"critBonus":0.75}
+  - {"code":31012,"name":"재기의 바람","description":"자신의 최대 체력 25%만큼 회복한다.","kind":"Normal","cost":"ShortRest","target":"Self","ratio":0,"charges":1,"healRatio":0.25}
+  - {"code":31013,"name":"약점 노출","description":"적 1명에게 공격력 100% 피해를 주고 특수방어력을 2턴간 20% 낮춘다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1,"specialDefenseReduction":0.2,"hitChance":0.75,"duration":2}
+  - {"code":31014,"name":"도발","description":"자신의 우선도 +100, 받는 직접 피해 −40%. 두 번째 자기 차례 시작까지 유지. 격노와 교체한다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"Self","ratio":0,"priority":100,"damageReduction":0.4,"duration":2}
+  - {"code":31015,"name":"격노","description":"다음 3턴 동안 공용·마셜 공격 피해 +60%. 명중률은 100%, 90%, 80% 순서로 감소한다. 도발과 교체한다. 전투당 2회.","kind":"Normal","cost":"Free","target":"Self","ratio":0,"damageBonus":0.6,"duration":3,"charges":2}
+  - {"code":31016,"name":"엄호","description":"다음 자기 차례 시작 전까지 지정 아군을 향한 첫 단일 직접 공격을 대신 받고 그 행동의 피해를 50% 줄인다. 재사용 대기 2턴.","kind":"Normal","cost":"Free","target":"AllySingle","ratio":0,"damageReduction":0.5,"excludeCaster":true}
+  - {"code":31017,"name":"위압","description":"적 1명에게 공격력 100% 피해를 주고 가하는 직접 피해를 2턴간 20% 낮춘다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1,"outgoingReduction":0.2,"duration":2,"hitChance":0.75}
+  - {"code":31018,"name":"관통 일격","description":"적 1명에게 방어력의 50%를 무시하고 공격력 130% 피해를 준다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.3}
+  - {"code":31019,"name":"연타","description":"적 1명에게 공격력 40% 피해를 4회 준다. 치명타는 타격마다 판정한다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":0.4,"hits":4}
+  - {"code":31020,"name":"공명 일격","description":"이번 차례 직전 명령에서 강타에 적중한 적 1명에게 공격력 150% 피해를 준다. 강타 횟수를 소모하지 않는다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.5}
+  - {"code":31021,"name":"광역 강타","description":"적 전체에 자신의 원소로 공격력 80%씩 피해를 준다. 기존 부착이 있는 적마다 확정 반응. 치명타 피해 +75%p. 강타 1회 소모. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemyAll","ratio":0.8,"critBonus":0.75}
+  - {"code":31022,"name":"바디프레스","description":"적 1명에게 자신 방어력의 110% 피해를 준다. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.1,"stat":"Defense"}
+  - {"code":31023,"name":"보복","description":"적 1명에게 공격력 110% 피해를 준다. 직전 차례 이후 자신에게 피해를 준 적 공격 행동당 계수 +30%p, 최대 200%. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":1.1,"damageBonus":0.3,"cap":2}
+  - {"code":31024,"name":"상흔 추격","description":"적 1명에게 공격력 95% 피해를 준다. 적중 전부터 걸린 출혈 또는 맹독 중 하나를 남은 턴 소모 없이 즉시 1회 발동한다. 출혈 우선. 재사용 대기 3턴.","kind":"Normal","cost":"Free","target":"EnemySingle","ratio":0.95}
+  - {"code":33001,"name":"상처 치료","description":"아군 1명의 최대 체력 35%를 회복한다.","kind":"Normal","cost":"ShortRest","charges":2,"target":"AllySingle","ratio":0,"healRatio":0.35}
+  - {"code":33002,"name":"정화","description":"아군 1명의 해로운 상태 1개를 제거한다. 팔라딘 8레벨에는 최대 2개를 제거한다.","kind":"Normal","cost":"ShortRest","charges":1,"target":"AllySingle","ratio":0,"cleanseCount":1}
+  - {"code":33003,"name":"수호 방패","description":"집중 2턴 동안 아군 전체에게 시전자 방어력 200%의 보호막을 제공한다.","kind":"Normal","cost":"ShortRest","charges":1,"target":"AllyAll","ratio":0,"shieldRatio":2,"duration":2}
+  - {"code":33004,"name":"고통스러운 상처","description":"적 전체에게 특공 120% 피해를 준다. 3턴간 받는 치유 50% 감소를 시도한다.","kind":"Normal","cost":"ShortRest","charges":1,"target":"EnemyAll","ratio":1.2,"stat":"SpecialAttack","specialDamage":true,"healingReduction":0.5,"duration":3,"hitChance":0.75}
+  - {"code":33005,"name":"치유 파동","description":"아군 전체가 각자 최대 체력의 25%를 회복한다.","kind":"Normal","cost":"LongRest","charges":1,"target":"AllyAll","ratio":0,"healRatio":0.25}
+  - {"code":33006,"name":"재생 기도","description":"집중 3턴 동안 아군의 자연 차례 시작에 각자 최대 체력의 6%를 회복한다. 대상당 최대 3회.","kind":"Normal","cost":"LongRest","charges":1,"target":"AllyAll","ratio":0,"healRatio":0.06,"regeneration":true,"duration":3,"limit":3}
+  - {"code":33007,"name":"광역 치료","description":"아군 전체가 각자 최대 체력의 10%를 회복하고 해로운 상태를 1개씩 제거한다.","kind":"Normal","cost":"LongRest","charges":1,"target":"AllyAll","ratio":0,"healRatio":0.1,"cleanseCount":1}
+  - {"code":33008,"name":"축복","description":"집중 3턴 동안 아군 전체의 치명타 확률이 15%p 증가한다.","kind":"Normal","cost":"ShortRest","charges":1,"target":"AllyAll","ratio":0,"critBonus":0.15,"duration":3}
+  - {"code":33009,"name":"서풍","description":"자신을 제외한 아군 1명의 행동 게이지를 50% 앞당긴다.","kind":"Normal","cost":"ShortRest","charges":2,"target":"AllySingle","ratio":0,"advance":0.5,"excludeCaster":true}
+  - {"code":33010,"name":"마법 해제","description":"적 전체에게 특공 130% 피해를 주고 대상별로 해제 가능한 이로운 상태 전부 제거를 시도한다.","kind":"Normal","cost":"LongRest","charges":1,"target":"EnemyAll","ratio":1.3,"stat":"SpecialAttack","specialDamage":true,"dispel":true,"hitChance":0.75}
+  - {"code":33011,"name":"신성한 강타","description":"적 1명에게 공격력 160% 피해를 준다. 마셜 강타와 사용 횟수를 따로 센다.","kind":"Normal","cost":"ShortRest","charges":2,"target":"EnemySingle","ratio":1.6,"stat":"Attack"}
+  - {"code":33012,"name":"수호 맹세","description":"다음 자기 차례 시작까지 자신과 아군 1명에게 방어력 120% 보호막을 주고 자신의 대상 우선도를 50 높인다. 지정 아군의 해로운 상태를 1개 제거한다.","kind":"Normal","cost":"ShortRest","charges":2,"target":"AllySingle","ratio":0,"excludeCaster":true,"priority":50,"shieldRatio":1.2,"duration":1,"cleanseCount":1}
+  - {"code":33013,"name":"성역","description":"아군 전열이 각자 최대 체력의 20%를 회복하고 해로운 상태를 1개씩 제거한다. 집중 2턴 동안 해당 아군이 받는 직접 피해가 20% 감소한다.","kind":"Normal","cost":"LongRest","charges":1,"target":"AllyAll","ratio":0,"healRatio":0.2,"cleanseCount":1,"damageReduction":0.2,"duration":2}
+  - {"code":33014,"name":"야생의 호응","description":"고유 변신 중인 자신 또는 본인의 고유 소환수들이 다음 유효 행동 2회를 공유한다. 직접 피해 +75%, 고유 치유·보호막 기본량 +25%.","kind":"Normal","cost":"ShortRest","charges":2,"target":"Self","ratio":0,"duration":3,"limit":2,"damageBonus":0.75,"statBonus":0.25}
+  - {"code":33015,"name":"야생의 공명","description":"고유 변신 중인 자신 또는 본인의 고유 소환수들이 다음 유효 행동 3회를 공유한다. 직접 피해 +100%, 고유 치유·보호막 기본량 +40%, 받는 직접 피해 −25%.","kind":"Normal","cost":"LongRest","charges":1,"target":"Self","ratio":0,"duration":3,"limit":3,"damageBonus":1,"statBonus":0.4,"damageReduction":0.25}
+  - {"code":33016,"name":"쇠약의 낙인","description":"적 1명에게 특공 100% 피해를 준다. 2턴간 가하는 피해 20% 감소와 지속피해 저주 부여를 각각 시도한다.","kind":"Normal","cost":"ShortRest","charges":2,"target":"EnemySingle","ratio":1,"stat":"SpecialAttack","specialDamage":true,"outgoingReduction":0.2,"curse":true,"duration":2,"hitChance":0.75}
+  - {"code":33017,"name":"파멸의 장막","description":"적 전체에게 2턴간 받는 피해 20% 증가를 시도한다. 시전 전 해로운 상태가 있던 적은 특수방어력 15% 감소도 시도한다.","kind":"Normal","cost":"LongRest","charges":1,"target":"EnemyAll","ratio":0,"damageBonus":0.2,"specialDefenseReduction":0.15,"duration":2,"hitChance":0.75,"hostileUtility":true}
+  - {"code":33018,"name":"해방의 기도","description":"자신 외 아군 1명의 해로운 상태 1개를 제거한다. 정화에 성공하면 대상 최대 체력의 15%를 회복하고 행동 게이지를 40% 앞당긴다. 팔라딘 8레벨에는 최대 2개를 제거한다.","kind":"Normal","cost":"ShortRest","charges":1,"target":"AllySingle","excludeCaster":true,"ratio":0,"cleanseCount":1,"healRatio":0.15,"advance":0.4}

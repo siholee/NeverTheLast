@@ -9,6 +9,7 @@ namespace NeverTheLast.Simulation
         public int Seed { get; set; }=1000;
         public int MaxActions { get; set; }=3000;
         public float MaxCycles { get; set; }=100;
+        public bool EnforceCycleLimit { get; set; }
         public List<Team> Teams { get; set; }=new();
         public List<Encounter> Encounters { get; set; }=new();
     }
@@ -64,6 +65,7 @@ namespace NeverTheLast.Simulation
         public Encounter EncounterDefinition { get; set; }
         public int MaxActions { get; set; }
         public float MaxCycles { get; set; }
+        public float CycleLimitActionValue { get; set; }
         public int Actions { get; set; }
         public int Turns { get; set; }
         public float ActionValue { get; set; }

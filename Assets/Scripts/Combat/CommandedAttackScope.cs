@@ -10,7 +10,7 @@ namespace Combat
     /// 지휘 사격 한 건의 표지(나폴레옹 일제 사격, Detail_08 §20.3). 상태를 바꾸지 않는 순수 토큰이다.
     ///
     /// 지휘로 만들어진 <b>일반 공격 피해 컨텍스트마다</b> <see cref="Stamp"/>로 붙는다. 붙는 순간 컨텍스트의
-    /// <see cref="DamageContext.OutgoingDamageMultiplier"/>에 최종 배율(50%)을 <b>한 번</b> 곱한다 — 이 필드는
+    /// <see cref="DamageContext.OutgoingDamageMultiplier"/>에 최종 배율(60%)을 <b>한 번</b> 곱한다 — 이 필드는
     /// <c>Unit.CalculateFinalDamage</c>가 이미 공통으로 곱하므로 원시 피해 · 치명 계산은 100% 그대로다.
     /// 표지는 컨텍스트에 묶여 있어 전역 행위자 등록처럼 반응 · 덧붙는 피해 · 이후의 일반행동으로 새지 않는다.
     ///
@@ -21,7 +21,7 @@ namespace Combat
     public sealed class CommandedAttackScope
     {
         /// <summary>지휘 사격의 최종 피해 배율.</summary>
-        public const float FinalDamageRatio = 0.50f;
+        public const float FinalDamageRatio = 0.60f;
 
         private static readonly ConditionalWeakTable<DamageContext, CommandedAttackScope> Stamps = new();
 
@@ -101,6 +101,7 @@ namespace Combat
             if (attacker != null)
             {
                 outgoing *= Battlefield.OutgoingMultiplier(attacker);
+                outgoing *= attacker.HostileDamageMultiplier(target, context);
                 foreach (BaseEffect effect in attacker.CombatEffects())
                 {
                     outgoing *= effect.OutgoingDamageModifier(attacker, target, context);

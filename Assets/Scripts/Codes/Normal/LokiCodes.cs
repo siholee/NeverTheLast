@@ -101,7 +101,7 @@ namespace Codes.Normal
             // 치명은 로키의 확률 · 피해 · 대상별 치명 효과로 굴리고, 행동자 기준 오라(마리 보급)는 실제로 치는 펜리르를 본다.
             bool crit = RollCriticalFor(owner, Caster, target, BaseEnums.CodeType.Normal, out float multiplier);
             int damage = Mathf.Max(1, Mathf.RoundToInt(BaseDamage(target) * multiplier));
-            var context = new DamageContext(owner, damage, BaseEnums.CodeType.Normal, GetDamageTags(), crit);
+            var context = new DamageContext(owner, damage, BaseEnums.CodeType.Normal, GetDamageTags(), crit) { SummonActor = Caster };
             StampCommand(context);
             yield return DirectAttack.HitOne("loki.fenrir_claw", Caster, target, () => Hit(target, context),
                 presentation: impact => FenrirPresentation.Strike(Caster, target, impact));

@@ -23,7 +23,9 @@ namespace Combat
 
         public int Turns => _turns;
 
-        public bool IsReady(Unit owner) => owner == null || owner.TurnCount - _usedAtTurn >= _turns;
+        public int Remaining(Unit owner) => owner == null ? 0 : Mathf.Max(0, _turns - (owner.TurnCount - _usedAtTurn));
+
+        public bool IsReady(Unit owner) => Remaining(owner) == 0;
 
         public void Use(Unit owner) => _usedAtTurn = owner?.TurnCount ?? 0;
 

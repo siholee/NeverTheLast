@@ -87,12 +87,13 @@ public class Cell : MonoBehaviour
     public bool DropTargetFeedbackVisible => _dropTargetHovered&&_dropTargetValid&&_dropPlate!=null&&_dropPlate.enabled;
     private static Sprite _placementPad;
     private static Sprite _placementTargetPad;
+    private static Sprite _benchPad;
     private Color _groundPadBase;
     private bool _groundPadRequestedVisible = true;
     private bool _dropTargetHovered;
     private bool _dropTargetValid;
     private SpriteRenderer _stageSlot;
-    private static Sprite _stageSlotSolid, _stageSlotDashed, _stageSlotTarget;
+    private static Sprite _stageSlotSolid, _stageSlotDashed, _stageSlotTarget, _stageSlotAvailable;
     private BoxCollider2D _stageCollider;
     private Vector2 _savedColliderSize, _savedColliderOffset;
     private bool _stageColliderSaved;
@@ -210,7 +211,7 @@ public class Cell : MonoBehaviour
                 new Color(1f,1f,1f,.06f),new Color(1f,1f,1f,.75f),2);
         if(_placementTargetPad==null)
             _placementTargetPad=Managers.UI.Theme.UIShapes.RoundedRect(18,
-                new Color(.50f,.68f,.92f,.28f),new Color(.24f,.39f,.67f,.82f),2);
+                new Color(63f/255f,120f/255f,194f/255f,.16f),new Color(63f/255f,120f/255f,194f/255f,.75f),3);
         _groundPad.sprite = _placementPad;
         _groundPad.drawMode=SpriteDrawMode.Sliced;
         _groundPad.size=Vector2.one*CellSize*.80f;
@@ -319,7 +320,8 @@ public class Cell : MonoBehaviour
 
     private void Update()
     {
-        reservedTime = Mathf.Max(0, reservedTime - Time.deltaTime);
+        if (Managers.GameManager.Instance?.ActionScheduler?.IsWaitingForCommand != true)
+            reservedTime = Mathf.Max(0, reservedTime - Time.deltaTime);
 
         // 카드가 살아 있는 동안 체력 · 방어막 · 행동 게이지를 계속 따라간다.
         if (occupiedUnit != null) UpdateUI();
@@ -397,12 +399,14 @@ public class Cell : MonoBehaviour
     /// </summary>
     private void UpdatePlacementGlow()
     {
+        var drag = DragAndDropManager.Instance;
         UpdateStageSlot();
-        if (VisualModeState.Current == VisualMode.Stage)
+        bool bench = GridManager.Instance != null && GridManager.Instance.IsBenchCell(this);
+        if (VisualModeState.Current == VisualMode.Stage && !bench)
         {
-            if (_groundPad != null) _groundPad.enabled = false;
-            if (_dropPlate != null) _dropPlate.enabled = false;
-            if (_dropLabel != null) _dropLabel.gameObject.SetActive(false);
+            if (_groundPad != null && _groundPad.enabled) _groundPad.enabled = false;
+            if (_dropPlate != null && _dropPlate.enabled) _dropPlate.enabled = false;
+            if (_dropLabel != null && _dropLabel.gameObject.activeSelf) _dropLabel.gameObject.SetActive(false);
             return;
         }
         if (_groundPad == null) return;
@@ -410,40 +414,57 @@ public class Cell : MonoBehaviour
         if(_dropPlate!=null)
         {
             // 점유 카드의 명판 아래에 둬서 이름·체력·게이지를 가리지 않는다.
-            _dropPlate.transform.localPosition=Vector3.down*(CardSize*(isOccupied?.72f:.52f));
-            _dropPlate.enabled=showDrop;
-            _dropPlate.color=_dropTargetValid?Color.white:new Color(1f,.74f,.72f);
+            Vector3 position=Vector3.down*(CardSize*(isOccupied?.72f:bench?.52f:.28f));
+            if (!_dropPlate.transform.localPosition.Equals(position)) _dropPlate.transform.localPosition=position;
+            if (_dropPlate.enabled!=showDrop) _dropPlate.enabled=showDrop;
+            Color color=_dropTargetValid?Color.white:new Color(1f,.74f,.72f);
+            if (!_dropPlate.color.Equals(color)) _dropPlate.color=color;
         }
         if(_dropLabel!=null)
         {
-            _dropLabel.gameObject.SetActive(showDrop);
-            if(showDrop)_dropLabel.text=!_dropTargetValid?"배치 불가":isOccupied?"교환":"배치";
+            if (_dropLabel.gameObject.activeSelf!=showDrop) _dropLabel.gameObject.SetActive(showDrop);
+            if(showDrop)
+            {
+                string text=!_dropTargetValid?"배치 불가":isOccupied?"교환":"배치";
+                if (_dropLabel.text!=text) _dropLabel.text=text;
+            }
         }
 
         bool dragging = DragAndDropManager.Instance != null && DragAndDropManager.Instance.IsDragging();
         bool allySlot = xPos < 0 || (GridManager.Instance != null && GridManager.Instance.IsBenchCell(this));
         // 점유 칸끼리 교환할 때도 목적지가 보여야 한다. 평소에는 숨겨 둔 바닥 각인을
         // 드래그 중에만 원화 뒤로 다시 켜서 카드 자체에 색 테두리를 두르지 않는다.
-        _groundPad.enabled = (!dragging && _groundPadRequestedVisible) || (dragging && allySlot) || _dropTargetHovered;
+        bool benchSlot = GridManager.Instance != null && GridManager.Instance.IsBenchCell(this);
+        _groundPad.transform.localScale = Vector3.one * 5f;
+        _groundPad.transform.localPosition = Vector3.zero;
+        _groundPad.drawMode = SpriteDrawMode.Sliced;
+        _groundPad.size = Vector2.one * CellSize * .16f;
+        bool showGround = (!dragging && _groundPadRequestedVisible) || (dragging && allySlot) || _dropTargetHovered;
+        if (_groundPad.enabled != showGround) _groundPad.enabled = showGround;
         if (!_groundPad.enabled) return;
 
         if (_dropTargetHovered)
         {
-            _groundPad.sprite=_placementTargetPad;
+            if (_groundPad.sprite!=_placementTargetPad) _groundPad.sprite=_placementTargetPad;
             Color target = _dropTargetValid?Color.white:Managers.UI.Theme.UITheme.Danger;
             target.a=1f;
-            _groundPad.color = target;
+            ApplyPixelPlacementPad(true);
+            if (!_groundPad.color.Equals(target)) _groundPad.color = target;
             return;
         }
-        _groundPad.sprite=_placementPad;
+        if (_benchPad == null) _benchPad = Managers.UI.Theme.UIShapes.RoundedRect(18,
+            new Color(.91f,.95f,1f,.18f),new Color(.18f,.29f,.45f,.95f),3);
+        Sprite pad = dragging && drag.CanDropOn(this) ? _placementTargetPad : benchSlot ? _benchPad : _placementPad;
+        if (_groundPad.sprite != pad) _groundPad.sprite = pad;
+        if (dragging && drag.CanDropOn(this)) ApplyPixelPlacementPad(false);
 
         if ((PlacementModeActive || dragging) && allySlot)
         {
             float pulse = 0.35f + 0.25f * Mathf.Sin(Time.unscaledTime * 4f);
             Color glow = Color.Lerp(_groundPadBase, Managers.UI.Theme.UITheme.Accent, pulse);
             glow=Color.Lerp(new Color(.15f,.21f,.28f),Managers.UI.Theme.UITheme.Accent,.18f);
-            glow.a=Mathf.Lerp(.42f,.52f,pulse);
-            _groundPad.color = glow;
+            glow.a=benchSlot ? 1f : Mathf.Lerp(.42f,.52f,pulse);
+            _groundPad.color = dragging && drag.CanDropOn(this) ? Color.white : benchSlot ? Color.white : glow;
         }
         else if (_groundPad.color != _groundPadBase)
         {
@@ -451,12 +472,49 @@ public class Cell : MonoBehaviour
         }
     }
 
+    private static readonly System.Collections.Generic.Dictionary<int, Sprite> PixelPlacementPads = new();
+    private void ApplyPixelPlacementPad(bool pointer)
+    {
+        var camera = Camera.main;
+        if (camera == null) return;
+        float px = camera.orthographicSize*2f/Screen.height;
+        int size = Mathf.RoundToInt(CellSize*.8f*transform.lossyScale.x/px);
+        int key = size*2+(pointer?1:0);
+        if (!PixelPlacementPads.TryGetValue(key,out var sprite) || sprite == null)
+        {
+            float radius = 18f*5f*transform.lossyScale.x/(100f*px);
+            var texture = new Texture2D(size,size,TextureFormat.RGBA32,false)
+                { filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp, hideFlags=HideFlags.HideAndDontSave };
+            for(int y=0;y<size;y++) for(int x=0;x<size;x++)
+            {
+                Vector2 d = new(Mathf.Abs(x+.5f-size*.5f)-size*.5f+radius,
+                    Mathf.Abs(y+.5f-size*.5f)-size*.5f+radius);
+                float distance = Vector2.Max(d,Vector2.zero).magnitude+Mathf.Min(Mathf.Max(d.x,d.y),0f)-radius;
+                float coverage = Mathf.Clamp01(.5f-distance);
+                float rim = Mathf.Clamp01(distance+(pointer?2f:1.5f)+.5f);
+                float alpha = Mathf.Lerp(pointer?.26f:.16f,pointer?.95f:.75f,rim)*coverage;
+                texture.SetPixel(x,y,new Color(63f/255f,120f/255f,194f/255f,alpha));
+            }
+            texture.Apply();
+            sprite = Sprite.Create(texture,new Rect(0,0,size,size),new Vector2(.5f,.5f),100f);
+            PixelPlacementPads[key]=sprite;
+        }
+        _groundPad.sprite=sprite;
+        _groundPad.drawMode=SpriteDrawMode.Simple;
+        _groundPad.transform.localScale=new Vector3(100f*px/transform.lossyScale.x,100f*px/transform.lossyScale.y,1f);
+        Vector3 pixel=camera.WorldToScreenPoint(transform.position);
+        pixel.x=Mathf.Round(pixel.x-size*.5f)+size*.5f;
+        pixel.y=Mathf.Round(pixel.y-size*.5f)+size*.5f;
+        _groundPad.transform.position=camera.ScreenToWorldPoint(pixel);
+    }
+
     // 표시와 드롭 콜라이더를 같은 발 좌표에 둔다. Card의 원본 콜라이더는 모드 이탈 때 복원한다.
     private void UpdateStageSlot()
     {
-        bool stage = VisualModeState.Current == VisualMode.Stage && yPos > 0;
+        bool bench = GridManager.Instance != null && GridManager.Instance.IsBenchCell(this);
+        bool stage = VisualModeState.Current == VisualMode.Stage && (yPos > 0 || bench);
         _stageCollider ??= GetComponent<BoxCollider2D>();
-        if (stage && _stageCollider != null)
+        if (stage && !bench && _stageCollider != null)
         {
             if (!_stageColliderSaved)
             {
@@ -464,17 +522,18 @@ public class Cell : MonoBehaviour
                 _stageColliderSaved = true;
             }
             float px = StageLayout.WorldHeight / 1080f / Mathf.Max(.001f, transform.lossyScale.y);
-            _stageCollider.size = new Vector2(170f, 46f) * px;
-            _stageCollider.offset = Vector2.zero;
+            Vector2 size = new Vector2(170f, 46f) * px;
+            if (!_stageCollider.size.Equals(size)) _stageCollider.size = size;
+            if (!_stageCollider.offset.Equals(Vector2.zero)) _stageCollider.offset = Vector2.zero;
         }
         else if (_stageColliderSaved && _stageCollider != null)
         {
-            _stageCollider.size = _savedColliderSize; _stageCollider.offset = _savedColliderOffset;
+            if (!_stageCollider.size.Equals(_savedColliderSize)) _stageCollider.size = _savedColliderSize;
+            if (!_stageCollider.offset.Equals(_savedColliderOffset)) _stageCollider.offset = _savedColliderOffset;
             _stageColliderSaved = false;
         }
-        bool show = stage && xPos < 0 && (GameManager.Instance == null ||
-            GameManager.Instance.gameState == BaseClasses.BaseEnums.GameState.Preparation);
-        if (!show) { if (_stageSlot != null) _stageSlot.enabled = false; return; }
+        bool show = false; // Stage 삽입 표식은 DragAndDropManager가 드래그 수명 동안만 그린다.
+        if (!show) { if (_stageSlot != null && _stageSlot.enabled) _stageSlot.enabled = false; return; }
         if (_stageSlot == null)
         {
             var slot = new GameObject("StagePreparationSlot"); slot.transform.SetParent(transform, false);
@@ -483,25 +542,61 @@ public class Cell : MonoBehaviour
         if (_stageSlotSolid == null) _stageSlotSolid = StageSlotSprite(false, false);
         if (_stageSlotDashed == null) _stageSlotDashed = StageSlotSprite(true, false);
         if (_stageSlotTarget == null) _stageSlotTarget = StageSlotSprite(false, true);
-        _stageSlot.sprite = _dropTargetHovered ? _stageSlotTarget : isOccupied ? _stageSlotSolid : _stageSlotDashed;
-        _stageSlot.color = _dropTargetHovered && !_dropTargetValid ? Managers.UI.Theme.UITheme.Danger : Color.white;
+        if (_stageSlotAvailable == null) _stageSlotAvailable = StageSlotSprite(false, false, true);
+        bool available = DragAndDropManager.Instance?.CanDropOn(this) == true;
+        Sprite sprite = _dropTargetHovered ? _stageSlotTarget : available ? _stageSlotAvailable : isOccupied ? _stageSlotSolid : _stageSlotDashed;
+        if (_stageSlot.sprite != sprite) _stageSlot.sprite = sprite;
+        Color color = _dropTargetHovered && !_dropTargetValid ? Managers.UI.Theme.UITheme.Danger : available && !_dropTargetHovered ? Color.white : Color.white;
+        if (!_stageSlot.color.Equals(color)) _stageSlot.color = color;
         float unit = StageLayout.WorldHeight / 1080f / Mathf.Max(.001f, transform.lossyScale.y);
-        _stageSlot.transform.localScale = new Vector3(170f * unit / _stageSlot.sprite.bounds.size.x,
-            46f * unit / _stageSlot.sprite.bounds.size.y, 1f);
-        _stageSlot.sortingLayerID = DepthLayerId; _stageSlot.sortingOrder = DepthOrder - 1;
-        _stageSlot.enabled = true;
+        Vector3 scale = new Vector3((bench ? 130f : 170f) * unit / _stageSlot.sprite.bounds.size.x,
+            (bench ? 130f : 46f) * unit / _stageSlot.sprite.bounds.size.y, 1f);
+        if (!_stageSlot.transform.localScale.Equals(scale)) _stageSlot.transform.localScale = scale;
+        if (_stageSlot.sortingLayerID != DepthLayerId) _stageSlot.sortingLayerID = DepthLayerId;
+        if (_stageSlot.sortingOrder != DepthOrder - 1) _stageSlot.sortingOrder = DepthOrder - 1;
+        if (!_stageSlot.enabled) _stageSlot.enabled = true;
     }
 
-    private static Sprite StageSlotSprite(bool dashed, bool target)
+    public static Sprite StageInsertionSprite => _stageSlotAvailable ??= StageSlotSprite(false, false, true);
+    private static Sprite _stageInsertionClear, _stageInsertionHover, _stageSwap;
+    public static Sprite StageInsertionMarkSprite(bool hovered,bool swap=false)
+    {
+        var cached=swap?_stageSwap:hovered?_stageInsertionHover:_stageInsertionClear;
+        if(cached!=null)return cached;
+        // 2배 텍셀로 2.5/3px 림과 6px 바깥 빛을 그린다. 채움은 sRGB 28% 진영색이다.
+        const int w=180,h=60;
+        var texture=new Texture2D(w,h,TextureFormat.RGBA32,false){hideFlags=HideFlags.HideAndDontSave};
+        Color tint=hovered?new Color(243f/255,217f/255,143f/255):new Color(40f/255,199f/255,174f/255);
+        Color fill=Managers.UI.Theme.UIShapes.StageGlass(new Color(tint.r,tint.g,tint.b,.28f));
+        // 밝은 바닥 위 3:1을 위한 같은 색상 계열의 명도 보정. 채움과 빛은 원색을 유지한다.
+        Color rim=new Color(tint.r*.55f,tint.g*.55f,tint.b*.55f,1);
+        float rimWidth=swap?6f:hovered?6f/1.1f:5f;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+        {
+            Vector2 p=new((x-(w-1)*.5f)/76f,(y-(h-1)*.5f)/16f);
+            float distance=(p.magnitude-1f)/Mathf.Max(.001f,new Vector2(p.x/76f,p.y/16f).magnitude);
+            Color c;
+            if(distance<=-rimWidth)c=fill;
+            else if(distance<=0)c=rim;
+            else {c=tint;c.a=.32f*Mathf.Pow(Mathf.Clamp01(1-distance/12f),2);}
+            texture.SetPixel(x,y,c);
+        }
+        texture.Apply();cached=Sprite.Create(texture,new Rect(0,0,w,h),new Vector2(.5f,.5f),100);
+        if(swap)_stageSwap=cached;else if(hovered)_stageInsertionHover=cached;else _stageInsertionClear=cached;
+        return cached;
+    }
+    private static Sprite StageSlotSprite(bool dashed, bool target, bool available = false)
     {
         var texture = new Texture2D(340, 92, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
         for (int y = 0; y < 92; y++) for (int x = 0; x < 340; x++)
         {
             Vector2 p = new((x - 169.5f) / 168f, (y - 45.5f) / 44f);
             float r = p.magnitude;
-            float edge = Mathf.Clamp01((1f - r) * 32f) * Mathf.Clamp01((r - (target ? .84f : .91f)) * 40f);
+            Vector2 normal = new(p.x/168f,p.y/44f);
+            float distance = (r-1f)/Mathf.Max(.001f,normal.magnitude)/2f;
+            float edge = Mathf.Clamp01((target ? 2f : available ? 1.5f : 1f)+.5f+distance)*Mathf.Clamp01(.5f-distance);
             if (dashed && Mathf.Repeat(Mathf.Atan2(p.y, p.x) * 12f / Mathf.PI, 1f) > .58f) edge = 0f;
-            texture.SetPixel(x, y, new Color(.38f, .64f, .86f, Mathf.Max(r < .98f ? .06f : 0f, edge * (target ? .95f : .52f))));
+            texture.SetPixel(x, y, target || available ? new Color(63f/255f,120f/255f,194f/255f, Mathf.Max(r < 1f ? (target ? .26f : .16f) : 0f, edge * (target ? .95f : .75f))) : new Color(.24f,.49f,.72f,Mathf.Max(r < .98f ? .04f : 0f, edge*.65f)));
         }
         texture.Apply();
         return Sprite.Create(texture, new Rect(0, 0, 340, 92), new Vector2(.5f, .5f), 100f);

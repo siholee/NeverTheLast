@@ -30,6 +30,7 @@ namespace Managers.UI.Theme
         Mark,
         Focus,
         Guard,
+        Surge,
     }
 
     /// <summary>아이콘 오른쪽 위에 붙는 방향 표식. 올라갔는지 내려갔는지를 알린다.</summary>
@@ -179,7 +180,7 @@ namespace Managers.UI.Theme
         public static Sprite Get(StatusGlyph glyph, StatusArrow arrow = StatusArrow.None)
         {
             // 방향은 Arrow()의 독립 레이어다. 본체에 합성하면 카드에서 화살표가 두 번 그려진다.
-            return ModernCombatIcons.Status(glyph);
+            return glyph == StatusGlyph.Surge ? Procedural(glyph, StatusArrow.None) : ModernCombatIcons.Status(glyph);
         }
 
         private static Sprite Procedural(StatusGlyph glyph, StatusArrow arrow)
@@ -211,6 +212,50 @@ namespace Managers.UI.Theme
             return UIShapes.Digit(value, Color.white);
         }
 
+        // Card 전용 5×7 숫자. Stage·상단 바의 기존 스프라이트/크기는 보존한다.
+        public static Sprite PixelStackDigit(int value, bool uncapped = false)
+        {
+            value = uncapped ? Mathf.Max(0, value) : Mathf.Clamp(value, 0, 99);
+            string key = "pixel_digit_" + value;
+            if (ExternalSprites.TryGetValue(key, out var cached) && cached != null) return cached;
+            string[] glyphs = {
+                "01110/10001/10011/10101/11001/10001/01110", "00100/01100/00100/00100/00100/00100/01110",
+                "01110/10001/00001/00010/00100/01000/11111", "11110/00001/00001/01110/00001/00001/11110",
+                "00010/00110/01010/10010/11111/00010/00010", "11111/10000/10000/11110/00001/00001/11110",
+                "01110/10000/10000/11110/10001/10001/01110", "11111/00001/00010/00100/01000/01000/01000",
+                "01110/10001/10001/01110/10001/10001/01110", "01110/10001/10001/01111/00001/00001/01110" };
+            string digits = value.ToString();
+            int width = digits.Length * 6 - 1;
+            var texture = new Texture2D(width,7,TextureFormat.RGBA32,false) { filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp, hideFlags=HideFlags.HideAndDontSave };
+            var pixels = new Color[width*7];
+            for(int i=0;i<digits.Length;i++)
+            {
+                var rows = glyphs[digits[i]-'0'].Split('/');
+                for(int y=0;y<7;y++) for(int x=0;x<5;x++)
+                    if(rows[y][x]=='1') pixels[(6-y)*width+i*6+x]=Color.white;
+            }
+            texture.SetPixels(pixels); texture.Apply();
+            var sprite = Sprite.Create(texture,new Rect(0,0,width,7),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect);
+            ExternalSprites[key]=sprite;
+            return sprite;
+        }
+
+        public static Sprite OdysseyLifeGlyph
+        {
+            get
+            {
+                const string key = "odyssey_life_pixel";
+                if (ExternalSprites.TryGetValue(key, out var cached) && cached != null) return cached;
+                const int size = 14;
+                var texture = new Texture2D(size,size,TextureFormat.RGBA32,false) { filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp, hideFlags=HideFlags.HideAndDontSave };
+                var pixels = new Color[size*size];
+                for(int y=1;y<13;y++) for(int x=1;x<13;x++)
+                    if(x is 6 or 7 || y is 6 or 7) pixels[y*size+x]=Color.white;
+                texture.SetPixels(pixels); texture.Apply();
+                return ExternalSprites[key]=Sprite.Create(texture,new Rect(0,0,size,size),new Vector2(.5f,.5f),100f,0,SpriteMeshType.FullRect);
+            }
+        }
+
         /// <summary>소형 LOD 넘침 표식.</summary>
         public static Sprite Overflow => ModernCombatIcons.Overflow;
 
@@ -240,6 +285,9 @@ namespace Managers.UI.Theme
             FrameCache[key] = sprite;
             return sprite;
         }
+
+        public static int DisplayCount(UnitStatus status)
+            => status != null && status.DisplayStackCount >= 0 ? status.DisplayStackCount : Codes.Restored.OdysseyEnemyTrait.DisplayCount(status);
 
         public static StatusFrameKind FrameKind(UnitStatus status)
         {
@@ -291,6 +339,9 @@ namespace Managers.UI.Theme
 
         public static Sprite For(UnitStatus status)
         {
+            if (status?.Key == Codes.Restored.OdysseyEnemyTrait.HeadsKey) return Get(StatusGlyph.Mark);
+            if (status?.Key == Codes.Restored.OdysseyEnemyTrait.LivesKey) return OdysseyLifeGlyph;
+            if (status?.Key == "restored_charge") return Get(StatusGlyph.Focus);
             if (status?.Key == "vayu_gale_all") return ModernCombatIcons.AllElements;
             // 공용 상태 ID보다 원소 키를 먼저 읽어 같은 바유 상태의 원소를 구분한다.
             if (status != null && (status.Key?.StartsWith("vayu_vuln_") == true || status.Key?.StartsWith("vayu_gale_vuln_") == true)
@@ -355,6 +406,8 @@ namespace Managers.UI.Theme
         /// </summary>
         public static (StatusGlyph Glyph, StatusArrow Arrow) Resolve(UnitStatus status)
         {
+            if (status?.Key == Codes.Restored.OdysseyEnemyTrait.HeadsKey) return (StatusGlyph.Mark, StatusArrow.None);
+            if (status?.Key == Codes.Restored.OdysseyEnemyTrait.LivesKey) return (StatusGlyph.Heal, StatusArrow.None);
             if (status == null) return (StatusGlyph.Buff, StatusArrow.None);
 
             string cacheKey = $"{status.StatusId}|{status.Key}|{status.StatusName}|{status.Category}";
@@ -373,6 +426,7 @@ namespace Managers.UI.Theme
             StatusArrow arrow = good ? StatusArrow.Up : StatusArrow.Down;
 
             string name = status.StatusName ?? "";
+            if (name == "타키온") return (StatusGlyph.Speed, StatusArrow.None);
             string effects = EffectTypeNames(status);
 
             if (!string.IsNullOrEmpty(status.Key))
@@ -524,8 +578,23 @@ namespace Managers.UI.Theme
             _ => StatusGlyph.Buff,
         };
         /// <summary>상태 아이콘은 의미와 관계없이 웜 화이트 한 색만 쓴다.</summary>
+        public static int SortPriority(UnitStatus status) => FrameKind(status) switch
+        {
+            StatusFrameKind.Control => 0,
+            StatusFrameKind.Harmful => 1,
+            StatusFrameKind.Neutral => 2,
+            _ => 3,
+        };
+
+        public static bool OdysseyCharge(UnitStatus status) => status?.Key == "restored_charge" &&
+            (status.Caster?.ID == 11145 || status.Caster?.ID == 12071);
+
+        public static readonly Color ChargeWarning = new(1f, .28f, .08f, 1f);
+
         public static Color Tint(UnitStatus status)
         {
+            if (status?.Key == "restored_charge" && (status.Caster?.ID == 11145 || status.Caster?.ID == 12071))
+                return new Color(1f, .28f, .08f, 1f);
             // 카드의 스모크 받침은 진영과 상태 종류가 달라도 같으므로 색이 아니라
             // 받침 실루엣과 화살표로 분류하고, 글리프는 냉백색 한 톤을 유지한다.
             return new Color(0.969f, 0.984f, 1f, 1f);
@@ -571,6 +640,10 @@ namespace Managers.UI.Theme
         {
             switch (glyph)
             {
+                case StatusGlyph.Surge:
+                    p.Poly(false, .12f,.62f, .30f,.76f, .50f,.62f, .70f,.76f, .88f,.62f);
+                    p.Poly(false, .12f,.30f, .30f,.44f, .50f,.30f, .70f,.44f, .88f,.30f);
+                    break;
                 case StatusGlyph.Buff:
                     p.Triangle(0.50f, 0.88f, 0.14f, 0.24f, 0.86f, 0.24f);
                     break;

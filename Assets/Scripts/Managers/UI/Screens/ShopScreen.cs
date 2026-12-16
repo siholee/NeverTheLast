@@ -22,6 +22,7 @@ namespace Managers.UI.Screens
     /// <item>코드 — 생존 보완·소환 발상 연계 보상 코드(<c>shopFixed</c>). 긴 목록은 스크롤한다(Detail_17 §5.2)</item>
     /// <item>회복 · 성장 — 회복약 · 부활약 · 사탕. <c>90_rewards.yaml</c>을 그대로 쓴다</item>
     /// <item>공용 보급 — 식량과 정화의 성수. 공용 보급(인벤토리)에 들어간다</item>
+    /// <item>영입 — 골드를 지불하고 동료를 파티에 합류시킨다</item>
     /// <item>판매 — 주운 귀중품을 골드로 바꾼다. 구매 한도를 쓰지 않는다</item>
     /// </list>
     /// 예전 매대는 고정 칸 격자라 진열이 칸 수를 넘으면 뒤쪽 물건에 손이 닿지 않았다(회복 · 성장 11종 중 뒤쪽). 지금은 목록이 굴러간다.
@@ -62,6 +63,7 @@ namespace Managers.UI.Screens
             Supply,
             Code,
             Sell,
+            Recruit,
         }
 
         private static readonly (Tab Tab, string Label)[] TabOrder =
@@ -69,6 +71,7 @@ namespace Managers.UI.Screens
             (Tab.Code, "코드"),
             (Tab.Consumable, "회복 · 성장"),
             (Tab.Supply, "공용 보급"),
+            (Tab.Recruit, "영입"),
             (Tab.Sell, "판매"),
         };
 
@@ -238,10 +241,10 @@ namespace Managers.UI.Screens
                 -(HeaderWalletRight + 190f + 32f + width + 8f), -(UIArtDirection.HeaderMidline - 12f));
         }
 
-        /// <summary>탭 넷은 왼쪽부터 같은 폭으로. 선택 표지는 2px 밑줄 하나뿐이다(<see cref="ScreenKit.FlatTab"/>).</summary>
+        /// <summary>탭은 왼쪽부터 같은 폭으로. 선택 표지는 2px 밑줄 하나뿐이다(<see cref="ScreenKit.FlatTab"/>).</summary>
         private void BuildTabs()
         {
-            const float tabWidth = 176f;
+            const float tabWidth = 152f;
             for (int i = 0; i < TabOrder.Length; i++)
             {
                 Tab tab = TabOrder[i].Tab;
@@ -294,6 +297,9 @@ namespace Managers.UI.Screens
         private static List<RewardDef> BuildCodeStock()
         {
             return RewardCodeCatalog.All()
+                .Where(entry => !entry.retired)
+                .Where(entry => !entry.requiresMana || Combat.AttackForms.PartyUnits().Any(hero =>
+                    hero.UltimateResourceType == BaseEnums.UltimateResourceType.Mana))
                 .Where(entry => !entry.requiresSpecialGate || Combat.AttackForms.PartyUnits().Any(Combat.SpecialAction.CanOpen))
                 .Where(entry => !entry.requiresSpecialAction || Combat.AttackForms.PartyUnits().Any(Combat.SpecialAction.CanUse))
                 .Where(entry => entry.shopFixed && Codes.Passive.Reward.RewardCodeFactory.IsImplemented(entry.id))
@@ -401,6 +407,7 @@ namespace Managers.UI.Screens
 
             ClearNow(_content);
             if (_tab == Tab.Code) BuildCodeShelf(stage);
+            else if (_tab == Tab.Recruit) BuildRecruitShelf();
             else BuildListShelf(stage);
             // 이 창의 22 이상 글자에만 가독 하한을 건다(다른 화면의 자동 맞춤 규칙은 그대로).
             UIScaledText.KeepReadable(Body);
@@ -410,6 +417,7 @@ namespace Managers.UI.Screens
         {
             Tab.Code => "생존 · 지원 · 처치 연계 코드를 구매할 수 있습니다.\n받을 아군을 고르면 결제합니다. 활성 7칸이 차면 보관함에 들어갑니다.",
             Tab.Supply => "공용 보급에 들어가는 물건이다. 식량은 긴 휴식(40)에, 정화의 성수는 공용 보급에서 써 다음 전투 1회에 걸린다.",
+            Tab.Recruit => "동료가 빈 대기석에 우선 합류합니다. 대기석이 차면 빈 출전 자리를 확인합니다.",
             Tab.Sell => "귀중품과 보상 코드를 판매합니다. 축전 저장량은 가격에 반영됩니다. 구매 횟수는 쓰지 않습니다.",
             _ => "산 자리에서 바로 쓰는 회복약 · 부활약 · 사탕이다. 쓸 대상이 없으면 살 수 없다.",
         };
@@ -656,6 +664,76 @@ namespace Managers.UI.Screens
             _message.text = result;
         }
 
+        // ── 영입 ─────────────────────────────────────────────────────
+
+        private void BuildRecruitShelf()
+        {
+            GameManager game = GameManager.Instance;
+            List<UnitData> recruits = game?.unitDataList?.units
+                ?.Where(unit => unit?.enabled == true && unit.shopRecruitPrice > 0).ToList();
+            if (recruits == null || recruits.Count == 0)
+            {
+                TextMeshProUGUI empty = UIBuild.Text("Empty", _content, "영입할 동료가 없습니다.",
+                    UITheme.FontReadBody, UITheme.TextMuted, TextAlignmentOptions.Center);
+                UIBuild.Stretch(empty.rectTransform, 24f, 0f);
+                return;
+            }
+
+            RectTransform list = UIBuild.ScrollArea("RecruitScroll", _content, out ScrollRect scroll);
+            UIBuild.Stretch((RectTransform)scroll.transform);
+            for (int i = 0; i < recruits.Count; i++)
+            {
+                UnitData unit = recruits[i];
+                int price = game.ShopRecruitPrice(unit);
+                string blocked = game.ShopRecruitBlockReason(unit);
+                Image row = UIBuild.Panel($"Recruit_{unit.id}", list, UITheme.SurfaceRaised, UIShapes.Corner.All, 8);
+                row.sprite = blocked == null ? UIArtDirection.Sheet(10) : ScreenKit.IdleSurface(UITheme.SurfaceSunken);
+                ScreenKit.TopBand(row.rectTransform, i * RowHeight, RowHeight - 10f, 4f, 16f);
+
+                Image portrait = UIBuild.Solid("Portrait", row.transform, Color.white);
+                portrait.type = Image.Type.Simple;
+                portrait.sprite = UIPortraitCrop.Face(SpriteResource.LoadPortrait(unit.portrait), includeCrown: true);
+                portrait.enabled = portrait.sprite != null;
+                portrait.preserveAspect = true;
+                portrait.raycastTarget = false;
+                UIBuild.Pin(portrait.rectTransform, new Vector2(0f, 0.5f), new Vector2(64f, 64f), new Vector2(20f, 0f));
+
+                TextMeshProUGUI name = UIBuild.Text("Name", row.transform, unit.name, UITheme.FontReadBody, UITheme.TextPrimary);
+                name.fontStyle = FontStyles.Bold;
+                ScreenKit.TopBand(name.rectTransform, 8f, 36f, 104f, 360f);
+                TextMeshProUGUI desc = UIBuild.Text("Desc", row.transform, unit.tagline, UITheme.FontReadSmall, UITheme.TextSecondary);
+                desc.overflowMode = TextOverflowModes.Ellipsis;
+                ScreenKit.TopBand(desc.rectTransform, 46f, 34f, 104f, 360f);
+
+                TextMeshProUGUI priceLabel = UIBuild.Text("Price", row.transform, $"{price:N0} G", UITheme.FontReadHeading,
+                    blocked == "골드 부족" ? UITheme.Danger : UITheme.Accent, TextAlignmentOptions.MidlineRight);
+                priceLabel.fontStyle = FontStyles.Bold;
+                UIBuild.Pin(priceLabel.rectTransform, new Vector2(1f, 0.5f), new Vector2(140f, 52f), new Vector2(-212f, 0f));
+                BuyState(row.transform, blocked ?? "영입", blocked == null, new Vector2(180f, 52f),
+                    new Vector2(-20f, 0f), 0.5f, () => ConfirmRecruit(unit, price));
+            }
+
+            list.sizeDelta = new Vector2(0f, recruits.Count * RowHeight + 8f);
+            ScreenKit.ScrollFade(scroll, UITheme.Surface);
+        }
+
+        private void ConfirmRecruit(UnitData unit, int price)
+        {
+            ConfirmDialog.Ask("동료 영입", $"{price:N0} G를 내고 {KoreanParticle.With(unit.name, "을", "를")} 영입하시겠습니까?",
+                "영입", () =>
+                {
+                    GameManager game = GameManager.Instance;
+                    if (!IsVisible || game == null) return;
+                    if (game.ShopRecruitPrice(unit) != price)
+                        _message.text = "영입비가 바뀌었습니다. 가격을 다시 확인해 주세요.";
+                    else if (game.TryRecruitFromShop(unit, out string reason))
+                        _message.text = $"{KoreanParticle.With(unit.name, "이", "가")} 합류했습니다.";
+                    else
+                        _message.text = $"{unit.name} — {reason}";
+                    Refresh();
+                });
+        }
+
         // ── 판매 ─────────────────────────────────────────────────────
 
         /// <summary>귀중품 하나를 판다. <b>구매 한도를 쓰지 않는다</b> — 파는 것은 사는 것이 아니다.</summary>
@@ -761,7 +839,9 @@ namespace Managers.UI.Screens
                 ScreenKit.TopBand(headRule.rectTransform, CardPad + 62f, 1f, CardPad, CardPad);
 
                 // 효과 전문 — 카드에서 가장 넓은 칸. 아래 받을 동료 · 구매 행 위를 모두 쓴다.
-                TextMeshProUGUI effect = UIBuild.Text("Effect", root, CodeCatalog.Summary(good.description),
+                string guideLine = CodeGuideCatalog.PartyLine(party, good.codeId, GameManager.Instance?.RoundManager?.Stage ?? 1);
+                TextMeshProUGUI effect = UIBuild.Text("Effect", root,
+                    CodeCatalog.Summary(good.description) + (guideLine != null ? $"\n\n추천  {guideLine}" : ""),
                     22f, UITheme.TextPrimary, TextAlignmentOptions.TopLeft, true);
                 effect.richText = false;
                 effect.overflowMode = TextOverflowModes.Ellipsis;

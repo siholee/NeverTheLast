@@ -1,53 +1,53 @@
-# 8라운드 테마의 폴백. 각 운영 테마의 stagePatterns가 우선한다.
+# 바이움 명시 편성이 우선한다. 폴백도 바이움 적만 사용한다.
 roundTypes:
   - id: 1
-    name: 공허 라운드 1
+    name: 바이움 1
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 10], weight: 100 }
+      - { frontIds: [11062, 11062, 11062], rearIds: [11062, 11062], weight: 100 }
   - id: 2
-    name: 공허 라운드 2
+    name: 바이움 2
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 10], weight: 100 }
+      - { frontIds: [11086, 11086], rearIds: [], weight: 100 }
   - id: 3
-    name: 공허 라운드 3
+    name: 바이움 3
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 10], weight: 100 }
+      - { frontIds: [11094], rearIds: [11102], weight: 100 }
   - id: 4
-    name: 공허 라운드 4
+    name: 바이움 4
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 8, 10], weight: 100 }
+      - { frontIds: [11062], rearIds: [11062, 11062, 11062, 11062], weight: 100 }
   - id: 5
-    name: 공허 라운드 5
+    name: 바이움 5
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 8, 10], weight: 100 }
+      - { frontIds: [11078, 11086], rearIds: [], weight: 100 }
   - id: 6
-    name: 공허 라운드 6
-    isElite: true
-    isBoss: false
-    patterns:
-      - { eliteIds: [2101], weight: 100 }
-  - id: 7
-    name: 공허 라운드 7
+    name: 바이움 6
     isElite: false
     isBoss: false
     patterns:
-      - { archetypes: [7, 8, 10], weight: 100 }
+      - { frontIds: [11110], rearIds: [11102], weight: 100 }
+  - id: 7
+    name: 바이움 7
+    isElite: false
+    isBoss: false
+    patterns:
+      - { frontIds: [], rearIds: [11102, 11102], weight: 100 }
   - id: 8
-    name: 공허 라운드 8
+    name: 바이움 8
     isElite: false
     isBoss: true
     patterns:
-      - { bossId: 3101, weight: 100 }
+      - { frontIds: [12042], rearIds: [], weight: 100 }
 stages:
   - stageNumber: 1
     rounds: [1, 2, 3, 4, 5, 6, 7, 8]

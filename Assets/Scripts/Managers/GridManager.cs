@@ -1,10 +1,11 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Collections;
 using BaseClasses;
 using Core;
 using Managers.Stage;
 using Entities;
+using Entities.View;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -404,7 +405,7 @@ namespace Managers
 
         /// <summary>하단 — 준비 페이즈 바(<see cref="UI.Screens.PreparationScreen"/>)와 그 위 여백.</summary>
         private static float BottomHudPixelsPreparation =>
-            UI.Screens.PreparationScreen.PanelBottom + UI.Screens.PreparationScreen.PanelHeight + 14f;
+            UI.Screens.PreparationScreen.PanelBottom + UI.Screens.PreparationScreen.PanelHeight + (Cell.PlacementModeActive ? 90f : 14f);
 
         /// <summary>
         /// 좌우 레일은 폭이 다르므로 같은 최대값을 양쪽에서 빼지 않는다.
@@ -418,6 +419,7 @@ namespace Managers
 
         /// <summary>대기석이 지금 화면에 나와 있는지.</summary>
         private bool _benchVisible = true;
+        private SpriteRenderer _benchStrip;
 
         /// <summary>이번 프레임에 열 정렬을 다시 해야 하는지.</summary>
         private bool _layoutDirty = true;
@@ -428,6 +430,8 @@ namespace Managers
 
         /// <summary>배치가 바뀌었음을 알린다. 실제 정렬은 프레임 끝에 한 번만 돈다.</summary>
         public void RequestFieldLayoutRefresh() => _layoutDirty = true;
+        private bool BaseLayoutSettled => !_layoutDirty && Time.time>=_layoutHoldUntil && !_layoutWaitsForCamera && _placementElapsed>=.3f;
+        public bool FieldLayoutSettled => BaseLayoutSettled && (VisualModeState.Current!=VisualMode.Stage || !_stageSpacingPending);
 
         /// <summary>점유 정보는 즉시 바뀌되 카드 정렬만 퇴장 연출 뒤로 미룬다.</summary>
         public void HoldFieldLayout(float seconds)
@@ -439,7 +443,7 @@ namespace Managers
         public IEnumerator WaitForFieldLayoutSettled(float timeout = 1.8f)
         {
             float started = Time.realtimeSinceStartup;
-            while ((_layoutDirty || Time.time < _layoutHoldUntil || _layoutWaitsForCamera) &&
+            while ((_layoutDirty || Time.time < _layoutHoldUntil || _layoutWaitsForCamera || _stageSpacingPending) &&
                    Time.realtimeSinceStartup - started < timeout)
                 yield return null;
         }
@@ -522,6 +526,14 @@ namespace Managers
 
             AdvanceCameraFrame();
             AdvancePlacementLayout();
+            if (VisualModeState.Current == VisualMode.Stage && _stageSpacingPending && BaseLayoutSettled &&
+                Time.frameCount > _stageSpacingFrame + 2 && DragAndDropManager.Instance?.IsDragging() != true)
+            {
+                if (StageLocalSpacing.Resolve(_stageSpacingEntries))
+                { ApplyStageSpacing(); _stageSpacingPending = false; }
+            }
+            if(VisualModeState.Current==VisualMode.Stage&&!_stageSpacingPending&&BaseLayoutSettled&&
+                _stageSpacingEntries.Any(e=>e.FrameSet!=null&&e.Rig!=null&&e.FrameSet!=e.Rig.FramePrefix))RequestFieldLayoutRefresh();
         }
 
         /// <summary>배치를 만질 수 있는 동안에만 빈 칸(=놓을 자리)을 보여 준다.</summary>
@@ -597,7 +609,52 @@ namespace Managers
             FrameCamera();
         }
 
-        /// <summary>무대는 준비 때 원래 4레인, 전투 때 열 안의 생존 인원으로 배치한다.</summary>
+        /// <summary>준비와 전투는 같은 진형을 사용한다. 삽입 안내는 드래그가 따로 그린다.</summary>
+        private List<StageLocalSpacing.Entry> _stageSpacingEntries = new();
+        private bool _stageSpacingPending;
+        private int _stageSpacingFrame;
+        public int StageSpacingRevision { get; private set; }
+        public Vector2 StageDisplayOffset(Unit unit) => StageLocalSpacing.Offset(unit);
+        internal Dictionary<Unit,StageLayout.Slot> StageFormationPreview(Dictionary<int,List<Unit>> allies,Unit dragged,SdFrameRig ghost)
+        {
+            var entries=new List<StageLocalSpacing.Entry>();
+            foreach(int side in new[]{-1,1})
+            {
+                var rows=side<0?allies:new Dictionary<int,List<Unit>> {
+                    {1,enemyList.Where(u=>u!=null&&u.isActive&&u.currentCell?.xPos==1&&u.IsOnField).OrderBy(u=>u.currentCell.yPos).ToList()},
+                    {2,enemyList.Where(u=>u!=null&&u.isActive&&u.currentCell?.xPos==2&&u.IsOnField).OrderBy(u=>u.currentCell.yPos).ToList()} };
+                foreach(int col in new[]{0,1})
+                {
+                    var row=rows[side*(col+1)];int other=rows[side*(2-col)].Count;
+                    for(int i=0;i<row.Count;i++)
+                    {
+                        var u=row[i];int display=col==1&&other==0?0:col;
+                        var slot=StageLayout.ForBattle(side,display,i,row.Count,other);Vector2 p=slot.Pixel;
+                        if(side>0&&row.Count>=3&&u.ID==11143)p.x+=i%2==0?-8:8;
+                        if(side>0&&row.Count>=3&&u.ID==11144)p.x+=i%2==0?56:-56;
+                        entries.Add(new StageLocalSpacing.Entry{Unit=u,Side=side,Column=display,Index=i,Count=row.Count,Other=other,
+                            Base=p,Slot=slot,RigOverride=u==dragged?ghost:null,SourceScale=u==dragged&&ghost!=null?ghost.transform.lossyScale.y:0});
+                    }
+                }
+            }
+            StageLocalSpacing.Resolve(entries,true,false);
+            return entries.ToDictionary(e=>e.Unit,e=>new StageLayout.Slot(e.Base+e.Offset,e.Slot.Depth01,e.Slot.Scale));
+        }
+        private void ApplyStageSpacing()
+        {
+            var camera = Camera.main;
+            foreach (var e in _stageSpacingEntries)
+            {
+                var cell = e.Unit?.currentCell; if (cell == null) continue;
+                cell.transform.position = StageLayout.PixelToWorld(e.Base + e.Offset, camera, fieldCoordinates: true);
+                e.Unit.transform.position = cell.transform.position;
+            }
+            StageSpacingRevision++;
+            Effects.CombatFeedbackSurface.InvalidateStageLayout();
+            var ordered = _stageSpacingEntries.Where(e=>e.Unit?.currentCell!=null)
+                .OrderByDescending(e=>e.Unit.currentCell.transform.position.y).ToArray();
+            for(int i=0;i<ordered.Length;i++)ordered[i].Unit.currentCell.ApplyDepth(i);
+        }
         private void RefreshStageLayout(bool showEmpty)
         {
             Camera camera = Camera.main;
@@ -605,6 +662,7 @@ namespace Managers
             bool preparation = GameManager.Instance == null ||
                                GameManager.Instance.gameState == BaseEnums.GameState.Preparation;
             var visible = new List<Cell>();
+            _stageSpacingEntries = new();
             for (int side = -1; side <= 1; side += 2)
             for (int column = 0; column < 2; column++)
             {
@@ -621,31 +679,52 @@ namespace Managers
                         Cell cell = GetFieldCell(side * (column + 1), y);
                         if (cell != null && !cell.isOccupied) logicalOrder.Add(cell);
                     }
-                int displayColumn = !preparation && column == 1 && !ColumnHasOccupied(side, 0) ? 0 : column;
+                int displayColumn = column == 1 && !ColumnHasOccupied(side, 0) ? 0 : column;
                 for (int y = yMin; y <= yMax; y++)
                 {
                     Cell cell = GetFieldCell(side * (column + 1), y);
                     if (cell == null) continue;
-                    bool show = cell.isOccupied || showEmpty || (preparation && side < 0);
+                    bool show = cell.isOccupied;
                     cell.IsLaidOut = show;
                     cell.gameObject.SetActive(show);
                     if (!show) continue;
-                    StageLayout.Slot slot = preparation
-                        ? StageLayout.ForPreparation(side, column, y - yMin)
-                        : StageLayout.ForBattle(side, displayColumn, occupied.IndexOf(cell), occupied.Count);
+                    StageLayout.Slot slot = StageLayout.ForBattle(side, displayColumn, occupied.IndexOf(cell), occupied.Count,
+                            Enumerable.Range(yMin, yMax-yMin+1).Count(row => GetFieldCell(side*(2-column), row)?.isOccupied == true));
                     cell.SetLayoutScale(1f); // Card 모드에서 쓰던 밀도 배율을 걷어낸다.
-                    cell.transform.position = StageLayout.PixelToWorld(slot.Pixel, camera);
+                    Vector2 displayPixel = slot.Pixel;
+                    // 오디세이 괴수 밀집 열의 실루엣을 벌린다. 인간형·보스·논리 칸·깊이는 유지한다.
+                    if (side > 0 && occupied.Count >= 3 && cell.unit?.GetComponent<Unit>()?.ID == 11143)
+                        displayPixel.x += occupied.IndexOf(cell) % 2 == 0 ? -8f : 8f;
+                    if (side > 0 && occupied.Count >= 3 && cell.unit?.GetComponent<Unit>()?.ID == 11144)
+                        displayPixel.x += occupied.IndexOf(cell) % 2 == 0 ? 56f : -56f;
+                    cell.transform.position = StageLayout.PixelToWorld(displayPixel, camera, fieldCoordinates: true);
                     cell.transform.localScale = Vector3.one * slot.Scale;
                     if (cell.unit != null) cell.unit.transform.position = cell.transform.position;
+                    if (cell.unit != null) _stageSpacingEntries.Add(new StageLocalSpacing.Entry {
+                        Unit=cell.unit.GetComponent<Unit>(), Side=side, Column=displayColumn,
+                        Index=occupied.IndexOf(cell), Count=occupied.Count,
+                        Other=Enumerable.Range(yMin,yMax-yMin+1).Count(row=>GetFieldCell(side*(2-column),row)?.isOccupied==true),
+                        Slot=slot, Base=displayPixel });
                     // 거리 판정은 Card 모드의 중앙 정렬 좌표를 그대로 쓴다.
                     cell.DisplaySlot = Combat.CombatFieldLayout.DisplaySlot(logicalOrder.IndexOf(cell), logicalOrder.Count);
-                    cell.SetGroundPadVisible(!cell.isOccupied);
+                    cell.SetGroundPadVisible(false);
                     visible.Add(cell);
                 }
             }
+            if (_benchCellManager != null)
+                foreach (Cell bench in _benchCellManager)
+                {
+                    if (bench == null) continue;
+                    bench.transform.position = StageLayout.PixelToWorld(new Vector2(355f + bench.xPos * 100f, 141f), camera);
+                    if (bench.unit != null) bench.unit.transform.position = bench.transform.position;
+                }
+            UpdateBenchStrip();
             // 열별 인덱스 대신 실제 화면 y로 합쳐 정렬한다. 기존 10칸 묶음과 VFX 정렬대를 유지한다.
             visible.Sort((a, b) => b.transform.position.y.CompareTo(a.transform.position.y));
             for (int i = 0; i < visible.Count; i++) visible[i].ApplyDepth(i);
+            _stageSpacingPending = !StageLocalSpacing.Resolve(_stageSpacingEntries, false);
+            _stageSpacingFrame = Time.frameCount;
+            if (!_stageSpacingPending) ApplyStageSpacing();
         }
 
         /// <summary>
@@ -710,9 +789,11 @@ namespace Managers
                 }
                 posX = side * distance;
             }
-            float largestScale = 1f;
-            foreach (Cell cell in occupied) largestScale = Mathf.Max(largestScale, cell.FeatureScale);
-            float rowSpacing = showEmpty ? SlotSpacing : SlotSpacing * largestScale;
+            bool commandFrame = UI.HUD.CommandBattlePanel.ReservedFieldBottom > 0f;
+            float largestScale = occupied.Count > 0 ? occupied.Max(cell => cell.FeatureScale) : 1f;
+            // Card 전투는 실제 원화·HUD 높이와 여백으로 행을 잡는다. 논리 ys는 바꾸지 않는다.
+            float rowSpacing = commandFrame && !showEmpty ? Cell.CardSize * largestScale * 1.22f :
+                showEmpty ? SlotSpacing : SlotSpacing * Mathf.Max(1f, largestScale);
 
             for (int i = 0; i < ordered.Count; i++)
             {
@@ -772,7 +853,7 @@ namespace Managers
         }
 
         /// <summary>필드 칸 하나를 좌표로 찾는다. 범위를 벗어나면 null.</summary>
-        private Cell GetFieldCell(int x, int y)
+        internal Cell GetFieldCell(int x, int y)
         {
             if (_fieldCellManager == null) return null;
 
@@ -804,7 +885,40 @@ namespace Managers
         {
             if (_benchCellManager == null) return;
             foreach (Cell cell in _benchCellManager)
-                if (cell != null) cell.gameObject.SetActive(visible);
+                if (cell != null)
+                {
+                    cell.IsLaidOut = visible;
+                    cell.transform.localScale = Vector3.one * (VisualModeState.Current == VisualMode.Stage ? .35f : 1f);
+                    cell.gameObject.SetActive(visible);
+                }
+            if (_benchStrip != null && !visible) _benchStrip.enabled = false;
+        }
+
+        private void UpdateBenchStrip()
+        {
+            bool visible = _benchVisible && ShouldShowEmptyCells();
+            if (_benchStrip == null)
+            {
+                var go = new GameObject("BenchStrip");
+                go.transform.SetParent(transform, false);
+                _benchStrip = go.AddComponent<SpriteRenderer>();
+                _benchStrip.sprite = UI.Theme.UIShapes.RoundedRect(24, new Color(.82f,.90f,1f,.94f), new Color(.22f,.34f,.53f,.8f), 1);
+                _benchStrip.drawMode = SpriteDrawMode.Sliced;
+                _benchStrip.transform.localScale = Vector3.one * 5f;
+                _benchStrip.sortingLayerID = SortingLayer.layers[0].id;
+                _benchStrip.sortingOrder = -650;
+            }
+            _benchStrip.enabled = visible;
+            if (!visible || _benchCellManager == null) return;
+            var cells = _benchCellManager.Where(c => c != null).ToArray();
+            if (cells.Length == 0) return;
+            float size = Cell.CardSize * cells[0].transform.lossyScale.x;
+            float left = cells.Min(c => c.transform.position.x) - size * .72f;
+            float right = cells.Max(c => c.transform.position.x) + size * .72f;
+            float y = cells[0].transform.position.y;
+            bool card = VisualModeState.Current == VisualMode.Card;
+            _benchStrip.transform.position = new Vector3((left + right) * .5f, y + size * (card ? .05f : -.08f), 0f);
+            _benchStrip.size = new Vector2(right - left, size * (card ? 1.91f : .80f)) / 5f;
         }
 
         /// <summary>
@@ -823,8 +937,9 @@ namespace Managers
             if (VisualModeState.Current == VisualMode.Stage)
             {
                 Effects.BattlefieldBackdrop.Ensure();
-                _cameraTargetSize = StageLayout.WorldHeight * 0.5f;
-                _cameraTargetPosition = new Vector3(0f, 0f, camera.transform.position.z);
+                float commandBottom = UI.HUD.CommandBattlePanel.ReservedFieldBottom;
+                _cameraTargetSize = StageLayout.WorldHeight * 0.5f / (1f - commandBottom);
+                _cameraTargetPosition = new Vector3(0f, -commandBottom * _cameraTargetSize, camera.transform.position.z);
                 camera.orthographicSize = _cameraTargetSize;
                 camera.transform.position = _cameraTargetPosition;
                 _cameraMoveVelocity = Vector3.zero;
@@ -865,7 +980,7 @@ namespace Managers
                 maxY = Mathf.Max(maxY, position.y);
             }
 
-            _largestFeatureScale = 1f;
+            _largestFeatureScale = UI.HUD.CommandBattlePanel.ReservedFieldBottom > 0f ? 0f : 1f;
             if (_fieldCellManager != null)
             {
                 foreach (Cell cell in _fieldCellManager)
@@ -889,8 +1004,7 @@ namespace Managers
             }
             if (_fieldCellManager != null)
                 foreach (Cell cell in _fieldCellManager) AddFormationSlot(cell);
-            if (_benchVisible && includeSlots && _benchCellManager != null)
-                foreach (Cell cell in _benchCellManager) AddFormationSlot(cell);
+            // 대기석은 필드 원형 각인을 사용하지 않는다.
 
             if (!any)
             {
@@ -914,9 +1028,11 @@ namespace Managers
             // 셀 중심 좌표를 모았으니 카드가 실제로 덮는 세로 영역으로 넓힌다.
             // 위로는 궁극기 게이지가 걸치고, 아래로는 체력 · 행동 · 상태 아이콘 줄이 붙는다.
             // 보스 단독 편성은 카드가 커지므로(FeatureScale) 가장 큰 카드 기준으로 잰다.
-            float card = Cell.CardSize * _largestFeatureScale;
+            float card = Cell.CardSize * Mathf.Max(.01f, _largestFeatureScale);
             maxY += card * 0.5f + Entities.View.UnitCardView.HudAbove(card) + CameraMargin;
-            minY -= card * 0.5f + Entities.View.UnitCardView.HudBelow(card) + CameraMargin;
+            float hudBelow = UI.HUD.CommandBattlePanel.ReservedFieldBottom > 0f ?
+                Entities.View.UnitCardView.CanvasBelow(card) : Entities.View.UnitCardView.HudBelow(card);
+            minY -= card * 0.5f + hudBelow + CameraMargin;
 
             // 카드가 선 자리 아래에 밝은 유리 판을 깐다.
             Effects.BattlefieldBackdrop.SetBoard(
@@ -930,10 +1046,14 @@ namespace Managers
                                            (screenHeight / UI.Theme.UITheme.ReferenceResolution.y));
             // HUD 크기 설정만큼 HUD가 커지므로 비워 둘 자리도 같이 커진다.
             canvasScale *= UI.Theme.UITheme.HudScale;
-            float top = TopHudPixels * canvasScale / screenHeight;
+            // 일반 Card 전투는 상단 바 아래까지 사용하고, 보스 체력 띠가 있으면 기존 여백을 둔다.
+            float topPixels = UI.HUD.CommandBattlePanel.ReservedFieldBottom > 0f && Combat.FeatureEnemies.BannerTargets().Count == 0 ?
+                UI.Theme.UITheme.BelowTopBar + 8f : TopHudPixels;
+            float top = topPixels * canvasScale / screenHeight;
             bool preparation = GameManager.Instance != null &&
                                GameManager.Instance.gameState == BaseEnums.GameState.Preparation;
             float bottom = (preparation ? BottomHudPixelsPreparation : BottomHudPixelsBattle) * canvasScale / screenHeight;
+            bottom = Mathf.Max(bottom, UI.HUD.CommandBattlePanel.ReservedFieldBottom + .015f);
             float left = LeftHudPixels * canvasScale / screenWidth;
             float right = RightHudPixels * canvasScale / screenWidth;
 
@@ -963,7 +1083,17 @@ namespace Managers
             float cameraX = contentCenterX + (0.5f - freeCenterX) * viewHeight * aspect;
             _cameraTargetSize = viewHeight * 0.5f;
             _cameraTargetPosition = new Vector3(cameraX, cameraY, camera.transform.position.z);
+            if (_benchVisible && includeSlots && _benchCellManager != null)
+                foreach (Cell bench in _benchCellManager)
+                {
+                    if (bench == null) continue;
+                    Vector3 position = CalculateBenchCellPosition(bench.xPos);
+                    position.x += cameraX;
+                    bench.transform.position = position;
+                    if (bench.unit != null) bench.unit.transform.position = position;
+                }
 
+            UpdateBenchStrip();
             if (!_cameraFrameReady || _snapCameraFrame || !Application.isPlaying)
             {
                 camera.orthographicSize = _cameraTargetSize;
@@ -1368,7 +1498,7 @@ namespace Managers
                     // 유닛을 활성화
                     unit.gameObject.SetActive(true);
                     
-                    Debug.Log($"유닛 {unit.UnitName}이(가) 벤치 셀 ({cell.xPos}, {cell.yPos})에 배치되었습니다.");
+                    Debug.Log($"유닛 {BaseClasses.KoreanParticle.With(unit.UnitName, "이", "가")} 벤치 셀 ({cell.xPos}, {cell.yPos})에 배치되었습니다.");
                     return true;
                 }
             }

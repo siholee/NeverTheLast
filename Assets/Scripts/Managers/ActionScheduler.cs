@@ -29,7 +29,7 @@ namespace Managers
     /// 중복 방지 — 같은 (유닛 + 종류 + 이름) 조합은 큐에 하나만 존재한다.
     /// 추가행동이 여러 번 겹쳐 터지거나, 한 턴에 본 행동이 두 번 잡히지 않는다.
     /// </summary>
-    public class ActionScheduler
+    public partial class ActionScheduler
     {
         /// <summary>AV 산출의 분자. 스타레일과 동일하게 10000을 쓴다.</summary>
         public const float BaseActionValue = 10000f;
@@ -98,6 +98,8 @@ namespace Managers
         /// "특수행동을 마칠 때마다"(인드라 소집 순환 · 찬드라 달빛 순환)처럼 <b>종류별 종료</b>를 세는 코드가 듣는다.
         /// </summary>
         public static event Action<Unit, ActionKind> AnyActionFinished;
+        /// <summary>선제 개입을 포함한 최상위 행동 또는 행동 밖 턴 처리가 끝났다. 전투 중 보충 경계다.</summary>
+        public static event Action AnyActionSequenceFinished;
 
         /// <summary>턴을 쓰지 않는 추가행동 계열인가. 우선 추가행동도 성질은 같다.</summary>
         public static bool IsAdditional(ActionKind kind)
@@ -111,6 +113,7 @@ namespace Managers
             public string Key;
             public string Label;
             public Action Run;
+            public Action Prepare;
             public Func<bool> CanRun;
             public Action Cancel;
             public int Sequence;   // 같은 우선순위 안에서는 먼저 예약된 것이 먼저다
@@ -136,6 +139,11 @@ namespace Managers
         }
 
         private readonly Dictionary<Unit, float> _actionValues = new();
+        private readonly List<Unit> _participantBuffer = new();
+        private readonly HashSet<Unit> _participantSet = new();
+        private readonly List<Unit> _staleParticipantBuffer = new();
+        private readonly List<Unit> _ultimateBuffer = new();
+        private readonly List<Unit> _actionClockBuffer = new();
 
         /// <summary>
         /// 이번 라운드에 각 유닛이 연 턴 수. <b>추월 제한</b>에 쓴다.
@@ -248,6 +256,14 @@ namespace Managers
         public static bool ExceedsReferenceCycleBudget(float elapsedActionValue, StageKind kind)
             => elapsedActionValue > ReferenceCycleBudget(kind) * ReferenceCycleActionValue + .001f;
 
+        /// <summary>시뮬레이션 한정. 첫 주기는 기준 행동 간격의 1.5배, 이후는 1배다.</summary>
+        public static float SimulationCycleActionValueLimit(StageKind kind)
+            => (kind is StageKind.Boss or StageKind.MidBoss ? 5.5f : 3.5f) * ReferenceCycleActionValue;
+
+        public Combat.BattleEnrage Enrage { get; } = new();
+        public float ActionValueLimit { get; set; }
+        public bool ActionValueLimitReached { get; private set; }
+
         /// <summary>현재 행동 중인 유닛. 없으면 null.</summary>
         public Unit ActingUnit => _acting ?? _previewing?.Unit;
 
@@ -260,6 +276,7 @@ namespace Managers
 
         public void BeginRound()
         {
+            ClearCommandWait();
             _roundGeneration++;
             _interruptDepth = 0;
             _interruptElapsed = 0f;
@@ -283,7 +300,9 @@ namespace Managers
             TurnsTaken = 0;
             CombatSecondsElapsed = 0f;
             CombatActionValueElapsed = 0f;
+            ActionValueLimitReached = false;
             InitialEnemyCount = Participants().Count(unit => unit.IsEnemy);
+            Enrage.Begin(GameManager.Instance.IsEventBattleInProgress ? StageKind.Event : GameManager.Instance.RoundManager.CurrentCombatKind);
 
             foreach (Unit unit in Participants())
             {
@@ -344,6 +363,12 @@ namespace Managers
 
         public void EndRound()
         {
+            ClearCommandWait();
+            foreach (var unit in _actionValues.Keys)
+            { unit?.EndCommandAction(); unit?.ClearManualUltimateTarget(); }
+            Enrage.End();
+            ActionValueLimit = 0f;
+            ActionValueLimitReached = false;
             _normalActionStarted.Clear();
             InitialEnemyCount = 0;
             _forecastValid = false;
@@ -469,7 +494,7 @@ namespace Managers
             => Enqueue(unit, ActionKind.Special, key, label, run, canRun);
 
         private bool Enqueue(Unit unit, ActionKind kind, string key, string label, Action run,
-            Func<bool> canRun = null, Action cancelled = null)
+            Func<bool> canRun = null, Action cancelled = null, Action prepare = null)
         {
             if (unit == null || run == null) return false;
             if (!unit.isActive) return false;
@@ -484,6 +509,7 @@ namespace Managers
                 Key = fullKey,
                 Label = label,
                 Run = run,
+                Prepare = prepare,
                 CanRun = canRun,
                 Cancel = cancelled,
                 Sequence = _sequence++,
@@ -499,8 +525,9 @@ namespace Managers
         public void Tick(float deltaTime)
         {
             // 일시정지는 즉발 코드·AV·상태 턴 진행까지 함께 멈춘다.
-            if(deltaTime<=0) return;
+            if (deltaTime <= 0 || ActionValueLimitReached) return;
             SyncParticipants();
+            Enrage.Sync();
             // 부모가 선제 반격의 정점에서 쓰러져도 자식의 잔여 연출·완료 판정을 먼저 끝낸다.
             if (_interruptDepth > 0)
             {
@@ -541,8 +568,11 @@ namespace Managers
                 ActingKind = _actingRootKind;
                 _executingUnit = finishedUnit;
                 if (_actingRootKind == ActionKind.Ultimate) finishedUnit.FinishUltimateAction();
+                if (_actingRootKind == ActionKind.Ultimate) finishedUnit.ClearManualUltimateTarget();
                 Combat.ActionDot.OnActionFinished(finishedUnit, _actingRootKind);
                 AnyActionFinished?.Invoke(finishedUnit, _actingRootKind);
+                AnyActionSequenceFinished?.Invoke();
+                if (_actingRootKind == ActionKind.Normal) FinishCommandNormal(finishedUnit);
                 _actingElapsed = 0f;
                 _currentActionId = -1;
                 _actingRootActionId = -1;
@@ -557,12 +587,15 @@ namespace Managers
             // 3) 큐에 남은 행동을 우선순위대로 하나 실행한다.
             if (RunNextQueued()) return;
 
+            if (TickCommandWait()) return;
+
             // 4) 큐가 비었으면 진행 중이던 턴을 닫는다.
             if (TurnOwner != null)
             {
                 Unit finishedOwner = TurnOwner;
                 TurnOwner = null;
                 if (finishedOwner.isActive) finishedOwner.EndTurn();
+                AnyActionSequenceFinished?.Invoke();
                 return;
             }
 
@@ -620,7 +653,20 @@ namespace Managers
         /// <summary>새로 등장했거나 사라진 유닛을 AV 표에 반영한다.</summary>
         private void SyncParticipants()
         {
-            List<Unit> current = Participants().ToList();
+            List<Unit> current = _participantBuffer;
+            current.Clear();
+            _participantSet.Clear();
+            GridManager grid = GridManager.Instance;
+            if (grid != null)
+            {
+                foreach (Unit unit in grid.heroList)
+                    if (unit != null && unit.IsOnField) current.Add(unit);
+                foreach (Unit unit in grid.enemyList)
+                    if (unit != null && unit.IsOnField) current.Add(unit);
+                foreach (Unit unit in grid.summonList)
+                    if (unit != null && unit.IsOnField && unit.TakesScheduledTurns) current.Add(unit);
+            }
+            foreach (Unit unit in current) _participantSet.Add(unit);
 
             foreach (Unit unit in current)
             {
@@ -629,13 +675,22 @@ namespace Managers
                 _actionValues[unit] = FullActionValue(unit);
                 // 턴 수는 지금 가장 적게 행동한 유닛에 맞춘다. 0으로 들이면 모두가 새 유닛을
                 // 기다리느라 멈추고, 가장 많이 행동한 쪽에 맞추면 새 유닛이 한 바퀴 늦게 선다.
-                _turnCounts[unit] = current.Where(other => !other.IsSummon && _turnCounts.ContainsKey(other))
-                    .Select(other => _turnCounts[other]).DefaultIfEmpty(0).Min();
+                int minimum = int.MaxValue;
+                bool found = false;
+                foreach (Unit other in current)
+                {
+                    if (other.IsSummon || !_turnCounts.TryGetValue(other, out int turns)) continue;
+                    minimum = Mathf.Min(minimum, turns);
+                    found = true;
+                }
+                _turnCounts[unit] = found ? minimum : 0;
             }
 
             // 죽거나 벤치로 내려간 유닛은 제외한다.
-            List<Unit> stale = _actionValues.Keys.Where(unit => unit == null || !current.Contains(unit)).ToList();
-            foreach (Unit unit in stale)
+            _staleParticipantBuffer.Clear();
+            foreach (Unit unit in _actionValues.Keys)
+                if (unit == null || !_participantSet.Contains(unit)) _staleParticipantBuffer.Add(unit);
+            foreach (Unit unit in _staleParticipantBuffer)
             {
                 _actionValues.Remove(unit);
                 _turnCounts.Remove(unit);
@@ -692,6 +747,7 @@ namespace Managers
                 ActingKind = next.Kind;
                 _actingRootKind = next.Kind;
                 _executingUnit = next.Unit;
+                next.Prepare?.Invoke();
 
                 // 추가행동은 자기 턴을 쓰지 않아 OnTurnStart로는 잡히지 않는다.
                 // '행동마다' 도는 효과(풍화·니콜 일렉트릭 필드·바스테트 야수의 시선)가 셀 수 있도록
@@ -715,7 +771,9 @@ namespace Managers
                 Combat.ActionDot.OnActionStarted(next.Unit, next.Kind);
                 if (!next.Unit.isActive)
                 {
+                    if (next.Kind == ActionKind.Normal) next.Unit.EndCommandAction();
                     if (next.Kind == ActionKind.Special) Combat.SpecialAction.NotifyResolved(next.Unit);
+                    AnyActionSequenceFinished?.Invoke();
                     _currentActionId = -1;
                     _executingUnit = null;
                     return;
@@ -732,8 +790,11 @@ namespace Managers
                 {
                     // 비동기 행동과 동일하게 완료 훅까지 실제 행동 ID/실행 문맥을 보존한다.
                     if (next.Kind == ActionKind.Ultimate) next.Unit.FinishUltimateAction();
+                    if (next.Kind == ActionKind.Ultimate) next.Unit.ClearManualUltimateTarget();
                     Combat.ActionDot.OnActionFinished(next.Unit, next.Kind);
                     AnyActionFinished?.Invoke(next.Unit, next.Kind);
+                    AnyActionSequenceFinished?.Invoke();
+                    if (next.Kind == ActionKind.Normal) FinishCommandNormal(next.Unit);
                     _currentActionId = -1;
                     _actingRootActionId = -1;
                     _executingUnit = null;
@@ -821,6 +882,14 @@ namespace Managers
             Unit next = PickNext(_actionValues, _turnCounts, _lapCredit, out float lowest);
             if (next == null) return;
 
+            // 제한 AV에서 이미 열린 행동은 끝까지 해결한다. 그 이후의 턴과 턴 시작 효과는 열지 않는다.
+            if (ActionValueLimit > 0f && CombatActionValueElapsed + lowest > ActionValueLimit + .001f)
+            {
+                AdvanceActionClock(ActionValueLimit - CombatActionValueElapsed);
+                ActionValueLimitReached = true;
+                return;
+            }
+
             // 추월 몫을 써서 선 것이면 그만큼 깎는다.
             if (NeedsCredit(next, _turnCounts, _actionValues.Keys))
                 _lapCredit[next] = Mathf.Max(0f, _lapCredit.GetValueOrDefault(next) - 1f);
@@ -828,15 +897,7 @@ namespace Managers
 
             // 다음 행동자가 0에 닿을 만큼만 전원을 앞당긴다.
             // 이때 깎인 AV가 곧 흐른 전투 시간이다. 시계는 여기서만 움직인다.
-            if (lowest > 0f)
-            {
-                foreach (Unit unit in _actionValues.Keys.ToList())
-                {
-                    _actionValues[unit] = Mathf.Max(0f, _actionValues[unit] - lowest);
-                }
-                CombatSecondsElapsed += lowest / ActionValuePerSecond;
-                CombatActionValueElapsed += lowest;
-            }
+            AdvanceActionClock(lowest);
 
             // 행동을 소비했으므로 AV를 다시 채운다.
             _actionValues[next] = FullActionValue(next);
@@ -846,17 +907,31 @@ namespace Managers
 
             // 턴을 연다. 여기서 상태 지속시간이 줄고 주기 효과가 돌며,
             // 조건을 만족한 패시브가 큐에 줄을 선다.
+            BeginCommandTurn();
             next.BeginTurn();
 
             // 턴 시작 처리 중에 쓰러졌거나 제어에 걸렸으면 본 행동은 건너뛴다.
             if (!next.isActive)
             {
                 TurnOwner = null;
+                AnyActionSequenceFinished?.Invoke();
                 return;
             }
             if (next.isControlled) return;   // 큐에 쌓인 패시브만 처리하고 턴이 닫힌다
 
             ReserveMainAction(next);
+        }
+
+        private void AdvanceActionClock(float elapsed)
+        {
+            if (elapsed <= 0f) return;
+            _actionClockBuffer.Clear();
+            _actionClockBuffer.AddRange(_actionValues.Keys);
+            foreach (Unit unit in _actionClockBuffer)
+                _actionValues[unit] = Mathf.Max(0f, _actionValues[unit] - elapsed);
+            CombatSecondsElapsed += elapsed / ActionValuePerSecond;
+            CombatActionValueElapsed += elapsed;
+            Enrage.Advance(CombatActionValueElapsed);
         }
 
         /// <summary>
@@ -922,6 +997,11 @@ namespace Managers
         /// </summary>
         private void ReserveMainAction(Unit unit)
         {
+            if (!unit.IsEnemy && !unit.IsSummon && unit.CommandActions.Count > 0)
+            {
+                if (unit.isActive && !unit.isControlled && !unit.IsNormalAttackBlocked) CommandOwner = unit;
+                return;
+            }
             if (!CanAct(unit)) return;
 
             Enqueue(unit, ActionKind.Normal, "main", unit.ActiveNormalCode.AnnouncementName,
@@ -934,7 +1014,9 @@ namespace Managers
         /// </summary>
         private void ReserveReadyUltimates()
         {
-            var units = _actionValues.Keys.ToList();
+            _ultimateBuffer.Clear();
+            _ultimateBuffer.AddRange(_actionValues.Keys);
+            var units = _ultimateBuffer;
             // 자원 공급형이 없는 편성은 기존의 예약 순서·명중/난수 호출 경로를 그대로 유지한다.
             if (units.Any(unit => unit?.ActiveUltimateCode?.PrecedesSpecialGate == true && CanUseUltimate(unit)))
             {
@@ -945,9 +1027,10 @@ namespace Managers
             }
             foreach (Unit unit in units)
             {
+                unit?.DiscardUnavailableUltimateReplay();
                 if (unit != null && unit.HasPendingUltimateCopy && unit.isActive && !unit.isControlled && !unit.isCasting && unit.ActiveUltimateCode?.HasValidTarget() == true)
                 {
-                    Enqueue(unit, ActionKind.Ultimate, "ult_copy", unit.ActiveUltimateCode.CodeName + " · 더블 캐스팅", unit.CastUltimateReplay,
+                    Enqueue(unit, ActionKind.Ultimate, "ult_copy", unit.ActiveUltimateCode.CodeName + " · " + unit.UltimateReplayName, unit.CastUltimateReplay,
                         () => unit.HasPendingUltimateCopy && unit.ActiveUltimateCode.HasValidTarget());
                     continue;
                 }
@@ -957,13 +1040,15 @@ namespace Managers
             }
         }
 
-        private static bool CanUseUltimate(Unit unit)
+        private bool CanUseUltimate(Unit unit)
         {
             return unit != null
                    && unit.isActive
                    && !unit.isControlled
                    && !unit.isCasting
                    && unit.ActiveUltimateCode != null
+                   && (unit.IsEnemy || unit.IsSummon || AutomaticCommands)
+                   && !WaitingForUltimateSupport(unit)
                    && unit.ActiveUltimateCode.IsAutoCast
                    && unit.ActiveUltimateCode.HasValidTarget()
                    && unit.CanCastUltimateCode();
@@ -1058,6 +1143,15 @@ namespace Managers
                     IsQueued = true,
                     ActionsAhead = result.Count,
                 });
+            }
+
+            // 이미 열린 명령 차례는 AV가 다시 찼어도 다음 입력 자리로 먼저 표시한다.
+            if (CommandOwner != null && CommandOwner.isActive)
+            {
+                if (result.Count >= count) return result;
+                result.Add(new Reservation { Unit = CommandOwner, Kind = ActionKind.Normal,
+                    Label = "명령 대기", StableKey = $"command:{CommandOwner.GetEntityId()}",
+                    ActionsAhead = result.Count, IsQueued = false });
             }
 
             // 나머지는 AV를 사본으로 굴려 순서를 뽑는다.

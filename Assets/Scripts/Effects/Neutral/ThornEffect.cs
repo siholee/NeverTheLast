@@ -1,3 +1,4 @@
+using Helpers;
 using BaseClasses;
 using Effects.Base;
 using Effects.Negative;
@@ -25,7 +26,7 @@ namespace Effects.Neutral
             {
                 // OnTakingDamage 이벤트에 리스너 등록
                 Target.AddListener<EventContext>(BaseEnums.UnitEventType.OnTakingDamage, OnDamageTaken);
-                Debug.Log($"[가시] {Target.UnitName}에게 가시 효과 적용");
+                DevLog.Log($"[가시] {Target.UnitName}에게 가시 효과 적용");
             }
         }
         
@@ -42,9 +43,9 @@ namespace Effects.Neutral
             {
                 Unit attacker = context.DmgCtx.Attacker;
                 if (ElementalReaction.TryApplyBurn(Target, attacker))
-                    Debug.Log($"[가시] {attacker.UnitName}이 접촉 피해로 화상을 입었습니다!");
+                    DevLog.Log($"[가시] {attacker.UnitName}이 접촉 피해로 화상을 입었습니다!");
                 else
-                    Debug.Log($"[가시] {attacker.UnitName}이 화상에 저항했습니다.");
+                    DevLog.Log($"[가시] {attacker.UnitName}이 화상에 저항했습니다.");
             }
         }
         
@@ -54,7 +55,7 @@ namespace Effects.Neutral
             {
                 // OnTakingDamage 이벤트 리스너 제거
                 Target.RemoveListener<EventContext>(BaseEnums.UnitEventType.OnTakingDamage, OnDamageTaken);
-                Debug.Log($"[가시] {Target.UnitName}에게서 가시 효과 제거");
+                DevLog.Log($"[가시] {Target.UnitName}에게서 가시 효과 제거");
             }
         }
     }

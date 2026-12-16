@@ -420,9 +420,9 @@ namespace Codes.Passive.Reward
 
         private void OnNormalResolved(EventContext context)
         {
-            if (!HolderWorking || !Caster.HasStatusKey(StatusKey("_spd"))) return;
+            if (!HolderWorking || !Caster.IsResolvingScheduledNormalAction || !Caster.HasStatusKey(StatusKey("_spd"))) return;
             // 기본 획득량을 한 번 더 — 마나 효율은 RecoverMana가 적용한다.
-            Caster.RecoverMana(Unit.ManaPerNormalAction);
+            Caster.RecoverMana(Caster.OwnNormalActionMana);
         }
     }
 

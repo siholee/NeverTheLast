@@ -108,10 +108,10 @@ namespace Managers.UI.DevTools
             Edge(new(face.x,face.y),new(face.x,face.w));Edge(new(face.z,face.y),new(face.z,face.w));
         }
 
-        private IEnumerator AuditMovingContact(Unit target,HashSet<int> renderedCrests)
+        private IEnumerator AuditMovingContact(Unit target,HashSet<ulong> renderedCrests)
         {
             int samples=0,crestSamples=0,nativeSamples=0;float maximum=0f,nativeMaximum=0f;bool sawCrest=false;
-            var crestIds=new HashSet<int>();
+            var crestIds=new HashSet<ulong>();
             for(int i=0;i<5;i++)
             {
                 yield return EndOfFrame;
@@ -125,8 +125,8 @@ namespace Managers.UI.DevTools
                     if(fx.RequiredVisibleFrame>=0)
                     {
                         crestSamples++;
-                        crestIds.Add(fx.GetInstanceID());
-                        sawCrest|=renderedCrests.Contains(fx.GetInstanceID());
+                        crestIds.Add(EntityId.ToULong(fx.GetEntityId()));
+                        sawCrest|=renderedCrests.Contains(EntityId.ToULong(fx.GetEntityId()));
                     }
                 }
             }
@@ -300,7 +300,7 @@ namespace Managers.UI.DevTools
                 {
                     int callback=0;bool done=false;
                     float visible=0f, peakVisible=0f;
-                    var priorRenderers=FindObjectsByType<Renderer>(FindObjectsSortMode.None).Select(r=>r.GetInstanceID()).ToHashSet();
+                    var priorRenderers=FindObjectsByType<Renderer>(FindObjectsSortMode.None).Select(r=>EntityId.ToULong(r.GetEntityId())).ToHashSet();
                     bool attack=skill.slots.Any(slot=>slot.slot is "hit" or "affected" && !VfxBeneficialSlot(slot));
                     bool support=!attack&&skill.slots.Any(VfxBeneficialSlot);
                     Unit[] receivers={attack?target:caster};
@@ -363,14 +363,14 @@ namespace Managers.UI.DevTools
                 CfEnsureEffectHit(unit,AliveEnemies());
             foreach(Unit unit in AliveAllies().Concat(AliveEnemies()))AuditPortraitContact(unit);
             DebugMode.AllyInvincible=DebugMode.EnemyInvincible=false;
-            var renderedCrests=new HashSet<int>();
+            var renderedCrests=new HashSet<ulong>();
             void ObserveCrests(Camera camera)
             {
                 if(camera!=Camera.main)return;
                 foreach(var fx in FindObjectsByType<FlipbookFx>(FindObjectsSortMode.None))
                     if(fx.RequiredVisibleFrame>=0&&fx.DisplayedFrame==fx.RequiredVisibleFrame&&
                         fx.GetComponentsInChildren<SpriteRenderer>().Any(r=>r.enabled&&r.isVisible&&r.color.a>.05f))
-                        renderedCrests.Add(fx.GetInstanceID());
+                        renderedCrests.Add(EntityId.ToULong(fx.GetEntityId()));
             }
             // 피격 알림보다 먼저 정점을 그린 기존 잔광도 실제 카메라 렌더 이력으로 확인한다.
             if(realtime)Camera.onPostRender+=ObserveCrests;
@@ -416,7 +416,7 @@ namespace Managers.UI.DevTools
                         bool primary=context.CodeType==BaseEnums.CodeType.Normal&&!context.IsSharedDamage&&!context.IsDistributed&&
                             !context.IsDamageOverTime&&!context.HasTag(DamageTag.BonusDamage)&&!context.HasTag(DamageTag.ElementalReaction)&&
                             GameManager.Instance.ActionScheduler.CurrentActionId==primaryActionId;
-                        damageSummary+=$"target={e.Target.ID}/{e.Target.GetInstanceID()},damage={e.DamageDealt},type={context.CodeType},shared={context.IsSharedDamage},tags={string.Join(",",context.DamageTags)},primary={primary};";
+                        damageSummary+=$"target={e.Target.ID}/{EntityId.ToULong(e.Target.GetEntityId())},damage={e.DamageDealt},type={context.CodeType},shared={context.IsSharedDamage},tags={string.Join(",",context.DamageTags)},primary={primary};";
                         if(!primary)return;
                         primaryTargets.Add(e.Target);
                         damageCount++;damageFrame=Time.frameCount;
@@ -428,7 +428,7 @@ namespace Managers.UI.DevTools
                                 .Where(p=>p.Recipient==e.Target&&p.ActionId==primaryActionId).ToArray();
                             var expected=numberTotals[e.Target];
                             YvCheck("니콜 연타 실제 피해 누계 "+damageCount,
-                                $"target={e.Target.ID}/{e.Target.GetInstanceID()},sum={expected.amount},hits={expected.hits}",
+                                $"target={e.Target.ID}/{EntityId.ToULong(e.Target.GetEntityId())},sum={expected.amount},hits={expected.hits}",
                                 $"sum={numbers.Sum(p=>p.DisplayedAmount)},hits={numbers.Sum(p=>p.HitCount)},popups={numbers.Length}",
                                 numbers.Sum(p=>p.DisplayedAmount)==expected.amount&&numbers.Sum(p=>p.HitCount)==expected.hits);
                             YvCheck("니콜 연타 숫자 대상 귀속 "+damageCount,"숫자 중심이 자기 대상에 가장 가까움",
@@ -471,7 +471,7 @@ namespace Managers.UI.DevTools
                         string roster=unit.ID switch{164=>"nephthys",165=>"atalante",166=>"neith",167=>"ereshkigal",168=>"nicol",162=>"astolfo",_=>null};
                         if(roster!=null)
                         {
-                            var normalFx=_result.vfxSlots.Skip(vfxStart).Where(e=>e.casterInstanceId==unit.GetInstanceID()).ToArray();
+                            var normalFx=_result.vfxSlots.Skip(vfxStart).Where(e=>e.casterInstanceId==EntityId.ToULong(unit.GetEntityId())).ToArray();
                             string expected="hit."+roster+".contact";
                             YvCheck("로스터 고유 피격 연결 "+unit.UnitName,expected+"·차용 달문양 없음",
                                 string.Join(",",normalFx.Select(e=>e.partId).Distinct()),
@@ -512,7 +512,7 @@ namespace Managers.UI.DevTools
                         }
                         if(unit.ID==64)
                         {
-                            var normalFx=_result.vfxSlots.Skip(vfxStart).Where(e=>e.casterInstanceId==unit.GetInstanceID()&&e.skillKey=="vayu.gust").ToArray();
+                            var normalFx=_result.vfxSlots.Skip(vfxStart).Where(e=>e.casterInstanceId==EntityId.ToULong(unit.GetEntityId())&&e.skillKey=="vayu.gust").ToArray();
                             int casts=normalFx.Count(e=>e.slot=="cast"&&e.phase=="start");
                             int hits=normalFx.Count(e=>e.slot=="hit"&&e.phase=="peak");
                             YvCheck("바유 실제 일반 시전/피격 키 연결","cast 1·hit 정점 1",casts+"/"+hits,casts==1&&hits==1);
@@ -538,14 +538,14 @@ namespace Managers.UI.DevTools
                     var ultDamage=new List<(Unit Target,int Frame,int Amount)>();
                     var impactFrames=new Dictionary<Unit,int>();
                     var ultTargets=AliveEnemies().ToArray();
-                    var auditedPaint=new HashSet<int>();
+                    var auditedPaint=new HashSet<ulong>();
                     IEnumerator AuditContactPaint()
                     {
                         yield return EndOfFrame;
                         foreach(var fx in FindObjectsByType<FlipbookFx>(FindObjectsSortMode.None))
                         {
                             var body=fx.GetComponentsInChildren<SpriteRenderer>().FirstOrDefault(r=>r.name=="Body");
-                            if(body==null||body.sortingOrder<VfxSpace.OverlaySortingOrder+171||!auditedPaint.Add(fx.GetInstanceID()))continue;
+                            if(body==null||body.sortingOrder<VfxSpace.OverlaySortingOrder+171||!auditedPaint.Add(EntityId.ToULong(fx.GetEntityId())))continue;
                             Bounds b=body.bounds;Camera camera=Camera.main;
                             Vector3 min=camera.WorldToScreenPoint(b.min),max=camera.WorldToScreenPoint(b.max);
                             float visible=Mathf.Clamp01((Mathf.Min(camera.pixelHeight,max.y)-Mathf.Max(min.y,0f))/Mathf.Max(1f,max.y-min.y));
@@ -671,7 +671,7 @@ namespace Managers.UI.DevTools
                                 else caster.FillUltimateResource();
                             },config.vfxMechanicsOnly?null:"enemy_"+id+"_"+kind);
                             YvCheck("테마 적 행동 "+id+"/"+kind,"실제 스케줄러 완료",finished+"/damage="+damage,finished);
-                            var played=_result.vfxSlots.Skip(start).Where(e=>e.casterInstanceId==caster.GetInstanceID()).ToArray();
+                            var played=_result.vfxSlots.Skip(start).Where(e=>e.casterInstanceId==EntityId.ToULong(caster.GetEntityId())).ToArray();
                             string mode=kind==ActionScheduler.ActionKind.Normal?Codes.Restored.RestoredEnemyKit.Find(caster)?.normalMode:
                                 Codes.Restored.RestoredEnemyKit.Find(caster)?.ultimateMode;
                             if(Codes.Restored.RestoredEnemyKit.Support(mode))

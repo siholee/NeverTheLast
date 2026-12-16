@@ -78,7 +78,7 @@ namespace Managers.UI.DevTools
             Check("맹독 없으면 자연 파열 없음", garden.Eyes(enemy) == 9);
             garden.ApplyPoisonAndEye(enemy);
             long stacks = garden.Eyes(enemy);
-            int expectedRupture = (int)System.Math.Round(neph.StatValue(BaseEnums.StatType.SpecialAttack) * NephthysPoisonGarden.RuptureRatio * stacks);
+            int expectedRupture = (int)System.Math.Round((double)neph.StatValue(BaseEnums.StatType.SpecialAttack) * 2.7f * stacks);
             using (var log = new YvRecorder())
             {
                 yield return NordAction(enemy, Kind.Normal, s => s.AdvanceAction(enemy, 1));
@@ -95,7 +95,7 @@ namespace Managers.UI.DevTools
             using (var log = new YvRecorder())
             {
                 yield return NordAction(neph, Kind.Ultimate, _ => neph.FillUltimateResource());
-                Check("네프 초월 공80%·독안+1", garden.Eyes(enemy) == 3 && log.Dealt.Any(h => h.Attacker == neph && h.DamageContext.CodeType == BaseEnums.CodeType.Ultimate && h.DamageContext.Damage == Mathf.RoundToInt(neph.AtkCurr * .8f)));
+                Check("네프 초월 공80%·독안+2", garden.Eyes(enemy) == 4 && log.Dealt.Any(h => h.Attacker == neph && h.DamageContext.CodeType == BaseEnums.CodeType.Ultimate && h.DamageContext.Damage == Mathf.RoundToInt(neph.AtkCurr * .8f)));
             }
             garden.StopCode();
             Check("네프 정지 후 무한 표식 정리", !enemy.HasStatusKey(garden.MarkKey));
@@ -104,7 +104,20 @@ namespace Managers.UI.DevTools
             var poisonProbe = poison.CreateDamageOverTimeTick();
             var bleedProbe = new DamageContext(neph, 100, BaseEnums.CodeType.Effect, new List<int>()) { IsDamageOverTime = true, DotKind = ActionDotKind.Bleed };
             var shockProbe = new DamageContext(neph, 100, BaseEnums.CodeType.Effect, new List<int>()) { IsDamageOverTime = true, DotKind = ActionDotKind.Shock };
-            Check("아탈 맹독·출혈만 증폭", AtalantePoisonHunt.DotMultiplier(poisonProbe) > 1 && AtalantePoisonHunt.DotMultiplier(bleedProbe) > 1 && Near(AtalantePoisonHunt.DotMultiplier(shockProbe), 1));
+            float huntSp = atal.StatValue(BaseEnums.StatType.SpecialAttack);
+            var ruptureProbe = new DamageContext(neph, 1000, BaseEnums.CodeType.Effect, new List<int>())
+                { IsDamageOverTime = true, DotKind = ActionDotKind.Poison, DotTrigger = DotTriggerKind.Derived };
+            var finalDamage = typeof(Unit).GetMethod("CalculateFinalDamage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            int amplifiedRupture = (int)finalDamage.Invoke(enemy, new object[] { ruptureProbe });
+            hunt.StopCode();
+            int bareRupture = (int)finalDamage.Invoke(enemy, new object[] { ruptureProbe });
+            hunt.CastCode();
+            int remainingBeforeRupture = hunt.Remaining;
+            enemy.TakeDamage(ruptureProbe);
+            Check("독안 파열 실제 맹독 증폭·추격 없음", amplifiedRupture > bareRupture &&
+                Mathf.Abs(amplifiedRupture - bareRupture * (1.50f + .20f * huntSp / (huntSp + UnitStats.ArmorConstant(atal.Level)))) <= 1 &&
+                hunt.Remaining == remainingBeforeRupture);
+            Check("아탈 맹독·출혈만 증폭", Near(AtalantePoisonHunt.DotMultiplier(poisonProbe), 1.50f + .20f * huntSp / (huntSp + UnitStats.ArmorConstant(atal.Level))) && Near(AtalantePoisonHunt.DotMultiplier(bleedProbe), AtalantePoisonHunt.DotMultiplier(poisonProbe)) && Near(AtalantePoisonHunt.DotMultiplier(shockProbe), 1));
             // 치유 초월기는 아군 HP90% 이하가 있어야 실제 예약된다. 버프 검사도 유효한 치유 대상부터 준비한다.
             atal.ModifyHp(atal.HpMax / 2);
             yield return NordAction(astolfo, Kind.Ultimate, _ => astolfo.FillUltimateResource());
@@ -115,7 +128,7 @@ namespace Managers.UI.DevTools
                 int shots = 0;
                 void Count(DamageResolvedContext hit) { if (hit.Attacker == atal && hit.DamageContext.HasTag(DamageTag.AdditionalAttack)) shots++; }
                 Unit.AnyDamageDealt += Count;
-                try { yield return CfRun(_ => { for (int i = 0; i < 5; i++) ActionDot.ResolveNaturalTick(enemy, poison); }, () => shots >= 4); }
+                try { yield return CfRun(_ => { for (int i = 0; i < 5; i++) ActionDot.ResolveNaturalTick(enemy, poison); }, () => shots >= AtalantePoisonHunt.PursuitLimit); }
                 finally { Unit.AnyDamageDealt -= Count; }
                 var arrows = log.Dealt.Where(h => h.Attacker == atal && h.DamageContext.HasTag(DamageTag.AdditionalAttack)).ToList();
                 float multiplier = 1 + atal.StatValue(BaseEnums.StatType.CritDamage) + astolfo.StatValue(BaseEnums.StatType.CritDamage) * AstolfoReturnGift.AdditionalCritShare;
@@ -135,20 +148,24 @@ namespace Managers.UI.DevTools
                 yield return CfRun(_ => ActionDot.ResolveNaturalTick(enemy, bleed),
                     () => log.Dealt.Any(h => h.Attacker == atal && h.DamageContext.HasTag(DamageTag.AdditionalAttack)));
                 Check("출혈 자연 발동도 실제 추가행동 추격", hunt.Remaining == 3 && log.Dealt.Count(h => h.Attacker == atal && h.DamageContext.HasTag(DamageTag.AdditionalAttack)) == 1);
-                yield return CfRun(_ => { for (int i = 0; i < 5; i++) ActionDot.ResolveNaturalTick(enemy, poison); }, () => hunt.Remaining == 0);
+                yield return CfRun(_ => { for (int i = 0; i < 5; i++) ActionDot.ResolveNaturalTick(enemy, poison); },
+                    () => log.Dealt.Count(h => h.Attacker == atal && h.DamageContext.HasTag(DamageTag.AdditionalAttack)) >= 4);
                 Check("맹독·출혈 추격4회 예산 공유", log.Dealt.Count(h => h.Attacker == atal && h.DamageContext.HasTag(DamageTag.AdditionalAttack)) == 4 && hunt.Remaining == 0);
             }
             hunt.StopCode(); Check("아탈 정지 오라 정리", Near(AtalantePoisonHunt.DotMultiplier(poisonProbe), 1));
             using (var log = new YvRecorder())
             {
                 yield return NordAction(atal, Kind.Normal, s => s.AdvanceAction(atal, 1));
-                Check("아탈 일반 공110%", log.Dealt.Any(h => h.Attacker == atal && !h.DamageContext.IsCrit && h.DamageContext.Damage == Mathf.RoundToInt(atal.AtkCurr * 1.10f)));
+                Check("아탈 일반 공120%", log.Dealt.Any(h => h.Attacker == atal && !h.DamageContext.IsCrit && h.DamageContext.Damage == Mathf.RoundToInt(atal.AtkCurr * 1.20f)));
             }
+            hunt.CastCode();
             using (var log = new YvRecorder())
             {
                 yield return NordAction(atal, Kind.Ultimate, _ => atal.FillUltimateResource());
+                Check("아탈 초월 추격4회 갱신", hunt.Remaining == 4);
                 Check("아탈 초월 공150%", log.Dealt.Any(h => h.Attacker == atal && h.DamageContext.CodeType == BaseEnums.CodeType.Ultimate && h.DamageContext.Damage == Mathf.RoundToInt(atal.AtkCurr * 1.50f)));
             }
+            hunt.StopCode();
             enemy.RemoveAllNegativeStatuses(neith);
             float defense = enemy.SpDefCurr;
             weave.CastCode(); ActionDot.Apply(neith, enemy, ActionDotKind.Shock);

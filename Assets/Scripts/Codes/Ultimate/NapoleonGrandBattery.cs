@@ -15,22 +15,12 @@ using UnityEngine;
 
 namespace Codes.Ultimate
 {
-    /// <summary>
-    /// 나폴레옹 — 초월기 「아우스터리츠의 태양」(Detail_08 §20.4). 피해 없는 파티 버프.
-    ///
-    ///   · 필드의 아군 전원(자신 포함) 일반 공격 피해 × (1 + 시전 시점 나폴레옹 치명타 피해 × 30%). 치피 50%면 +15%.
-    ///     값은 시전 때 한 번 찍는다. 이 버프는 치명타 피해를 올리지 않으므로 재시전이 자기 값을 키우지 않는다.
-    ///     특성 오라(+15%)와는 따로 곱한다.
-    ///   · 아군 전원(행동치를 가진 소환수 포함)의 행동 게이지 20% 앞당김.
-    ///   · 지속은 나폴레옹의 실제 일반행동 완료 2회. 두 번째 완료가 연 일제사격까지 덮도록, 그 일제사격이 정리될 때 걷는다.
-    ///   · 재시전은 같은 출처를 갱신한다(중복 없음). 나폴레옹 사망 · 정지 · 라운드 종료에 걷힌다.
-    /// 실제로 버프가 하나라도 붙어야 완료 근거가 생겨 마나 소모가 정상 완료로 기록된다.
-    /// </summary>
+    /// <summary>일제사격을 예약하고 특공 비례 일반공격 지원과 아군 행동 선행을 제공한다.</summary>
     public sealed class NapoleonGrandBattery : BaseUltimateCode
     {
         public const int BuffStatusId = 71612;
         public const string BuffKey = "napoleon_austerlitz";
-        public const float CritDamageShare = 0.30f;
+        public const float BaseBonus = .15f, PowerBonus = .35f;
         public const float AdvanceRatio = 0.20f;
         public const int DurationNormals = 2;
 
@@ -54,7 +44,8 @@ namespace Codes.Ultimate
 
         protected override IEnumerator Perform()
         {
-            float bonus = Mathf.Max(0f, Caster.StatValue(BaseEnums.StatType.CritDamage)) * CritDamageShare;
+            float power = Mathf.Max(0f, Caster.StatValue(BaseEnums.StatType.SpecialAttack));
+            float bonus = BaseBonus + PowerBonus * power / (power + UnitStats.ArmorConstant(Caster.Level));
             ClearBuff();
             SnapshotBonus = bonus;
 
@@ -83,6 +74,8 @@ namespace Codes.Ultimate
             Unit.AnyUnitDied += _death;
             _volley = Caster.ActiveSpecialCode as NapoleonGrandVolley;
             if (_volley != null) _volley.OrderSettled += OnVolleySettled;
+            Unit enemy = NapoleonCommand.PickTarget(Caster);
+            if (enemy != null) _volley?.Order(enemy);
 
             // 행동치는 아군 행동 순서에 끼는 모든 유닛을 앞당긴다. 스케줄러에 없는 유닛은 무시된다.
             ActionScheduler scheduler = GameManager.Instance?.ActionScheduler;

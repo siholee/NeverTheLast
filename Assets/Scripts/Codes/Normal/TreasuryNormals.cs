@@ -9,7 +9,7 @@ namespace Codes.Normal
 {
     public sealed class MansaRoyalShield : NormalCode
     {
-        public override int BaseShieldAmount => StatDamage(0, BaseEnums.StatType.Defense, .8f);
+        public override int BaseShieldAmount => StatDamage(0, BaseEnums.StatType.Defense, PartyTreasury.Available >= 6 ? .8f : .4f);
         public MansaRoyalShield(NormalCodeContext context) : base(context) { CodeName = "왕실의 방호"; CodeType = BaseEnums.CodeType.Normal; }
         public override bool HasValidTarget() => PartyTreasury.CanUse(Caster);
         public override void CastCode() { Caster.isCasting = true; CurrSkillCoroutine = Caster.StartCoroutine(Perform()); }
@@ -20,13 +20,13 @@ namespace Codes.Normal
             yield return new WaitForSeconds(.20f);
             if (DirectAttack.CasterCanContinue(Caster, true))
             {
-                if (PartyTreasury.Spend(Caster, 1))
-                    foreach (Unit ally in CombatTargets.AliveAlliesIncludingSelf(Caster))
-                    {
-                        int previousShield=ally.ShieldCurr;
-                        ally.AddShield(StatDamage(0, BaseEnums.StatType.Defense, .8f), Caster, treasurySpent: true);
-                        Effects.Vfx.LokapalaFx.TreasuryShield(Caster,ally,previousShield);
-                    }
+                bool spent = PartyTreasury.Available >= 6 && PartyTreasury.Spend(Caster, 1);
+                foreach (Unit ally in CombatTargets.AliveAlliesIncludingSelf(Caster))
+                {
+                    int previousShield=ally.ShieldCurr;
+                    ally.AddShield(StatDamage(0, BaseEnums.StatType.Defense, spent ? .8f : .4f), Caster, treasurySpent: spent);
+                    Effects.Vfx.LokapalaFx.TreasuryShield(Caster,ally,previousShield);
+                }
                 Caster.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(Caster));
             }
             yield return new WaitForSeconds(.20f); StopCode();

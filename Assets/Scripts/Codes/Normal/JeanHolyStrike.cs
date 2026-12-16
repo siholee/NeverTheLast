@@ -13,7 +13,7 @@ namespace Codes.Normal
     /// <summary>잔 — 짧게 내딛은 뒤 대상 상체에 연타 압력을 꽂는 단일 접촉 공격.</summary>
     public sealed class JeanHolyStrike : BaseNormalCode
     {
-        public const float CounterRatio = 1.60f;
+        public const float CounterRatio = 1.15f;
         public override int AttackForm => DamageTag.Strike;
 
         public JeanHolyStrike(NormalCodeContext context) : base(context)

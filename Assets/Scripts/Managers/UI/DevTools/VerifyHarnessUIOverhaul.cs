@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -53,7 +53,7 @@ namespace Managers.UI.DevTools
                 var root=GameObject.Find("RewardScreen");var card=RuiFind(root,"Reward0");var second=RuiFind(root,"Reward1");
                 int forwarded=0;Action clicked=()=>forwarded++;card.GetComponent<UIPointerEvents>().Clicked+=clicked;
                 int gold=game.inventoryManager.Gold;int owned=RewardCodeFlow.Party().Sum(u=>u.OwnedRewardCodeIds.Count());
-                foreach(var part in new[]{("Name","중급"),("Name","축전기"),("Meta","T2"),("Meta","보상 코드"),("Summary","활성"),("Summary","소환수"),("Summary","태그"),("Summary","고급 단련")})
+                foreach(var part in new[]{("Name","중급"),("Name","축전기"),("TierLabel","T2"),("Meta","보상 코드"),("Summary","활성"),("Summary","소환수"),("TagLabel",UnitTagCatalog.Resolve(RewardCodeCatalog.TagsOf(642)).First().Name),("UpperLabel","고급 단련")})
                 {
                     GuideTermTooltip.CloseAll();
                     yield return RewardActualClick(mouse,RectTransformUtility.WorldToScreenPoint(null,second.Find("ArtTile").position));
@@ -246,7 +246,7 @@ namespace Managers.UI.DevTools
             RuiCheck("활성 해제 실드롭", "0번 빈 칸 · 501 보관", string.Join(",", a.RewardCodeSlots), a.RewardCodeSlots[0] == 0 && a.StoredRewardCodeIds.Contains(501));
             RuiCheck("체력 비율 보존", "편집 전후 비율 동일", $"{hpRatio:0.000}/{a.HpCurr / (float)a.HpMax:0.000}", Mathf.Abs(hpRatio - a.HpCurr / (float)a.HpMax) < 0.005f);
             yield return ActualCodeDrag(RuiFind(KbCodexRoot(), "StoredCode0"), RuiFind(KbCodexRoot(), "RewardSlot0"), "overhaul_drag_activate");
-            RuiCheck("보관 활성화 실드롭", "0번 505 · 특공+10", string.Join(",", a.RewardCodeSlots), a.RewardCodeSlots[0] == 505 && !a.StoredRewardCodeIds.Contains(505) && Mathf.Approximately(a.StatValue(BaseEnums.StatType.SpecialAttack), special + 10f));
+            RuiCheck("보관 활성화 실드롭", "0번 505 · 특공+10%", string.Join(",", a.RewardCodeSlots), a.RewardCodeSlots[0] == 505 && !a.StoredRewardCodeIds.Contains(505) && Mathf.Approximately(a.StatValue(BaseEnums.StatType.SpecialAttack), special + a.BaseStat(BaseEnums.StatType.SpecialAttack) * 0.10f));
             yield return ActualCodeDrag(RuiFind(KbCodexRoot(), "RewardSlot1"), RuiFind(KbCodexRoot(), "RewardSlot2"), "overhaul_drag_swap");
             RuiCheck("점유 칸 교환 실드롭", "1번503 · 2번502", string.Join(",", a.RewardCodeSlots), a.RewardCodeSlots[1] == 503 && a.RewardCodeSlots[2] == 502);
             RewardCodeInventory.TryMove(CodeDrag(a, false, 1), a, false, 2);
@@ -306,11 +306,27 @@ namespace Managers.UI.DevTools
                 yield return CaptureStill("overhaul_shop_"+tab.ToLowerInvariant());
             }
 
-            RuiClick(RuiFind(shopRoot, "CodeGood_2")); yield return WaitUnscaled(0.2f);
+            var shop = ui.ShopForVerification;
+            var codeStock = (List<RewardDef>)shop.GetType().GetField("_codes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(shop);
+            int codeIndex = codeStock.FindIndex(good => good.codeId == 703);
+            if (codeIndex < 0) throw new InvalidOperationException("상점 구매 검사 실패 — 703이 코드 탭 재고에 없음");
+            string purchaseBlock = (string)shop.GetType().GetMethod("BuyBlockReason", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(null, new object[] { codeStock[codeIndex] });
+            if (purchaseBlock != null) throw new InvalidOperationException("상점 구매 검사 실패 — 703 구매 불가: " + purchaseBlock);
+            if (!a.CanReceiveRewardCode(703, out _, out _, out string receiveBlock))
+                throw new InvalidOperationException("상점 구매 검사 실패 — 대상이 703을 받을 수 없음: " + receiveBlock);
+            string codeGoodName = $"CodeGood_{codeIndex}";
+            while (RuiFind(shopRoot, codeGoodName) == null)
+            {
+                if (!RuiClick(RuiFind(shopRoot, "CodePageNext")))
+                    throw new InvalidOperationException("상점 구매 검사 실패 — 703 표시 위치에 접근 불가: " + codeGoodName);
+                yield return WaitUnscaled(0.2f);
+            }
+            RuiClick(RuiFind(shopRoot, codeGoodName)); yield return WaitUnscaled(0.2f);
             // 새 카드가 보이고 입력 차단이 풀린 뒤 호버를 검사한다(.12초 지연 + .18초 등장).
             RuiClick(RuiBack(shopRoot)); yield return WaitUnscaled(0.35f);
             RuiCheck("상점 취소 무과금", "골드 그대로", $"{gold}/{game.inventoryManager.Gold}", gold == game.inventoryManager.Gold);
-            Transform buy = RuiFind(RuiFind(shopRoot, "CodeGood_2")?.gameObject, "StateBand");
+            Transform buy = RuiFind(RuiFind(shopRoot, codeGoodName)?.gameObject, "StateBand");
             RuiCheck("상점 구매 조작", "실제 Button 존재", buy?.GetComponent<Button>() != null ? "Button" : "없음", buy?.GetComponent<Button>() != null);
             if (buy != null)
             {
@@ -419,7 +435,7 @@ namespace Managers.UI.DevTools
             RuiCheck("회복 보상 확정 후 대상 지정", "대상 흐름 · HP 유지",a.HpCurr.ToString(),RuiFind(rewardRoot,"RewardFooter")==null&&RuiTargetCard(rewardRoot,a)!=null&&a.HpCurr==beforeHeal);
             yield return CaptureStill("overhaul_healing_target");
             RuiClick(RuiBack(rewardRoot));yield return WaitUnscaled(.1f);
-            RuiCheck("회복 대상 취소 선택 보존", "회복 선택 유지 · HP 유지",RuiText(rewardRoot.transform,"SelectionHint"),RuiFind(rewardRoot,"ConfirmReward").GetComponent<Button>().interactable&&RuiText(rewardRoot.transform,"SelectionHint").Contains(healReward.displayName)&&a.HpCurr==beforeHeal);
+            RuiCheck("회복 대상 취소 선택 보존", "회복 선택 유지 · HP 유지",RuiText(rewardRoot.transform,"SelectionHint"),RuiFind(rewardRoot,"ConfirmReward").GetComponent<Button>().interactable&&RuiFind(RuiFind(rewardRoot,"Reward1").gameObject,"Selected")!=null&&RuiText(RuiFind(rewardRoot,"ConfirmReward"),"Label")=="받기"&&a.HpCurr==beforeHeal);
             yield return CaptureStill("overhaul_healing_back");
             var longReward=RewardManager.BuildCodeReward(RewardCodeCatalog.Find(618));
             longReward.description=string.Join("\n",Enumerable.Repeat("효과가 길어도 끝까지 읽을 수 있어야 합니다.",30))+"\n설명 마지막 확인";
@@ -456,6 +472,183 @@ namespace Managers.UI.DevTools
             RuiFinish();
         }
 
+        private IEnumerator ScenarioRewardRedesignInventory(VerifyScenarioRequest config)
+        {
+            _ruiFailures.Clear();yield return PrepareStage(config,6,false,true,true);
+            var game=GameManager.Instance;var ui=game.uiManager;var inventory=game.inventoryManager;var party=RewardCodeFlow.Party();
+            var originals=party.ToDictionary(u=>u,u=>{var s=new UnitSaveData {currentHP=u.HpCurr,ultimateResource=u.ManaCurr};u.WriteRunState(s);return s;});
+            var items=new List<int>(inventory.ItemIdsInHand);var state=game.gameState;
+            try
+            {
+                game.gameState=BaseEnums.GameState.Preparation;
+                foreach(var unit in party)unit.ApplyRewardCodeInventory(Enumerable.Repeat(0,7).ToList(),new List<int>());
+                party[0].TryGrantRewardCode(502);inventory.ItemIdsInHand=new List<int>{5201};
+                ui.ShowInventoryPanel();yield return WaitUnscaled(.3f);
+                var root=GameObject.Find("InventoryScreen");RuiClick(RuiFind(root,"Item_5201"));yield return WaitUnscaled(.3f);
+                RuiCheck("보급 전용 스타일 보존","기존 TargetPicker·확정 단계 없음",RuiTargetNames(root).Count.ToString(),RuiFind(root,"TargetPicker")!=null&&RuiFind(root,"RewardReceive")==null&&RuiFind(root,"ConfirmTarget")==null);
+                yield return CaptureStill("redesign_inventory_seal_target");RuiClick(RuiBack(root));yield return WaitUnscaled(.2f);
+                RuiCheck("보급 코드 도구 취소","인장1·502 불변",inventory.CountItem(5201).ToString(),inventory.CountItem(5201)==1&&party[0].RewardCodeIds.Contains(502));
+                RuiClick(RuiFind(root,"Item_5201"));yield return WaitUnscaled(.2f);RuiClick(RuiTargetCard(root,party[0]));yield return WaitUnscaled(.3f);
+                RuiCheck("보급 코드 선택 판","CodeChoicePicker·502 선택지",RuiText(root.transform,"Title"),RuiFind(root,"CodeChoicePicker")!=null&&RuiOption(root,RuiName(502))!=null);
+                yield return CaptureStill("redesign_inventory_seal_codes");RuiClick(RuiOption(root,RuiName(502)));yield return WaitUnscaled(.3f);
+                RuiCheck("보급 실제 승급","인장0·502→602·수신 화면 미개입",RuiCodes(party[0]),inventory.CountItem(5201)==0&&!party[0].RewardCodeIds.Contains(502)&&party[0].RewardCodeIds.Contains(602)&&RuiFind(root,"RewardReceive")==null);
+                yield return CaptureStill("redesign_inventory_seal_done");
+            }
+            finally {ui.HideInventoryPanel();foreach(var unit in party)unit.RestoreRunState(originals[unit]);inventory.ItemIdsInHand=items;game.gameState=state;}
+            RuiFinish();
+        }
+
+        private IEnumerator ScenarioRewardRedesign(VerifyScenarioRequest config)
+        {
+            _ruiFailures.Clear();yield return PrepareStage(config,6,false,true,true);
+            var game=GameManager.Instance;var ui=game.uiManager;var party=RewardCodeFlow.Party();
+            var originals=party.ToDictionary(u=>u,u=>{var s=new UnitSaveData { currentHP=u.HpCurr, ultimateResource=u.ManaCurr };u.WriteRunState(s);return s;});
+            int originalGold=game.inventoryManager.Gold,gold=20000,tickets=game.inventoryManager.rerollTicketCount;
+            var state=game.gameState;
+            try
+            {
+                game.rewardManager.ResetRewardSelection();game.gameState=BaseEnums.GameState.RewardSelection;
+                game.inventoryManager.RestoreGold(gold);
+                foreach(var unit in party)unit.ApplyRewardCodeInventory(Enumerable.Repeat(0,7).ToList(),new List<int>());
+                foreach(int id in new[]{501,502,503,504,505,506,507})party[0].TryGrantRewardCode(id);
+                party[1].TryGrantRewardCode(629);
+                var samples=new List<RewardDef>{RewardManager.BuildCodeReward(RewardCodeCatalog.Find(808)),RewardManager.BuildCodeReward(RewardCodeCatalog.Find(723)),RewardManager.BuildCodeReward(RewardCodeCatalog.Find(618))};
+                game.inventoryManager.rerollTicketCount=0;ui.ShowRewardPanel(samples);yield return WaitUnscaled(.8f);
+                var root=GameObject.Find("RewardScreen");
+                var background=root.GetComponent<Managers.UI.Screens.RewardBackdrop>();
+                RuiCheck("흐림 배경 스냅샷","저해상도 RT 존재",background?.Snapshot == null ? "없음" : background.Snapshot.width+"x"+background.Snapshot.height,
+                    background!=null&&background.Snapshot!=null&&background.Snapshot.IsCreated()&&background.Snapshot.width<=Screen.width/4);
+                int backgroundSerial=background.CaptureSerial;
+                RuiCheck("보상 미선택","확정 비활성·문구·0장",RuiText(RuiFind(root,"ConfirmReward"),"Label"),!RuiFind(root,"ConfirmReward").GetComponent<Button>().interactable&&RuiText(RuiFind(root,"ConfirmReward"),"Label")=="카드를 고르세요"&&!RuiFind(root,"Reroll").GetComponent<Button>().interactable);
+                                Color disabledInk=RuiFind(root,"Reroll").GetComponentInChildren<TMPro.TextMeshProUGUI>().color;
+                RuiCheck("리롤 비활성 글자","흰색 알파 .55",disabledInk.ToString(),Mathf.Abs(disabledInk.a-.55f)<.001f);
+                yield return CaptureStill("redesign_unselected_tickets0");
+                // 진단용 RT 원본: 스크림·틴트 없이 흐림 자체의 형태 제거를 확인한다.
+                if (background.Snapshot != null)
+                {
+                    var active = RenderTexture.active;
+                    var diagnostic = new Texture2D(background.Snapshot.width, background.Snapshot.height, TextureFormat.RGBA32, false, true);
+                    try
+                    {
+                        RenderTexture.active = background.Snapshot;
+                        diagnostic.ReadPixels(new Rect(0,0,diagnostic.width,diagnostic.height),0,0);
+                        var pixels = diagnostic.GetPixels();
+                        if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+                            for (int i=0;i<pixels.Length;i++) pixels[i]=pixels[i].gamma;
+                        diagnostic.SetPixels(pixels); diagnostic.Apply();
+                        string directory = string.IsNullOrWhiteSpace(_request.captureDirectory)
+                            ? System.IO.Path.Combine(_requestDirectory,"out",SafeName(_currentScenario))
+                            : System.IO.Path.GetFullPath(_request.captureDirectory);
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(directory,"diagnostic_blur_rt_no_scrim.png"),diagnostic.EncodeToPNG());
+                    }
+                    finally { RenderTexture.active=active; Destroy(diagnostic); }
+                }
+                game.inventoryManager.rerollTicketCount=2;ui.ShowRewardPanel(samples);yield return WaitUnscaled(.8f);
+                RuiCheck("리롤 2장 표시","배지2·리롤 활성",RuiText(root.transform,"TicketCount"),RuiText(root.transform,"TicketCount")=="2"&&RuiFind(root,"Reroll").GetComponent<Button>().interactable);
+                                Color enabledInk=RuiFind(root,"Reroll").GetComponentInChildren<TMPro.TextMeshProUGUI>().color;
+                Color deckInk=RuiFind(root,"ViewDeck").GetComponentInChildren<TMPro.TextMeshProUGUI>().color;
+                RuiCheck("리롤 활성 글자 복원","덱과 같은 흰색",enabledInk.ToString(),enabledInk==Color.white&&enabledInk==deckInk&&enabledInk.a>disabledInk.a);
+                var meta=RuiFind(RuiFind(root,"Reward0").gameObject,"Meta").GetComponent<TMPro.TextMeshProUGUI>();
+                RuiCheck("보상 메타 링크","링크 유지·밑줄 없음",meta.text,meta.text.Contains("<link=")&&!meta.text.Contains("<u>"));
+                yield return CaptureStill("redesign_unselected_tickets2");
+                for(int i=0;i<3;i++) { RuiClick(RuiFind(root,"Reward"+i));yield return WaitUnscaled(.25f);yield return CaptureStill("redesign_selected_t"+samples[i].tier); }
+                RuiClick(RuiFind(root,"ViewDeck"));yield return WaitUnscaled(.25f);
+                RuiCheck("덱 보기 파티 창","Codex 열림",ui.CodexForVerification.IsOpen.ToString(),ui.CodexForVerification.IsOpen);
+                yield return CaptureStill("redesign_deck_open");ui.ToggleCodex();yield return WaitUnscaled(.25f);
+                RuiCheck("덱 닫기 선택 보존","Reward2 선택·확정 활성",RuiText(RuiFind(root,"ConfirmReward"),"Label"),RuiFind(RuiFind(root,"Reward2").gameObject,"Selected")!=null&&RuiFind(root,"ConfirmReward").GetComponent<Button>().interactable);
+                yield return CaptureStill("redesign_deck_return");
+                                ui.ShowRewardPanel(samples.Concat(samples).ToList());yield return WaitUnscaled(.8f);
+                RuiCheck("여섯 장 처음 표시","1–3 / 6·좌 비활성·우 활성",RuiText(root.transform,"RewardPosition"),RuiText(root.transform,"RewardPosition")=="1–3 / 6"&&!RuiFind(root,"PreviousRewards").GetComponent<Button>().interactable&&RuiFind(root,"NextRewards").GetComponent<Button>().interactable);
+                yield return CaptureStill("redesign_six_first");
+                RuiClick(RuiFind(root,"NextRewards"));yield return WaitUnscaled(.25f);
+                RuiCheck("여섯 장 우측 버튼","4–6 / 6",RuiText(root.transform,"RewardPosition"),RuiText(root.transform,"RewardPosition")=="4–6 / 6");
+                RuiClick(RuiFind(root,"PreviousRewards"));yield return WaitUnscaled(.25f);
+                RuiClick(RuiFind(root,"Reward0"));
+                var priorKeyboard=Keyboard.current;bool priorEnabled=priorKeyboard!=null&&priorKeyboard.enabled;
+                var keyboard=InputSystem.AddDevice<Keyboard>("RewardNavigationVerification");
+                try
+                {
+                    if(priorEnabled)InputSystem.DisableDevice(priorKeyboard);
+                    for(int i=0;i<5;i++)
+                    {
+                        InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.RightArrow));yield return null;yield return null;
+                        InputSystem.QueueStateEvent(keyboard,new KeyboardState());yield return null;yield return null;
+                    }
+                                        var last=RuiFind(root,"Reward5");var viewport=RuiFind(root,"RewardCards");
+                    RuiCheck("여섯 장 끝 표시","4–6 / 6·우 비활성",RuiText(root.transform,"RewardPosition"),RuiText(root.transform,"RewardPosition")=="4–6 / 6"&&!RuiFind(root,"NextRewards").GetComponent<Button>().interactable);
+                    RuiCheck("보상 여섯 장 키보드 탐색","6번째 선택·뷰포트 안",RuiText(last,"Name"),RuiFind(last.gameObject,"Selected")!=null&&RuiInside(RuiRect(viewport),RuiRect(last)));
+                    yield return CaptureStill("redesign_six_keyboard_last");
+                }
+                finally { InputSystem.RemoveDevice(keyboard);if(priorKeyboard!=null&&priorKeyboard.added){if(priorEnabled)InputSystem.EnableDevice(priorKeyboard);priorKeyboard.MakeCurrent();} }
+                var longReward=RewardManager.BuildCodeReward(RewardCodeCatalog.Find(618));
+                longReward.description=string.Join("\n",Enumerable.Repeat("효과가 길어도 끝까지 읽을 수 있어야 합니다.",30))+"\n설명 마지막 확인";
+                ui.ShowRewardPanel(new List<RewardDef>{samples[0],longReward,samples[2]});yield return WaitUnscaled(.8f);
+                var scroll=RuiFind(root,"Reward1").GetComponentsInChildren<ScrollRect>().First();scroll.verticalNormalizedPosition=0;
+                yield return WaitUnscaled(.2f);yield return CaptureStill("redesign_long_bottom_settled");
+                var upper=RewardManager.BuildCodeReward(RewardCodeCatalog.Find(726));
+                samples=new List<RewardDef>{upper,samples[0],samples[1]};ui.ShowRewardPanel(samples);yield return WaitUnscaled(.8f);
+                RuiClick(RuiFind(root,"Reward0"));RuiClick(RuiFind(root,"ConfirmReward"));yield return WaitUnscaled(.3f);
+                int owned=party.Sum(u=>u.OwnedRewardCodeIds.Count());
+                foreach(var target in new[]{party[2],party[0],party[1]})
+                {
+                    RuiClick(RuiTargetCard(root,target));yield return WaitUnscaled(.25f);
+                    RuiCheck("수신 선택은 미리보기 "+target.UnitName,"미지급·골드 불변·확정 활성",RuiText(RuiTargetCard(root,target),"Preview"),owned==party.Sum(u=>u.OwnedRewardCodeIds.Count())&&game.inventoryManager.Gold==gold&&RuiFind(root,"ConfirmTarget").GetComponent<Button>().interactable);
+                    yield return CaptureStill(target==party[0]?"redesign_receive_storage7":target==party[1]?"redesign_receive_lower_replace":"redesign_receive_empty");
+                }
+                RuiCheck("수신 배경 재사용","화면 안에서 재촬영 없음",background.CaptureSerial.ToString(),background.CaptureSerial==backgroundSerial);
+                // UI 추가 구매 fixture: 지급 경로는 실제 버튼을 통과하고, 전투로 획득하는 구매 자격만 고정한다.
+                typeof(RewardManager).GetField("_royalSelection",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(game.rewardManager,true);
+                RuiClick(RuiFind(root,"ConfirmTarget"));yield return WaitUnscaled(.3f);
+                RuiCheck("장착 확정 하위 보관","726 활성·629 보관·무료",string.Join(",",party[1].RewardCodeIds),party[1].RewardCodeIds.Contains(726)&&party[1].StoredRewardCodeIds.Contains(629)&&game.inventoryManager.Gold==gold);
+                RuiClick(RuiFind(root,"Reward1"));yield return WaitUnscaled(.25f);yield return CaptureStill("redesign_royal_purchase");
+                RuiCheck("왕실 거래 정보","확정 가격·버튼 위 보유골드",RuiText(root.transform,"SelectionHint"),RuiText(RuiFind(root,"ConfirmReward"),"Label").Contains("추가 구매")&&RuiText(root.transform,"SelectionHint").Contains("보유"));
+                game.rewardManager.ResetRewardSelection();ui.HideRewardPanel();
+                yield return null;
+                RuiCheck("닫은 뒤 흐림 RT 해제","소유 RT 0",Resources.FindObjectsOfTypeAll<RenderTexture>().Count(t=>t.name=="RewardBackdropSnapshot").ToString(),
+                    background.Snapshot==null&&!Resources.FindObjectsOfTypeAll<RenderTexture>().Any(t=>t.name=="RewardBackdropSnapshot"));
+                ui.ShowRewardPanel(samples);yield return null;
+                RuiCheck("다시 열 때 새 스냅샷","촬영 번호 증가·RT 존재",background.CaptureSerial.ToString(),background.CaptureSerial==backgroundSerial+1&&background.Snapshot!=null);
+                ui.HideRewardPanel();yield return null;
+                Managers.UI.Screens.RewardBackdrop.ForceShaderUnavailable=true;
+                ui.ShowRewardPanel(samples);yield return WaitUnscaled(.8f);
+                RuiCheck("흐림 셰이더 대체 경로","RT 없음·불투명 그라데이션",RuiFind(root,"Backdrop").GetComponent<Image>().color.ToString(),
+                    background.Snapshot==null&&!RuiFind(root,"BlurredBattlefield").GetComponent<RawImage>().enabled&&RuiFind(root,"Backdrop").GetComponent<Image>().sprite!=null);
+                yield return CaptureStill("redesign_blur_shader_fallback");
+                ui.HideRewardPanel();yield return null;
+                // 같은 Play·같은 데이터로 3차 불투명 배경과 흐림 배경을 번갈아 측정한다.
+                // 캡처 인코딩·객체 목록 조사는 프레임 측정 구간 밖에서만 수행한다.
+                for(int run=0;run<3;run++)for(int mode=0;mode<2;mode++)
+                {
+                    Managers.UI.Screens.RewardBackdrop.ForceShaderUnavailable=mode==0;
+                    var opening=System.Diagnostics.Stopwatch.StartNew();
+                    ui.ShowRewardPanel(samples);
+                    double showMs=opening.Elapsed.TotalMilliseconds;
+                    double captureMs=background.CaptureMilliseconds;
+                    yield return null;
+                    float openingFrameMs=Time.unscaledDeltaTime*1000f;
+                    yield return WaitUnscaled(.2f);
+                    var frameMs=new List<float>(120);
+                    for(int frame=0;frame<120;frame++){yield return null;frameMs.Add(Time.unscaledDeltaTime*1000f);}
+                    frameMs.Sort();
+                    RuiCheck("배경 프레임 계측 "+run+"/"+(mode==0?"r3":"r4"),"Editor 동일 조건 120프레임",
+                        $"showMs={showMs:F3}; captureCpuMs={captureMs:F3}; openingFrameMs={openingFrameMs:F3}; meanMs={frameMs.Average():F3}; medianMs={frameMs[60]:F3}; p95Ms={frameMs[113]:F3}; focused={Application.isFocused}",
+                        frameMs.Count==120&&frameMs.All(v=>!float.IsNaN(v)&&v>0));
+                    ui.HideRewardPanel();yield return null;
+                }
+                RuiCheck("반복 개폐 소유 텍스처 해제","소유 RT/Material 0",
+                    Resources.FindObjectsOfTypeAll<RenderTexture>().Count(t=>t.name=="RewardBackdropSnapshot").ToString(),
+                    !Resources.FindObjectsOfTypeAll<RenderTexture>().Any(t=>t.name=="RewardBackdropSnapshot")&&!Resources.FindObjectsOfTypeAll<Material>().Any(t=>t.name=="RewardBackdropBlur"||t.name=="RewardBackdropScrim"));
+            }
+            finally
+            {
+                Managers.UI.Screens.RewardBackdrop.ForceShaderUnavailable=false;
+                ui.HideRewardPanel();game.rewardManager.ResetRewardSelection();
+                foreach(var unit in party)unit.RestoreRunState(originals[unit]);
+                game.inventoryManager.RestoreGold(originalGold);game.inventoryManager.rerollTicketCount=tickets;game.gameState=state;
+            }
+            RuiFinish();
+        }
+
         private IEnumerator ScenarioUIOverhaulMenu(VerifyScenarioRequest config)
         {
             GameManager.Instance?.DebugResetBattle();
@@ -474,7 +667,7 @@ namespace Managers.UI.DevTools
             var lobby = GameObject.Find("MainMenuBrightCanvas");
             bool overflowing = lobby.GetComponentsInChildren<TMPro.TextMeshProUGUI>()
                 .Any(t => t.isTextOverflowing);
-            RuiCheck("로비 텍스트 수용", "넘치는 제목/설명 없음", overflowing.ToString(), !overflowing);
+            RuiCheck("로비 텍스트 수용", "넘치는 제목/설명 없음", string.Join(" | ",lobby.GetComponentsInChildren<TMPro.TextMeshProUGUI>().Where(t=>t.isTextOverflowing).Select(t=>t.name+":"+t.text+"/"+t.rectTransform.rect.size)), !overflowing);
             yield return CaptureStill("overhaul_main_menu");
             Managers.UI.SettingsUI settings = FindAnyObjectByType<Managers.UI.SettingsUI>();
             settings?.Open(); yield return WaitUnscaled(0.3f); yield return CaptureStill("overhaul_settings"); settings?.Close();

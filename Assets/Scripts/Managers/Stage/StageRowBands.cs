@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using BaseClasses;
 using Managers.UI.Core;
 using TMPro;
@@ -11,6 +12,7 @@ namespace Managers.Stage
     public sealed class StageRowBands : MonoBehaviour
     {
         private GameObject _root;
+        private string _layoutKey;
         private Mesh _mesh;
         private Material _material;
         private MeshRenderer _bands;
@@ -41,8 +43,15 @@ namespace Managers.Stage
             for (int side = -1; side <= 1; side += 2)
             for (int column = 0; column < 2; column++)
             {
-                Vector2 a = StageLayout.ForPreparation(side, column, 0).Pixel;
-                Vector2 b = StageLayout.ForPreparation(side, column, 3).Pixel;
+                bool prep=GameManager.Instance?.gameState!=BaseEnums.GameState.RoundInProgress;
+                int Count(int col)=>GridManager.Instance.heroList.Concat(GridManager.Instance.enemyList).Count(u=>u!=null&&u.isActive&&u.currentCell!=null&&u.currentCell.yPos>0&&u.currentCell.xPos==side*(col+1));
+                int nf=Count(0),nr=Count(1);
+                float intercept=StageLayout.BattleDistance(column,0,column==0?nf:nr,column==0?nr:nf);
+                int displayColumn=column==1&&nf==0?0:column;
+                intercept=StageLayout.BattleDistance(displayColumn,0,column==0?nf:nr,column==0?nr:nf);
+                Vector2 a=new Vector2(960+side*intercept,380);
+                int count=column==0?nf:nr,other=column==0?nr:nf;
+                Vector2 b=new Vector2(960+side*StageLayout.BattleDistance(displayColumn,1,count,other),StageLayout.BattleNearY(displayColumn,count,other));
                 Vector2 delta = b - a;
                 Vector2 normal = new Vector2(-delta.y, delta.x).normalized * 34f;
                 Vector2 start = a + Vector2.down * 36f, end = b + Vector2.up * 30f;
@@ -70,11 +79,11 @@ namespace Managers.Stage
                 label.alignment = TextAlignmentOptions.Bottom;
                 label.rectTransform.sizeDelta = new Vector2(4f, 1.2f);
                 label.rectTransform.pivot = new Vector2(.5f, 0f);
-                label.transform.localPosition = World(b + Vector2.up * 36f);
+                label.transform.localPosition = World(new Vector2(side < 0 ? (column == 0 ? 875f : 70f) : (column == 0 ? 1045f : 1850f), column == 0 ? 970f : 1054f));
                 color.a = .9f;
                 label.color = color;
-                label.renderer.sortingLayerID = SortingLayer.layers[0].id;
-                label.renderer.sortingOrder = -897;
+                label.renderer.sortingLayerID = SortingLayer.NameToID("CombatHud");
+                label.renderer.sortingOrder = 25000;
                 _labels.Add(label);
             }
             _mesh = new Mesh { name = "StageRowBands", hideFlags = HideFlags.HideAndDontSave };
@@ -94,10 +103,15 @@ namespace Managers.Stage
         private void LateUpdate()
         {
             bool stage = VisualModeState.Current == VisualMode.Stage;
+            string key=string.Join(",",GridManager.Instance.heroList.Concat(GridManager.Instance.enemyList).Where(u=>u!=null&&u.currentCell!=null&&u.isActive).Select(u=>u.currentCell.xPos).OrderBy(x=>x));
+            if(_root!=null&&key!=_layoutKey)
+            {
+                _root.SetActive(false);Destroy(_root);Destroy(_mesh);Destroy(_material);_labels.Clear();_root=null;
+            }
             if (_root == null)
             {
                 if (!stage) return;
-                Build();
+                Build();_layoutKey=key;
             }
             _root.SetActive(stage);
             if (!stage) return;

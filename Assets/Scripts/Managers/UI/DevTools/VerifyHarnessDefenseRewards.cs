@@ -44,16 +44,41 @@ namespace Managers.UI.DevTools
                 target.TakeDamage(damage); return damage.ResolvedDamage;
             }
             DebugMode.AllyInvincible = DebugMode.EnemyInvincible = false;
-            foreach (int id in new[] { 738, 739 })
+            var defenseCodes = new[] { (id: 738, tier: 3, price: 300), (id: 739, tier: 2, price: 150) };
+            foreach (var (id, tier, _) in defenseCodes)
             {
                 Equip(neith, id);
-                Check($"{id} T3·팩토리·표시", RewardCodeCatalog.TierOf(id) == 3 && YvCode(neith, id)?.CatalogId == id && !string.IsNullOrEmpty(YvCode(neith, id)?.CodeName));
+                Check($"{id} T{tier}·팩토리·표시", RewardCodeCatalog.TierOf(id) == tier &&
+                    YvCode(neith, id)?.CatalogId == id && !string.IsNullOrEmpty(YvCode(neith, id)?.CodeName));
             }
             Equip(neith);
             var pool = RewardManager.Instance.BuildCodePool();
             var stock = (List<RewardDef>)typeof(Managers.UI.Screens.ShopScreen).GetMethod("BuildCodeStock",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, null);
-            Check("두 코드 실제 보상·상점300", new[] { 738, 739 }.All(id => pool.Any(x => x.codeId == id) && stock.Any(x => x.codeId == id && x.goldCost == 300)));
+            foreach (var (id, tier, price) in defenseCodes)
+                Check($"{id} 실제 보상 T{tier}·상점 기본가 {price}",
+                    pool.Any(x => x.codeId == id && x.tier == tier) &&
+                    stock.Any(x => x.codeId == id && x.tier == tier && x.goldCost == price));
+            const int drawCount = 512;
+            int CountOpeningShieldOffers(int rewardRound)
+            {
+                int hits = 0;
+                for (int i = 0; i < drawCount; i++)
+                    if (RewardManager.Instance.GenerateRewards(3, rewardRound, new[] { 11062 }).Any(x => x.codeId == 739))
+                        hits++;
+                return hits;
+            }
+            var randomState = UnityEngine.Random.state;
+            try
+            {
+                UnityEngine.Random.InitState(739);
+                int firstRoundOffers = CountOpeningShieldOffers(1);
+                UnityEngine.Random.InitState(739);
+                int secondRoundOffers = CountOpeningShieldOffers(2);
+                Check("우수한 방어 2라운드 실제 추첨", firstRoundOffers == 0 && secondRoundOffers > 0,
+                    $"1R {firstRoundOffers}/{drawCount}, 2R {secondRoundOffers}/{drawCount}");
+            }
+            finally { UnityEngine.Random.state = randomState; }
             Equip(neith, 738, 739); var saved = new UnitSaveData { currentHP = neith.HpCurr, ultimateResource = neith.ManaCurr };
             neith.WriteRunState(saved); var instances = neith.OwnedRewardCodeInstances.Select(x => x.instanceId).ToList();
             Equip(neith); neith.RestoreRunState(JsonUtility.FromJson<UnitSaveData>(JsonUtility.ToJson(saved)));

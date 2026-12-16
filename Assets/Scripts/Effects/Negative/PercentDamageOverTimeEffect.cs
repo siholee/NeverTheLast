@@ -1,3 +1,4 @@
+using Helpers;
 using System.Collections.Generic;
 using BaseClasses;
 using Effects.Base;
@@ -22,7 +23,7 @@ namespace Effects.Negative
 
         public override void OnApply()
         {
-            Debug.Log($"[Percent DOT] {Target.UnitName}에게 퍼센트 지속 피해 효과 적용 (계수: {Coefficient}%)");
+            DevLog.Log($"[Percent DOT] {Target.UnitName}에게 퍼센트 지속 피해 효과 적용 (계수: {Coefficient}%)");
         }
 
         /// <summary>보유자의 턴마다 최대 체력의 계수%만큼 깎는다. 예전 0.1초 간격에서 턴당 1회로 정리했다.</summary>
@@ -49,7 +50,7 @@ namespace Effects.Negative
         
         public override void OnRemove()
         {
-            Debug.Log($"[Percent DOT] {Target.UnitName}에게서 퍼센트 지속 피해 효과 제거");
+            DevLog.Log($"[Percent DOT] {Target.UnitName}에게서 퍼센트 지속 피해 효과 제거");
         }
     }
 }

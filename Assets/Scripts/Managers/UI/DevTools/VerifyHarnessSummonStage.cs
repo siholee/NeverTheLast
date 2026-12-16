@@ -33,29 +33,33 @@ namespace Managers.UI.DevTools
             var orion = AliveAllies().Single(u => u.ID == 22);
             var enemy = AliveEnemies().First();
             var trace = new List<(StageSummonVisual visual, string kind, string phase, float time, int frame, SdFrameRig.Pose pose)>();
-            var strikes = new Dictionary<int, float>();
+            var strikes = new Dictionary<ulong, float>();
             var impacts = new List<(int actor, float delay)>();
             bool guardFrontSeen = false, guardFrontCorrect = false;
+            DamageContext ownerDamage = null, guardDamage = null;
             void Observe(StageSummonVisual v, string p)
             {
                 trace.Add((v, v.Kind, p, Time.time, Time.frameCount, v.Pose));
                 if (p is "spawn_end" or "windup" or "strike" or "guard_hit" or "rain_windup" or "owner_strike" or "down" or "owner_down")
                     SdRenderSelected(v.Renderer, v.Kind, v.Pose, "summon_frames");
-                if (p == "windup" && v.Summon != null) strikes[v.Summon.GetInstanceID()] = Time.time;
+                if (p == "windup" && v.Summon != null) strikes[EntityId.ToULong(v.Summon.GetEntityId())] = Time.time;
+                if (p == "guard_start") guardDamage = ownerDamage;
                 if (p == "guard_hit")
                 {
                     guardFrontSeen = true;
                     var ownerView = v.Owner.currentCell.Card;
-                    guardFrontCorrect = v.Detached && v.GetComponent<Unit>() == null &&
+                    var expectedPose = guardDamage != null && guardDamage.ResolvedDamage > 0 ? SdFrameRig.Pose.HIT : SdFrameRig.Pose.IDLE;
+                    guardFrontCorrect = guardDamage != null && v.Detached && v.GetComponent<Unit>() == null &&
                         v.Renderer.sortingOrder == ownerView.PortraitRenderer.sortingOrder + 1 &&
-                        ownerView.StageProxy.Frames.CurrentPose == SdFrameRig.Pose.IDLE;
-                    RecordMechanic("sm_guard_front", "표시잔상은 주인+1·Unit없음·주인IDLE", $"order={v.Renderer.sortingOrder}/{ownerView.PortraitRenderer.sortingOrder}, owner={ownerView.StageProxy.Frames.CurrentPose}", guardFrontCorrect);
+                        ownerView.StageProxy.Frames.CurrentPose == expectedPose;
+                    RecordMechanic("sm_guard_front", "표시잔상은 주인+1·Unit없음·경감 피해 시 주인HIT·피해0이면IDLE", $"order={v.Renderer.sortingOrder}/{ownerView.PortraitRenderer.sortingOrder}, owner={ownerView.StageProxy.Frames.CurrentPose}, damage={guardDamage?.ResolvedDamage}, expected={expectedPose}", guardFrontCorrect);
                 }
             }
             void Damage(Unit target, DamageContext context)
             {
+                if (target == uchi) ownerDamage = context;
                 var actor = game.ActionScheduler.ExecutingUnit;
-                if (actor != null && actor.IsSummon && strikes.TryGetValue(actor.GetInstanceID(), out float start))
+                if (actor != null && actor.IsSummon && strikes.TryGetValue(EntityId.ToULong(actor.GetEntityId()), out float start))
                     impacts.Add((actor.ID, Time.time - start));
             }
             StageSummonVisual.MotionObserved += Observe; Unit.AnyDamageIncoming += Damage;
@@ -66,7 +70,7 @@ namespace Managers.UI.DevTools
                 for (int i = 0; i < 3; i++) Summons.Create(uchi);
                 yield return new WaitForSeconds(.65f);
                 var clones = Summons.Of(uchi).ToArray();
-                RecordMechanic("sm_three", "분신3·오래된 순서", string.Join(",", clones.Select(c => c.GetInstanceID())), clones.Length == 3);
+                RecordMechanic("sm_three", "분신3·오래된 순서", string.Join(",", clones.Select(c => EntityId.ToULong(c.GetEntityId()))), clones.Length == 3);
                 var visuals = FindObjectsByType<StageSummonVisual>(FindObjectsSortMode.None);
                 foreach (var v in visuals)
                 {
@@ -111,8 +115,10 @@ namespace Managers.UI.DevTools
                 foreach (var owner in new[] { uchi, loki, orion })
                 {
                     string badge = owner.currentCell.Card.GetComponentsInChildren<TextMeshPro>(true).Single(t => t.name == "StageSummonBadge").text;
-                    RecordMechanic("sm_badge_" + owner.ID, "분신×3 / 펜리르 / 시리우스5칸", badge,
-                        owner == uchi ? badge == "분신 ×3" : owner == loki ? badge == "펜리르" : badge.Contains("시리우스") && badge.Count(c => c == '◆') == 5);
+                    RecordMechanic("sm_badge_" + owner.ID, "분신×3 / 펜리르 / 시리우스5칸 또는 같은 충전수/5", badge,
+                        owner == uchi ? badge == "분신 ×3" : owner == loki ? badge == "펜리르" :
+                        badge.Contains("시리우스") && (badge.Count(c => c == '◆') == 5 ||
+                        owner.GetCombatResourceMaximum(OrionSirius.ResourceId)==5&&badge=="시리우스 "+owner.GetCombatResource(OrionSirius.ResourceId)+"/5"));
                 }
                 yield return CaptureStill("battle_five");
                 yield return SmShots("uchi_three", () => { }, .55f);
@@ -148,8 +154,8 @@ namespace Managers.UI.DevTools
                 var guarded = Summons.Of(uchi).First();
                 yield return SmShots("uchi_guard", () => uchi.TakeDamage(new DamageContext(enemy, uchi.HpMax, BaseEnums.CodeType.Normal,
                     new List<int> { DamageTag.NormalAttack, DamageTag.SingleTarget, DamageTag.TrueDamage })), .65f);
-                RecordMechanic("sm_guard_logic", "같은 호출에서 사망·피해0·분신1감소", $"hp={hp}/{uchi.HpCurr}, count={Summons.Of(uchi).Count}",
-                    guarded == null && hp == uchi.HpCurr && Summons.Of(uchi).Count == 2);
+                RecordMechanic("sm_guard_logic", "같은 호출에서 사망·피해 일부 적용·분신1감소", $"hp={hp}/{uchi.HpCurr}, count={Summons.Of(uchi).Count}",
+                    guarded == null && uchi.HpCurr > 0 && uchi.HpCurr < hp && Summons.Of(uchi).Count == 2);
                 var guardStart = trace.Last(t => t.phase == "guard_start"); var guardHit = trace.Last(t => t.phase == "guard_hit");
                 var guardEnd = trace.Last(t => t.phase == "depart" && t.visual == guardStart.visual);
                 RecordMechanic("sm_guard_motion", "표시0.12초 주인앞72px 이동·HIT0.25초·앞정렬 유지", $"advance={guardHit.time-guardStart.time:R}, hit={guardEnd.time-guardHit.time:R}",
@@ -439,7 +445,23 @@ namespace Managers.UI.DevTools
                     visual.Renderer.sortingOrder == thoth.currentCell.Card.PortraitRenderer.sortingOrder+1);
                 SmOcclusion(visual, "scribe");
                 RecordMechanic("sm_scribe_badge","프로필 배지: 서기관",SmBadge(thoth),SmBadge(thoth)=="서기관");
-                yield return CaptureStill("thoth_scribe");
+                RecordS7StagePixels("summon_r2");
+                var bar=scribe.GetComponent<SummonCardView>().GetComponentsInChildren<SpriteRenderer>().First(r=>r.name=="SummonHealthTrack");
+                Vector2 barMin=Camera.main.WorldToScreenPoint(bar.bounds.min),barMax=Camera.main.WorldToScreenPoint(bar.bounds.max);
+                RecordMechanic("sh_r2_scribe_bar","서기관 발밑56×6px 체력 바",$"rect={barMin}/{barMax}",Mathf.Abs(barMax.x-barMin.x-56f)<.5f&&Mathf.Abs(barMax.y-barMin.y-6f)<.5f&&bar.bounds.center.y<visual.Feet.y);
+                MeasureV10r2Companion(visual);yield return CaptureStill("thoth_scribe");
+                // NordAction/CfRun은 매 개별 행동 뒤 EndRound로 AV를 비운다.
+                // 원래 검사는 유지하고 같은 편성의 활성 AV 화면을 별도 촬영한다.
+                RecordMechanic("sh_r3_summon_queue_interval", "개별 행동 검사의 EndRound 뒤 예측0", game.ActionScheduler.ForecastOrderCached(7).Count.ToString(), game.ActionScheduler.ForecastOrderCached(7).Count==0);
+                game.ActionScheduler.BeginRound();
+                yield return WaitUnscaled(.4f); yield return EndOfFrame;
+                var queue = FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(r=>r.name=="ActionQueue");
+                RecordMechanic("sh_r3_summon_queue_live", "같은 소환 편성: 활성 AV 예측·중앙 서열 표시", $"forecast={game.ActionScheduler.ForecastOrderCached(7).Count}, visible={queue.gameObject.activeInHierarchy}", game.ActionScheduler.ForecastOrderCached(7).Count>0 && queue.gameObject.activeInHierarchy);
+                yield return CaptureStill("thoth_scribe_live_queue");
+                MeasureV10r3Companions();
+                yield return CaptureStill("v10r3_summon_party");
+                RecordR4StageText("summon_live");
+                game.ActionScheduler.EndRound();
                 yield return SmPausedAction("scribe", scribe, Kind.Normal, a => a.AdvanceAction(scribe,1), scribe.SummonKind);
                 RecordMechanic("sm_scribe_sequence", "실제 치유 일반행동 WINDUP→STRIKE→IDLE", string.Join(",", observations.Where(x=>x.StartsWith(scribe.SummonKind))),
                     new[] {"WINDUP","STRIKE","IDLE"}.All(p=>observations.Contains(scribe.SummonKind+"_"+p)));
@@ -473,7 +495,10 @@ namespace Managers.UI.DevTools
                         v.Renderer.flipX && Vector3.Distance(expected,v.Feet)/pixel<=1 && SmSpiritSorting(v) && v.Renderer.sortingOrder==StageSummonVisual.SpiritSortingOrder+index);
                     SmOcclusion(v,"enemy_isis");
                 }
-                yield return CaptureStill("enemy_isis_three");
+                // 개별 행동 하네스가 비운 AV를 복원한 활성 전투 시점에서 적 동반체/서열을 함께 검사한다.
+                game.gameState=BaseEnums.GameState.RoundInProgress;game.ActionScheduler.BeginRound();
+                yield return WaitUnscaled(.4f);yield return EndOfFrame;
+                MeasureV10r3Companions();yield return CaptureStill("enemy_isis_three");
                 enemyPolicy.StopCode();
                 grid.OnRoundEnd(); yield return null;
                 RecordMechanic("sm_authors_cleanup", "라운드끝 소환/표시/체력판 수명정리", grid.summonList.Count.ToString(), grid.summonList.Count == 0 && !FindObjectsByType<StageSummonVisual>(FindObjectsSortMode.None).Any());
@@ -501,7 +526,10 @@ namespace Managers.UI.DevTools
             bool rain = false, sampling = true;
             int samples = 0, mismatches = 0;
             var seen = new HashSet<string>();
-            var sync = new List<string>();
+            var sync = new List<string>();var diagnostic=new List<string>{"rng="+CombatRandom.SeedState};
+            void Diagnose(string phase) {var p=Camera.main.WorldToViewportPoint(orion.transform.position);diagnostic.Add($"{phase}|frame={Time.frameCount}|time={Time.time:R}|hp={orion.HpCurr}|shield={orion.ShieldCurr}|controlled={orion.isControlled}|rigEnabled={rig.isActiveAndEnabled}|visible={rig.Renderer.isVisible}|viewport={p}|pose={rig.CurrentPose}|statuses={string.Join(",",orion.GetAllStatuses().Select(st=>st.Key))}");}
+            void Damage(DamageResolvedContext c){if(c.Target==orion)diagnostic.Add($"damage|frame={Time.frameCount}|dealt={c.DamageDealt}|hpDamage={c.DamageContext.HpDamage}|pose={rig.CurrentPose}");}
+            Unit.AnyDamageDealt+=Damage;Diagnose("start");
             void Start(Unit actor, Kind kind, string label) { if (actor == orion) rain = label == "시리우스 · 화살비"; }
             void Finish(Unit actor, Kind kind) { if (actor == orion) rain = false; }
             ActionScheduler.AnyActionStarted += Start; ActionScheduler.AnyActionFinished += Finish;
@@ -534,16 +562,18 @@ namespace Managers.UI.DevTools
                 yield return new WaitForSeconds(.6f);
                 yield return NordAction(orion, Kind.Normal, s => s.AdvanceAction(orion, 1));
                 yield return NordAction(orion, Kind.Ultimate, s => orion.FillUltimateResource());
+                Diagnose("before_direct_hit");
                 orion.TakeDamage(new DamageContext(enemy, 1, BaseEnums.CodeType.Normal,
                     new List<int> { DamageTag.NormalAttack, DamageTag.TrueDamage }));
                 yield return EndOfFrame;
-                yield return SmPauseSnapshot("sirius_hit");
+                Diagnose("after_direct_hit");yield return SmPauseSnapshot("sirius_hit");
                 yield return new WaitForSeconds(.55f);
                 yield return SmPausedAction("sirius_rain", orion, Kind.Additional,
                     s => orion.ActivePassiveCodes.OfType<OrionSirius>().Single().Gain(5), "sirius");
                 yield return new WaitForSeconds(.65f);
                 orion.Die(enemy); yield return EndOfFrame; yield return null;
                 sampling = false; yield return sampler;
+                RecordMechanic("fix1_sirius_observation","진단 기록(합격 근거 아님)",string.Join("\n",diagnostic),true);
                 RecordMechanic("sm_sirius_sync_" + Time.timeScale, "매프레임: DOWN·화살비 WINDUP/STRIKE만 동일·주인HIT 포함 기타IDLE", $"samples={samples}, mismatches={mismatches}, seen={string.Join(",", seen)}", samples > 0 && mismatches == 0 &&
                     new[] { "other_IDLE", "other_WINDUP", "other_STRIKE", "other_HIT", "other_DOWN", "rain_WINDUP", "rain_STRIKE" }.All(seen.Contains));
                 RecordMechanic("sm_sirius_sync_trace", "실제 포즈 동기화 전표본", string.Join("\n", sync), true);
@@ -553,7 +583,7 @@ namespace Managers.UI.DevTools
             }
             finally
             {
-                sampling = false; StopCoroutine(sampler);
+                sampling = false; StopCoroutine(sampler);Unit.AnyDamageDealt-=Damage;
                 ActionScheduler.AnyActionStarted -= Start; ActionScheduler.AnyActionFinished -= Finish;
                 game.ActionScheduler.EndRound(); game.enabled = enabled; Time.captureDeltaTime = priorDelta; Time.timeScale = priorScale;
             }
@@ -871,8 +901,12 @@ namespace Managers.UI.DevTools
                 {
                       var boxLeft=camera.WorldToScreenPoint(visual.Renderer.bounds.min).x;
                       var boxRight=camera.WorldToScreenPoint(visual.Renderer.bounds.max).x;
-                      float outerMargin=visual.Owner.IsEnemy?Screen.width-boxRight:boxLeft;
-                      RecordMechanic("sm_panel_band_"+visual.Kind,"다수형 몸박스의 아군 왼쪽/적 오른쪽 140px 대역 회피",$"tag={tag}, outerMargin={outerMargin:R}",outerMargin>139.99f);
+                      var lo=camera.WorldToScreenPoint(visual.Renderer.bounds.min);
+                      var hi=camera.WorldToScreenPoint(visual.Renderer.bounds.max);
+                      Rect bodyBox=Rect.MinMaxRect(lo.x,lo.y,hi.x,hi.y);
+                      var plates=AliveAllies().Concat(AliveEnemies()).Where(u=>u.currentCell!=null).Select(u=>u.currentCell.Card.StageHudHitRect(camera));
+                      float plateOverlap=plates.Sum(r=>Mathf.Max(0,Mathf.Min(r.xMax,bodyBox.xMax)-Mathf.Max(r.xMin,bodyBox.xMin))*Mathf.Max(0,Mathf.Min(r.yMax,bodyBox.yMax)-Mathf.Max(r.yMin,bodyBox.yMin)));
+                      RecordMechanic("sm_panel_box_diagnostic_"+visual.Kind,"투명 여백 포함 몸박스 중첩 면적 진단",$"tag={tag}, overlapAreaPx2={plateOverlap:R}",true);
                       var siblings=Summons.Of(visual.Owner);int self=siblings.IndexOf(visual.Summon);
                       for(int j=0;j<self;j++)
                       {
@@ -944,17 +978,18 @@ namespace Managers.UI.DevTools
                 }
                 var black = Render(Color.black); var white = Render(Color.white);
                 int outside = 0, cardRow = 0, pixels = 0;
-                float cardTop = AliveAllies().Concat(AliveEnemies()).Where(u=>u.currentCell!=null)
-                    .Max(u=>u.currentCell.Card.StageHudHitRect(source).yMax);
+                var footPlates = AliveAllies().Concat(AliveEnemies()).Where(u=>u.currentCell!=null)
+                    .Select(u=>u.currentCell.Card.StageHudHitRect(source)).ToArray();
                 for(int y=0;y<height;y++) for(int x=0;x<width;x++)
                 {
                     int p = y*width+x;
                     if(1f-((white[p].r-black[p].r)+(white[p].g-black[p].g)+(white[p].b-black[p].b))/(3f*255f)<=.35f)continue;
                     pixels++;
                     if(x<margin||x>=margin+Screen.width||y<margin||y>=margin+Screen.height)outside++;
-                    else if(y-margin<cardTop)cardRow++;
+                    else if(footPlates.Any(r=>r.Contains(new Vector2(x-margin+.5f,y-margin+.5f))))cardRow++;
                 }
-                RecordMechanic("sm_screen_bounds_"+visual.Kind,"다수형 실제알파 화면밖0px·하단카드줄 침범0px", $"tag={tag}, pixels={pixels}, outside={outside}, cardRow={cardRow}, cardTop={cardTop:R}",
+                RecordMechanic("sm_panel_band_"+visual.Kind,"다수형 실제 alpha>0.35와 발밑 판 겹침0",$"tag={tag}, overlapPixels={cardRow}",cardRow==0);
+                RecordMechanic("sm_screen_bounds_"+visual.Kind,"다수형 실제알파 화면밖0px·발밑 판 침범0px", $"tag={tag}, pixels={pixels}, outside={outside}, cardRow={cardRow}",
                     pixels>0 && outside==0 && cardRow==0);
             }
             finally

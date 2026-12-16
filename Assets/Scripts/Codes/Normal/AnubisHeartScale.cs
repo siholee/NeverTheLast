@@ -16,9 +16,9 @@ namespace Codes.Normal
     public sealed class AnubisHeartScale : BaseNormalCode
     {
         protected override bool AppliesElementTo(Unit target) => Empowered;
-        private const float HpRatio = 0.08f;
+        private const float HpRatio = 0.06f;
         private const float HealRatio = 0.45f;
-        private const float EmpoweredHpRatio = 0.13f;
+        private const float EmpoweredHpRatio = 0.10f;
         private const float EmpoweredHealRatio = 0.75f;
 
         public override int AttackForm => DamageTag.Pierce;

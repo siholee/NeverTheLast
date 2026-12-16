@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using BaseClasses;
 using Managers.UI.Core;
@@ -19,9 +19,13 @@ namespace Managers.UI.HUD
     /// </summary>
     public class TopStatusBar
     {
-        private const int PreviewSlots = 6;
+        private const int PreviewSlots = 10;
         private const float SlotSize = 31f;
         private const float SlotGap = 10f;
+        private static readonly string[] NavigationNames={"SpeedButton","BattlePauseButton","DamageMeterButton","CodexButton","SettingsButton"};
+        private static readonly float[] NavigationX={6,64,150,208,266};
+        private readonly Button _autoBattle;
+        private readonly List<TMP_Text> _layoutTexts = new();
         private readonly RectTransform _root;
         private readonly TextMeshProUGUI _roundLabel;
         private readonly TextMeshProUGUI _themeLabel;
@@ -32,16 +36,22 @@ namespace Managers.UI.HUD
         private readonly List<Slot> _slots = new();
 
         private int _lastStage = -1;
+        private (int,int)? _roundState;
+        private (int,string)? _themeState;
+        private int _remainingState = int.MinValue;
 
         public RectTransform ResourceRoot { get; private set; }
         private Image _pauseIcon;
         private bool _paused;
+        private Button _meterButton;
+        private bool _meterVisible=true;
         private bool _stageLayout;
         private readonly List<Action> _restoreStage = new();
         private readonly Image[] _progress = new Image[10];
 
-        public TopStatusBar(Transform parent, Action onSpeed, Action onPause, Action onCodex, Action onSettings)
+        public TopStatusBar(Transform parent, Action onSpeed, Action onPause, Action onCodex, Action onSettings, Action onMeter, Button autoBattle)
         {
+            _autoBattle = autoBattle;
             _root = UIBuild.Container("TopStatusBar", parent);
             _root.anchorMin = new Vector2(0,1); _root.anchorMax = Vector2.one;
             _root.pivot = new Vector2(.5f,1);
@@ -121,7 +131,20 @@ namespace Managers.UI.HUD
             UIBuild.Pin(divider.rectTransform,new Vector2(0,.5f),new Vector2(1,22),new Vector2(140,0));
             divider.raycastTarget=false;
             Button party=Control("CodexButton",UIIcon.Party,154,64,onCodex);
-            Button menu=Control("SettingsButton",UIIcon.Menu,230,64,onSettings);
+            Button menu=Control("SettingsButton",UIIcon.HudMenu,230,64,onSettings);
+            _meterButton=Control("DamageMeterButton",UIIcon.DamageMeter,302,52,onMeter);
+            _meterButton.gameObject.SetActive(false);
+            autoBattle.transform.SetParent(controls,false);
+            UIBuild.Pin(autoBattle.GetComponent<RectTransform>(),new Vector2(0,.5f),new Vector2(82,62),new Vector2(-94,0));
+            autoBattle.GetComponent<RectTransform>().pivot=new Vector2(0,.5f);
+            var roundCaption=UIBuild.Text("StageRoundCaption",roundBlock,"라운드",11,new Color(.91f,.83f,.60f),TextAlignmentOptions.Center);
+            roundCaption.gameObject.SetActive(false);
+            var roundRule=UIBuild.Solid("StageRoundRule",roundBlock,new Color(.894f,.745f,.365f,.7f));roundRule.gameObject.SetActive(false);
+            var navGlass=UIBuild.Solid("StageNavigationGlass",controls,Color.white);
+            navGlass.transform.SetAsFirstSibling(); navGlass.gameObject.SetActive(false);
+            foreach(var pair in new[]{(party,"TAB"),(menu,"ESC"),(_meterButton,"`")})
+            { var key=UIBuild.Text("KeyCap",pair.Item1.transform,pair.Item2,8,Color.white,TextAlignmentOptions.MidlineRight);
+              UIBuild.Pin(key.rectTransform,new Vector2(1,0),new Vector2(25,12),new Vector2(-3,3)); }
             TooltipTrigger.Attach(party.gameObject,()=>"파티 · TAB",()=>new[]{UITooltip.Line.Note("아군과 활성 코드, 보관함을 확인합니다.",UITheme.TextSecondary)},UITheme.Accent);
             TooltipTrigger.Attach(menu.gameObject,()=>"메뉴 · ESC",()=>new[]{UITooltip.Line.Note("자료실, 설정 및 저장 메뉴를 엽니다.",UITheme.TextSecondary)},UITheme.Accent);
             for (int i = 0; i < _progress.Length; i++)
@@ -137,6 +160,7 @@ namespace Managers.UI.HUD
         private void ApplyStageLayout(RoundManager round)
         {
             bool stage = VisualModeState.Current == VisualMode.Stage;
+            UIShapes.StageGlassMode(_root.Find("HeaderBand").GetComponent<Image>(),stage);
             if (stage && !_stageLayout)
             {
                 foreach (var rect in _root.GetComponentsInChildren<RectTransform>(true))
@@ -147,8 +171,8 @@ namespace Managers.UI.HUD
                 }
                 foreach(var text in _root.GetComponentsInChildren<TMP_Text>(true))
                 {
-                    float font=text.fontSize; Color color=text.color;bool auto=text.enableAutoSizing;
-                    _restoreStage.Add(()=>{if(text==null)return;text.fontSize=font;text.color=color;text.enableAutoSizing=auto;});
+                    float font=text.fontSize; Color color=text.color;bool auto=text.enableAutoSizing;bool enabled=text.enabled;
+                    _restoreStage.Add(()=>{if(text==null)return;text.fontSize=font;text.color=color;text.enableAutoSizing=auto;text.enabled=enabled;});
                 }
                 foreach(var image in _root.GetComponentsInChildren<Image>(true))
                 {
@@ -162,61 +186,89 @@ namespace Managers.UI.HUD
                 foreach(var restore in _restoreStage) restore(); _restoreStage.Clear();
                 _root.GetComponent<HorizontalLayoutGroup>().enabled=true;
             }
+            if(_stageLayout!=stage)_lastStage=-1;
             _stageLayout=stage;
-            foreach(var pip in _progress) pip.gameObject.SetActive(stage);
+            _meterButton.gameObject.SetActive(stage);
+            _root.Find("RoundBlock/StageRoundCaption").gameObject.SetActive(stage);
+            _root.Find("RoundBlock/StageRoundRule").gameObject.SetActive(stage);
+            _root.Find("Navigation/StageNavigationGlass").gameObject.SetActive(stage);
+            _root.GetComponentsInChildren(true,_layoutTexts);
+            foreach(var key in _layoutTexts)if(key.name=="KeyCap")key.gameObject.SetActive(stage);
+            foreach(var pip in _progress) pip.gameObject.SetActive(false);
+            ResourceRoot.gameObject.SetActive(!stage || GameManager.Instance?.gameState == BaseEnums.GameState.Preparation);
+            _timerRing.transform.parent.gameObject.SetActive(!stage);
             if(!stage)return;
             float scale=StageBattleHud.UiScale(_root);
-            UIBuild.Pin(_root,new Vector2(.5f,1),new Vector2(Screen.width / (Screen.height / 1080f)-48,62),new Vector2(0,-20*scale));
+            float wide=Screen.width/(Screen.height/1080f)-48;
+            bool prep=GameManager.Instance?.gameState==BaseEnums.GameState.Preparation;
+            UIBuild.Pin(_root,new Vector2(.5f,1),new Vector2(wide,64),new Vector2(0,-18*scale));
             _root.localScale=Vector3.one*scale;
             var band=_root.Find("HeaderBand").GetComponent<Image>();
-            band.sprite=UIShapes.RoundedRect(14,Color.white);band.type=Image.Type.Sliced;
-            band.color=new Color(247f/255f,250f/255f,253f/255f,.88f);
-            void Block(string name,float x,float width,bool right=false)
+            UIBuild.Pin(band.rectTransform,new Vector2(0,1),new Vector2(prep?510:400,prep?64:74),Vector2.zero);
+            band.sprite=UIShapes.StageGlassRect(prep?510:400,prep?64:74,12,new Color(34f/255,60f/255,98f/255,.66f),new Color(20f/255,38f/255,64f/255,.74f),rim:new Color(1,1,1,.14f),rimWidth:1,reference:UIShapes.StageSky);
+            band.type=Image.Type.Simple; band.color=Color.white;
+            void Block(string name,float x,float width,float y=0,bool right=false)
             {
                 var rect=_root.Find(name).GetComponent<RectTransform>();
-                UIBuild.Pin(rect,new Vector2(right?1:0,.5f),new Vector2(width,40),new Vector2(x,0));
+                UIBuild.Pin(rect,new Vector2(right?1:0,.5f),new Vector2(width,64),new Vector2(x,y));
                 rect.pivot=new Vector2(right?1:0,.5f);
             }
-            Block("RoundBlock",22,494);Block("ResourceStrip",534,150);
-            Block("StagePreview",-246,264,true);Block("Navigation",-10,218,true);
-            var gold=ResourceRoot.Find("Gold").GetComponent<TMP_Text>();gold.fontSize=22;gold.color=StageBattleHud.Ink;
-            UIBuild.Pin(gold.rectTransform,new Vector2(0,.5f),new Vector2(100,40),new Vector2(34,0));gold.rectTransform.pivot=new Vector2(0,.5f);
-            var coin=ResourceRoot.Find("GoldIcon").GetComponent<Image>();coin.color=new Color(184f/255f,146f/255f,63f/255f);
-            UIBuild.Pin(coin.rectTransform,new Vector2(0,.5f),new Vector2(22,22),Vector2.zero);coin.rectTransform.pivot=new Vector2(0,.5f);
+            Block("RoundBlock",0,400);Block("ResourceStrip",400,110);
+            Block("StagePreview",110,280,prep?-14:-18);
+            bool showAuto=_autoBattle.gameObject.activeSelf;
+            float navWidth=showAuto?382:324;
+            Block("Navigation",0,navWidth,0,true);
+            var gold=ResourceRoot.Find("Gold").GetComponent<TMP_Text>();gold.fontSize=22;gold.color=new Color(.953f,.851f,.561f);
+            UIBuild.Pin(gold.rectTransform,new Vector2(0,.5f),new Vector2(70,30),new Vector2(32,0));gold.rectTransform.pivot=new Vector2(0,.5f);
+            var coin=ResourceRoot.Find("GoldIcon").GetComponent<Image>();coin.color=new Color(.894f,.745f,.365f);
+            UIBuild.Pin(coin.rectTransform,new Vector2(0,.5f),new Vector2(20,20),new Vector2(12,0));coin.rectTransform.pivot=new Vector2(0,.5f);
             ResourceRoot.Find("Div2").GetComponent<Image>().enabled=false;
-            var phase=ResourceRoot.Find("Phase").GetComponent<TMP_Text>();phase.fontSize=17;phase.color=StageBattleHud.Muted;
-            UIBuild.Pin(phase.rectTransform,new Vector2(0,.5f),new Vector2(220,40),new Vector2(_root.sizeDelta.x*.5f-534,0));
+            ResourceRoot.Find("Phase").GetComponent<TMP_Text>().enabled=false;
             _root.Find("HeaderBreathingSpace").GetComponent<RectTransform>().sizeDelta=Vector2.zero;
-            _roundLabel.fontSize=26;_roundLabel.color=StageBattleHud.Ink;
-            UIBuild.Pin(_roundLabel.rectTransform,new Vector2(0,.5f),new Vector2(80,40),new Vector2(46,0));
-            _roundLabel.rectTransform.pivot=new Vector2(0,.5f);
-            _themeLabel.fontSize=19;_themeLabel.color=StageBattleHud.Ink;
-            UIBuild.Pin(_themeLabel.rectTransform,new Vector2(0,.5f),new Vector2(120,40),new Vector2(126,0));
-            _themeLabel.rectTransform.pivot=new Vector2(0,.5f);
-            int count=ProgressionLayout.SlotsInTheme(round.Round);
-            for(int i=0;i<_progress.Length;i++)
-            {
-                _progress[i].gameObject.SetActive(i<count);
-                _progress[i].color=i+1==round.StageInRound?new Color(184f/255f,146f/255f,63f/255f):i+1<round.StageInRound?UITheme.Accent:new Color(33f/255f,54f/255f,92f/255f,.16f);
-            }
+            _roundLabel.fontSize=32;_roundLabel.color=Color.white;
+            UIBuild.Pin(_roundLabel.rectTransform,new Vector2(0,.5f),new Vector2(96,36),new Vector2(0,-9));
+            _roundLabel.rectTransform.pivot=new Vector2(0,.5f);_roundLabel.alignment=TextAlignmentOptions.Center;
+            UIBuild.Pin(_root.Find("RoundBlock/StageRoundRule").GetComponent<RectTransform>(),new Vector2(0,.5f),new Vector2(1,50),new Vector2(96,0));
+            var cap=_root.Find("RoundBlock/StageRoundCaption").GetComponent<TMP_Text>();cap.gameObject.SetActive(true);
+            UIBuild.Pin(cap.rectTransform,new Vector2(0,.5f),new Vector2(96,14),new Vector2(0,17));cap.rectTransform.pivot=new Vector2(0,.5f);
+            _themeLabel.fontSize=18;_themeLabel.color=Color.white;_themeLabel.overflowMode=TextOverflowModes.Overflow;_themeLabel.textWrappingMode=TextWrappingModes.NoWrap;_themeLabel.enabled=true;
+            UIBuild.Pin(_themeLabel.rectTransform,new Vector2(0,.5f),new Vector2(280,26),new Vector2(110,15));_themeLabel.rectTransform.pivot=new Vector2(0,.5f);
             var preview=_root.Find("StagePreview");
-            var caption=preview.Find("PreviewCaption").GetComponent<TMP_Text>();caption.fontSize=12;
+            var caption=preview.Find("PreviewCaption").GetComponent<TMP_Text>();caption.fontSize=11;caption.color=new Color(.91f,.83f,.60f);
+            UIBuild.Pin(caption.rectTransform,new Vector2(0,.5f),new Vector2(32,24),Vector2.zero);caption.rectTransform.pivot=new Vector2(0,.5f);
             var previewSlots=preview.Find("PreviewSlots").GetComponent<RectTransform>();
-            previewSlots.anchoredPosition=new Vector2(48,0);
+            UIBuild.Pin(previewSlots,new Vector2(0,.5f),new Vector2(240,24),new Vector2(36,0));previewSlots.pivot=new Vector2(0,.5f);
             for(int i=0;i<_slots.Count;i++)_slots[i].ApplyStageLayout(i);
             var nav=_root.Find("Navigation");
-            string[] names={"SpeedButton","BattlePauseButton","CodexButton","SettingsButton"};
-            float[] xs={0,58,116,174};
+            var glass=nav.Find("StageNavigationGlass").GetComponent<Image>();glass.gameObject.SetActive(true);
+            UIBuild.Stretch(glass.rectTransform);
+            glass.sprite=UIShapes.StageGlassRect(Mathf.RoundToInt(navWidth),64,14,new Color(34f/255,60f/255,98f/255,.66f),new Color(20f/255,38f/255,64f/255,.74f),rim:new Color(1,1,1,.14f),rimWidth:1,reference:UIShapes.StageSky);
+            var names=NavigationNames;
+            var xs=NavigationX;
             for(int i=0;i<names.Length;i++)
             {
-                var rect=nav.Find(names[i]).GetComponent<RectTransform>();
-                UIBuild.Pin(rect,new Vector2(0,.5f),new Vector2(40,40),new Vector2(xs[i],0));rect.pivot=new Vector2(0,.5f);
+                var button=nav.Find(names[i]).GetComponent<Button>();button.gameObject.SetActive(true);
+                var rect=button.GetComponent<RectTransform>();
+                UIBuild.Pin(rect,new Vector2(0,.5f),new Vector2(52,52),new Vector2(xs[i]+(showAuto?58:0),0));rect.pivot=new Vector2(0,.5f);
+                bool active=i==2&&_meterVisible||i==0&&BattleHud.CurrentSpeedMultiplier!=1||i==1&&_paused;
+                button.image.sprite=UIShapes.StageGlassRect(52,52,10,active?new Color(.953f,.851f,.561f,.22f):new Color(1,1,1,.08f),active?new Color(.953f,.851f,.561f,.22f):new Color(1,1,1,.08f),rim:active?new Color(.953f,.851f,.561f,.9f):Color.clear,rimWidth:1.5f,reference:UIShapes.StageNavigation);
+                button.image.color=Color.white;
+                var icon=button.transform.Find("Icon").GetComponent<Image>();icon.color=active?new Color(.953f,.851f,.561f):Color.white;
             }
             nav.Find("SpeedButton/Icon").GetComponent<Image>().enabled=false;
-            UIBuild.Stretch(_speedLabel.rectTransform);_speedLabel.fontSize=20;
-            nav.Find("NavigationRule").GetComponent<Image>().enabled=false;
-            foreach(var text in _root.GetComponentsInChildren<TMP_Text>(true))text.enableAutoSizing=false;
+            UIBuild.Stretch(_speedLabel.rectTransform);_speedLabel.fontSize=20;_speedLabel.color=Color.white;
+            var rule=nav.Find("NavigationRule").GetComponent<Image>();rule.enabled=true;
+            UIBuild.Pin(rule.rectTransform,new Vector2(0,.5f),new Vector2(1,34),new Vector2(showAuto?191:133,0));rule.color=new Color(1,1,1,.2f);
+            if(showAuto)
+            {
+                var autoRect=_autoBattle.GetComponent<RectTransform>();
+                UIBuild.Pin(autoRect,new Vector2(0,.5f),new Vector2(52,52),new Vector2(6,0));autoRect.pivot=new Vector2(0,.5f);
+            }
+            foreach(var text in _layoutTexts)text.enableAutoSizing=false;
         }
+
+        public void SetMeterVisible(bool visible) { _meterVisible=visible; }
+
 
         public void SetPaused(bool paused)
         {
@@ -231,19 +283,20 @@ namespace Managers.UI.HUD
             if (round == null) return;
             ApplyStageLayout(round);
 
-            _roundLabel.text = $"{round.Round}-{round.StageInRound}";
-            _themeLabel.text = string.IsNullOrEmpty(round.CurrentThemeName)
-                ? $"STAGE {round.Stage}"
-                : round.CurrentThemeName;
+            var roundState=(round.Round,round.StageInRound);
+            if(_roundState!=roundState) { _roundState=roundState; _roundLabel.text=$"{round.Round}-{round.StageInRound}"; }
+            var themeState=(round.Stage,round.CurrentThemeName);
+            if(_themeState!=themeState) {
+                _themeState=themeState;
+                _themeLabel.text=string.IsNullOrEmpty(round.CurrentThemeName)?$"STAGE {round.Stage}":round.CurrentThemeName;
+            }
 
             // 전투 제한은 없으며 비활성 타이머에는 진행 문양을 표시한다.
             _timerRing.fillAmount = game.PhaseProgressRatio;
 
             int remaining = game.PhaseRemainingSeconds;
             _crestIcon.enabled = remaining <= 0;
-            _timerLabel.text = remaining > 0
-                ? remaining.ToString()
-                : "";
+            if(_remainingState!=remaining) { _remainingState=remaining; _timerLabel.text=remaining>0?remaining.ToString():""; }
 
             // 헤더 크롬은 남은 시간과 관계없이 같은 군청색을 유지한다.
             _timerRing.color = UITheme.Accent;
@@ -257,12 +310,13 @@ namespace Managers.UI.HUD
 
         private void RefreshPreview(RoundManager round)
         {
-            List<StageKind> kinds = round.GetUpcomingStageKinds(PreviewSlots);
-            for (int i = 0; i < _slots.Count; i++)
+            bool stage=VisualModeState.Current==VisualMode.Stage;
+            int start=stage?round.Stage-round.StageInRound+1:round.Stage;
+            int count=stage?ProgressionLayout.SlotsInTheme(round.Round):round.GetUpcomingStageKinds(PreviewSlots).Count;
+            for(int i=0;i<_slots.Count;i++)
             {
-                // 첫 칸이 현재 스테이지다.
-                _slots[i].SetVisible(i < kinds.Count);
-                if (i < kinds.Count) _slots[i].Set(kinds[i], round.Stage+i, i);
+                _slots[i].SetVisible(i<count);
+                if(i<count)_slots[i].Set(round.GetStageKind(start+i),start+i,start+i-round.Stage);
             }
         }
 
@@ -278,14 +332,15 @@ namespace Managers.UI.HUD
         private sealed class Slot
         {
             private readonly Image _fill;
+            private bool _isCurrent;
             private readonly Image _currentMark;
             private readonly Image _glyph;
             private string _kindName = "전투", _forecast = "", _detail = "";
             public void ApplyStageLayout(int index)
             {
-                UIBuild.Pin(_fill.rectTransform,new Vector2(0,.5f),new Vector2(30,30),new Vector2(index*36,0));
+                UIBuild.Pin(_fill.rectTransform,new Vector2(0,.5f),Vector2.one*(_isCurrent?24:20),new Vector2(index*24,0));
                 _fill.rectTransform.pivot=new Vector2(0,.5f);
-                UIBuild.Stretch(_glyph.rectTransform,7.5f,7.5f);
+                UIBuild.Stretch(_glyph.rectTransform,4.5f,4.5f);
             }
 
             public Slot(Transform parent, int index)
@@ -314,7 +369,7 @@ namespace Managers.UI.HUD
 
             public void Set(StageKind kind, int stage, int distance)
             {
-                bool isCurrent=distance==0;
+                bool isCurrent=distance==0;_isCurrent=isCurrent;
                 _kindName = kind switch { StageKind.Boss => "보스", StageKind.MidBoss => "중간 보스",
                     StageKind.Elite => "정예", StageKind.Event => "사건", StageKind.Rest => "무료 휴식", _ => "전투" };
                 _forecast=$"{ProgressionLayout.Label(stage)} · {_kindName}";
@@ -326,7 +381,18 @@ namespace Managers.UI.HUD
                     StageKind.Event => UIIcon.Event, StageKind.Rest => UIIcon.Supply, _ => UIIcon.Battle });
                 _glyph.color = isCurrent ? UITheme.TextPrimary : UITheme.TextSecondary;
                 _fill.color = isCurrent ? Color.white : new Color(1f, 1f, 1f, 0.58f);
-                _currentMark.enabled = isCurrent;
+                _currentMark.enabled = isCurrent && VisualModeState.Current!=VisualMode.Stage;
+                if(VisualModeState.Current==VisualMode.Stage)
+                {
+                    Color gold=new(.953f,.851f,.561f);
+                    _fill.sprite=UIShapes.GradientRect(isCurrent?24:20,isCurrent?24:20,isCurrent?12:10,
+                        isCurrent?new Color(gold.r,gold.g,gold.b,.24f):new Color(1,1,1,.08f),
+                        isCurrent?new Color(gold.r,gold.g,gold.b,.24f):new Color(1,1,1,.08f),
+                        rim:isCurrent?gold:new Color(1,1,1,.18f),rimWidth:isCurrent?1.5f:1);
+                    _fill.type=Image.Type.Simple;_fill.color=distance<0?new Color(1,1,1,.38f):Color.white;
+                    _fill.rectTransform.sizeDelta=Vector2.one*(isCurrent?24:20);
+                    _glyph.color=kind==StageKind.Boss?gold:kind==StageKind.Elite?new Color(1,.7f,.74f):Color.white;
+                }
             }
 
 

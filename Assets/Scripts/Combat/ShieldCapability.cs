@@ -11,7 +11,7 @@ namespace Combat
         public static int StrongestBaseAmount(Unit holder)
             => holder == null ? 0 : holder.ActivePassiveCodesResolved().Cast<Code>()
                 .Concat(new Code[] { holder.ActiveNormalCode, holder.ActiveUltimateCode, holder.ActiveSpecialCode })
-                .Where(code => code != null).Select(code => code.BaseShieldAmount).DefaultIfEmpty(0).Max();
+                .Where(code => code != null).Select(code => code.BaseShieldAmount).Append(holder.StrongestCommandShieldAmount).Max();
 
         public static void GrantParty(Unit source, int amount)
         {

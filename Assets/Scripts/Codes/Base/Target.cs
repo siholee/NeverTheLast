@@ -126,7 +126,8 @@ public static class Target
     private static List<Unit> GetAvailableTargets(Unit caster, TargetFaction faction)
     {
         if (caster == null) return new List<Unit>();
-        GridManager gridManager = GameObject.FindAnyObjectByType<GridManager>();
+        GridManager gridManager = GridManager.Instance;
+        if (gridManager == null) gridManager = GameObject.FindAnyObjectByType<GridManager>();
         if (gridManager == null)
         {
             Debug.LogError("GridManager not found!");
@@ -197,7 +198,8 @@ public static class Target
     /// </summary>
     public static List<Unit> GetNearestSingleEnemy(Unit caster)
     {
-        GridManager gridManager = GameObject.FindAnyObjectByType<GridManager>();
+        GridManager gridManager = GridManager.Instance;
+        if (gridManager == null) gridManager = GameObject.FindAnyObjectByType<GridManager>();
         if (gridManager == null) return new List<Unit>();
         
         List<Unit> nearestEnemies = gridManager.TargetNearestEnemy(caster);

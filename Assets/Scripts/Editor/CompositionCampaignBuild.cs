@@ -13,6 +13,8 @@ namespace Tools.Editor
     {
         public static void BuildIntentStudy()
             => BuildAt(Environment.GetEnvironmentVariable("NTL_PARTY_STUDY_BUILD") ?? throw new InvalidOperationException("측정 빌드 경로가 없습니다."), false, "NeverTheLast Party Study 20261027");
+        public static void BuildRoleBalanceStudy()
+            => BuildAt(Environment.GetEnvironmentVariable("NTL_PARTY_STUDY_BUILD") ?? throw new InvalidOperationException("측정 빌드 경로가 없습니다."), false, "NeverTheLast Role Balance QA 20261120");
         public static void BuildBaselineStudy()
             => BuildAt(Environment.GetEnvironmentVariable("NTL_PARTY_STUDY_BUILD") ?? throw new InvalidOperationException("측정 빌드 경로가 없습니다."), false, "NeverTheLast Baseline Study 20261030");
         public static void BuildBaselineStudyScripts()

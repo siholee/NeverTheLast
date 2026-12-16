@@ -21,7 +21,6 @@ namespace Codes.Passive.Reward
         private readonly HashSet<string> _species = new();
         private readonly HashSet<DamageContext> _scorched = new();
         private readonly HashSet<Unit> _observed = new();
-        private readonly Dictionary<Unit, DamageContext> _fatal = new();
         private int Id => RewardId;
         private bool Working => HolderWorking && !Caster.IsDying && Caster.HpCurr > 0;
         public string AuraFamily => "summon_protection";
@@ -47,13 +46,13 @@ namespace Codes.Passive.Reward
 
         protected override void OnCast()
         {
-            _cleanse.Reset(); _species.Clear(); _scorched.Clear(); _fatal.Clear(); _observed.Clear();
+            _cleanse.Reset(); _species.Clear(); _scorched.Clear(); _observed.Clear();
             AddStatus(Caster, new HolderEffect(this), category: StatusCategory.Neutral);
             Summons.AnySummonCreated += Created;
             Unit.AnyUnitDied += Died;
             Unit.AnyUltimateCast += Ultimate;
             Unit.AnyHealed += Healed;
-            Unit.AnyDamageDealt += Damaged;
+            if (Id == 911) Toughness.LifeEnded += LifeEnded;
             Unit.AnyNegativeStatusGranted += Debuffed;
             ActionScheduler.AnyActionFinished += Finished;
             // 고유 특성이 먼저 만드는 개전 소환도 같은 전투의 생성 1회로 센다.
@@ -63,9 +62,9 @@ namespace Codes.Passive.Reward
         protected override void OnStop()
         {
             Summons.AnySummonCreated -= Created; Unit.AnyUnitDied -= Died;
-            Unit.AnyUltimateCast -= Ultimate; Unit.AnyHealed -= Healed; Unit.AnyDamageDealt -= Damaged;
+            Unit.AnyUltimateCast -= Ultimate; Unit.AnyHealed -= Healed; Toughness.LifeEnded -= LifeEnded;
             Unit.AnyNegativeStatusGranted -= Debuffed; ActionScheduler.AnyActionFinished -= Finished;
-            _fatal.Clear(); _species.Clear(); _observed.Clear(); _scorched.Clear(); _cleanse.Reset();
+            _species.Clear(); _observed.Clear(); _scorched.Clear(); _cleanse.Reset();
         }
         private void Created(Unit owner, Unit summon, SummonSource source, object tag)
         {
@@ -99,17 +98,16 @@ namespace Codes.Passive.Reward
             if (Working && dead != null)
             {
                 if (Id == 829 && dead.IsSummon && dead.SummonOwner == Caster) GainIdea(Caster, 1);
-                if (Id == 911 && dead.IsEnemy != Caster.IsEnemy && !dead.IsSummon && attacker == Caster &&
-                    _fatal.TryGetValue(dead, out var hit) && hit.HasTag(DamageTag.SummonAttack)) GainIdea(Caster, 3);
             }
-            _fatal.Remove(dead);
             RefreshSummons();
             if (Working) Caster.RefreshAttributes();
         }
-        private void Damaged(DamageResolvedContext hit)
+        private void LifeEnded(CombatDefeatContext defeat)
         {
-            if (Id == 911 && Working && hit?.Target != null && hit.Attacker == Caster && hit.Target.HpCurr <= 0 &&
-                !hit.DamageContext.IsSharedDamage && hit.DamageContext.HasTag(DamageTag.SummonAttack)) _fatal[hit.Target] = hit.DamageContext;
+            var hit = defeat.DmgCtx;
+            if (Working && defeat.Grantee == Caster && !defeat.Grantor.IsSummon && defeat.Grantor.IsEnemy != Caster.IsEnemy &&
+                hit != null && hit.ResolvedDamage > 0 && !hit.IsSharedDamage && hit.HasTag(DamageTag.SummonAttack))
+                GainIdea(Caster, 3);
         }
         private void Ultimate(Unit actor)
         {
@@ -132,7 +130,7 @@ namespace Codes.Passive.Reward
         }
         private void Finished(Unit actor, ActionScheduler.ActionKind kind)
         {
-            _scorched.Clear(); _fatal.Clear();
+            _scorched.Clear();
             if (Working && Id == 748) Caster.RefreshAttributes();
         }
         private sealed class IdeaMark : BaseEffect

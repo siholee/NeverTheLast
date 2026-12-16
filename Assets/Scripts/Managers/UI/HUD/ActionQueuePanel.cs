@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
 using Combat;
@@ -14,7 +14,7 @@ using Managers.Stage;
 namespace Managers.UI.HUD
 {
     /// <summary>
-    /// 좌측 행동서열. 발동 공지를 별도 배너로 겹치지 않고 같은 레일의 확장 슬롯으로 끼워 넣는다.
+    /// 중앙 상단 가로 행동서열(Stage)과 카드 모드 서열. 발동 공지를 별도 배너로 겹치지 않고 같은 레일의 확장 슬롯으로 끼워 넣는다.
     /// 예약·행동치 변동·사망으로 순서가 바뀌면 슬롯의 정체성을 유지한 채 새 자리까지 보간한다.
     /// </summary>
     public sealed class ActionQueuePanel
@@ -33,17 +33,9 @@ namespace Managers.UI.HUD
         private readonly List<Slot> _slots = new();
         private readonly List<InsertedSlot> _announcements = new();
         private readonly Dictionary<Unit, AdjustmentCue> _adjustments = new();
+        private readonly List<Unit> _expiredAdjustments = new();
         private bool _wasInBattle;
         private float _panelHeight;
-        private readonly List<StageSlot> _stageSlots = new();
-        private readonly List<StageAction> _stageActions = new();
-        private bool _stageLayout;
-        private Sprite _cardPanelSprite;
-        private Color _cardPanelColor;
-        private sealed class StageAction
-        {
-            public Unit Unit; public int Id=-1; public ActionScheduler.ActionKind Kind; public string Label, KindLabel;
-        }
 
         public ActionQueuePanel(Transform parent)
         {
@@ -74,7 +66,7 @@ namespace Managers.UI.HUD
                 new Vector2(48f, -HeaderHeight - 4f));
             _rail.raycastTarget = false;
 
-            for (int i = 0; i < MaxSlots; i++) _slots.Add(new Slot(_panel.transform));
+            for (int i = 0; i < MaxSlots + 1; i++) _slots.Add(new Slot(_panel.transform));
             ActionAnnouncer.Announced += OnAnnounced;
             ActionScheduler.AnyActionStarted += OnActionStarted;
             ActionScheduler.AnyActionFinished += OnActionFinished;
@@ -99,34 +91,31 @@ namespace Managers.UI.HUD
             if (!inBattle)
             {
                 if (_wasInBattle) ClearAnnouncements();
-                _stageActions.Clear();foreach(var slot in _stageSlots)slot.Hide();
+
                 _wasInBattle = false;
                 return;
             }
 
             _wasInBattle = true;
             bool stage=VisualModeState.Current==VisualMode.Stage;
-            if(stage!=_stageLayout)
-            {
-                if(stage)
-                {
-                    _cardPanelSprite=_panel.sprite;_cardPanelColor=_panel.color;ClearAnnouncements();
-                    if(_stageSlots.Count==0)for(int i=0;i<7;i++)_stageSlots.Add(new StageSlot(_panel.transform));
-                }
-                else
-                {
-                    _panel.sprite=_cardPanelSprite;_panel.color=_cardPanelColor;
-                    _panel.rectTransform.localScale=Vector3.one;
-                    UIBuild.Pin(_panel.rectTransform,new Vector2(0,1),new Vector2(PanelWidth,_panelHeight),new Vector2(UITheme.ScreenEdgeInset,-UITheme.BelowTopBar));
-                    foreach(var slot in _stageSlots)slot.Hide();_stageActions.Clear();
-                    var caption=_panel.transform.Find("Caption").GetComponent<TMP_Text>();caption.fontSize=16;
-                    caption.color=UITheme.TextSecondary;caption.alignment=TextAlignmentOptions.MidlineLeft;caption.enableAutoSizing=true;
-                    UIBuild.Pin(caption.rectTransform,new Vector2(0,1),new Vector2(100,28),new Vector2(14,-9));
-                }
-                _stageLayout=stage;
-            }
+            UIShapes.StageGlassMode(_panel,stage);
+
             _rail.enabled=!stage;
-            if(stage){TickStage(game.ActionScheduler);return;}
+            float scale=stage?StageBattleHud.UiScale(_panel.rectTransform):1f;
+            _panel.rectTransform.localScale=Vector3.one*scale;
+            if(stage)
+            {
+                UIBuild.Pin(_panel.rectTransform,new Vector2(.5f,1),new Vector2(600,96),new Vector2(0,-16*scale));
+                _panel.rectTransform.pivot=new Vector2(.5f,1);
+            }
+            else UIBuild.Pin(_panel.rectTransform,new Vector2(0,1),new Vector2(PanelWidth,_panelHeight),new Vector2(UITheme.ScreenEdgeInset,-UITheme.BelowTopBar));
+            if(stage)
+            {
+                _panel.sprite=UIShapes.RoundedRect(12,Color.white,new Color(1,1,1,.14f),1);
+                _panel.color=StageBattleHud.Glass;
+                _panel.transform.Find("Caption").gameObject.SetActive(false);_panel.transform.Find("Hint").gameObject.SetActive(false);
+            }
+            else {_panel.transform.Find("Caption").gameObject.SetActive(true);_panel.transform.Find("Hint").gameObject.SetActive(true);}
             TickAnnouncements();
             PruneAdjustmentCues();
 
@@ -135,20 +124,34 @@ namespace Managers.UI.HUD
             int orderCount = 0;
             if (scheduler != null)
             {
-                IReadOnlyList<ActionScheduler.Reservation> order = scheduler.ForecastOrderCached(MaxSlots);
+                IReadOnlyList<ActionScheduler.Reservation> order = scheduler.ForecastOrderCached(stage ? Mathf.Max(0, 7-_announcements.Count) : MaxSlots);
+                _currentSummonExtra=stage&&_announcements.Count==0&&order.Count>0&&order[0].Unit.IsSummon?50f:0f;
                 orderCount = order.Count;
+                System.Array.Clear(_summonColumnOffsets,0,_summonColumnOffsets.Length);
+                _summonColumnsExtra=0;
+                for(int qi=0;qi<order.Count;qi++)
+                {
+                    _summonColumnOffsets[qi]=_summonColumnsExtra;
+                    if(order[qi].Unit.IsSummon && !(qi==0 && _announcements.Count==0))_summonColumnsExtra+=43;
+                }
                 for (int i = 0; i < order.Count; i++)
                 {
                     ActionScheduler.Reservation reservation = order[i];
-                    Slot slot = _slots.FirstOrDefault(item => !item.Claimed && item.Key == reservation.StableKey)
-                                ?? _slots.FirstOrDefault(item => !item.Claimed && !item.Active)
-                                ?? _slots.First(item => !item.Claimed);
+                    Slot slot = null, inactive = null, unclaimed = null;
+                    foreach(var candidate in _slots)
+                    {
+                        if(candidate.Claimed)continue;
+                        unclaimed ??= candidate;
+                        if(!candidate.Active)inactive ??= candidate;
+                        if(candidate.Key==reservation.StableKey) { slot=candidate; break; }
+                    }
+                    slot ??= inactive ?? unclaimed;
                     AdjustmentCue cue = reservation.Unit != null &&
                                         _adjustments.TryGetValue(reservation.Unit, out AdjustmentCue value)
                         ? value
                         : default;
                     slot.Bind(reservation, i + _announcements.Count,
-                        i == 0 && _announcements.Count == 0, cue);
+                        i == 0 && _announcements.Count == 0, cue, _announcements.Count);
                 }
             }
 
@@ -158,11 +161,15 @@ namespace Managers.UI.HUD
                 slot.Tick();
             }
 
+            _panel.gameObject.SetActive(orderCount + _announcements.Count > 0);
+
+            if (stage)
+                _panel.rectTransform.sizeDelta = new Vector2(36 + _announcements.Count * 196 + orderCount * 61+_currentSummonExtra+_summonColumnsExtra,108);
             // 실제로 보이는 슬롯 수만큼만 유리판과 레일을 열어, 적은 서열에서 큰 빈 판이 남지 않게 한다.
             int visibleRows = Mathf.Max(1, orderCount + _announcements.Count);
             float targetHeight = HeaderHeight + visibleRows * RowStep + 18f;
             _panelHeight = Damp(_panelHeight, targetHeight, 13f);
-            _panel.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _panelHeight);
+            if (!stage) _panel.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, _panelHeight);
             _rail.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
                 Mathf.Max(30f, _panelHeight - HeaderHeight - 30f));
         }
@@ -170,12 +177,7 @@ namespace Managers.UI.HUD
         private void OnAnnounced(ActionAnnouncement announcement)
         {
             if (announcement.Unit == null) return;
-            if(VisualModeState.Current==VisualMode.Stage)
-            {
-                if(announcement.FollowsAction)
-                    _stageActions.Add(new StageAction{Unit=announcement.Unit,Label=announcement.ActionName,KindLabel=announcement.KindLabel});
-                return;
-            }
+            if (Horizontal && !announcement.FollowsAction) return;
             _announcements.Insert(0, new InsertedSlot(_panel.transform, announcement));
             while (_announcements.Count > MaxAnnouncements)
             {
@@ -190,20 +192,13 @@ namespace Managers.UI.HUD
         private void OnActionStarted(Unit unit, ActionScheduler.ActionKind kind, string label)
         {
             int id = GameManager.Instance.ActionScheduler.CurrentActionId;
-            if(VisualModeState.Current==VisualMode.Stage)
-            {
-                var action=_stageActions.LastOrDefault(a=>a.Unit==unit&&a.Id<0);
-                if(action==null){action=new StageAction{Unit=unit};_stageActions.Add(action);}
-                action.Id=id;action.Kind=kind;action.Label=label;action.KindLabel=StageKind(kind);
-                return;
-            }
             _announcements.FirstOrDefault(row => row.WaitingForAction && row.Unit == unit)?.BindAction(id);
         }
 
         private void OnActionFinished(Unit unit, ActionScheduler.ActionKind kind)
         {
             int id = GameManager.Instance.ActionScheduler.CurrentActionId;
-            _stageActions.RemoveAll(a=>a.Unit==unit&&a.Id==id);
+
             foreach (InsertedSlot row in _announcements)
                 if (row.Unit == unit && row.ActionId == id) row.FinishAction();
         }
@@ -217,9 +212,10 @@ namespace Managers.UI.HUD
         private void PruneAdjustmentCues()
         {
             float now = Time.unscaledTime;
-            foreach (Unit unit in _adjustments.Where(pair => pair.Key == null || pair.Value.Until <= now)
-                         .Select(pair => pair.Key).ToList())
-                _adjustments.Remove(unit);
+            _expiredAdjustments.Clear();
+            foreach(var pair in _adjustments)
+                if(pair.Key==null||pair.Value.Until<=now)_expiredAdjustments.Add(pair.Key);
+            foreach(var unit in _expiredAdjustments)_adjustments.Remove(unit);
         }
 
         private void TickAnnouncements()
@@ -241,109 +237,22 @@ namespace Managers.UI.HUD
             foreach (Slot slot in _slots) slot.Reset();
         }
 
-        private static string StageKind(ActionScheduler.ActionKind kind)=>kind switch
-        {
-            ActionScheduler.ActionKind.Ultimate=>"초월기",
-            ActionScheduler.ActionKind.Additional or ActionScheduler.ActionKind.PriorityAdditional=>"추가행동",
-            ActionScheduler.ActionKind.Coordinated=>"협동행동",ActionScheduler.ActionKind.Special=>"특수행동",_=>"일반행동"
-        };
-        private void TickStage(ActionScheduler scheduler)
-        {
-            _stageActions.RemoveAll(a=>a.Unit==null||a.Id<0&&scheduler?.PreviewUnit!=a.Unit);
-            StageAction current=_stageActions.LastOrDefault(a=>a.Unit==scheduler?.ActingUnit);
-            var order=scheduler?.ForecastOrderCached(7);
-            var bindings=new List<(Unit unit,StageAction action)>();
-            if(current!=null)bindings.Add((current.Unit,current));
-            if(order!=null)foreach(var reservation in order)
-            {
-                if(bindings.Count>=7)break;
-                if(current!=null&&reservation.IsQueued&&reservation.Unit==current.Unit&&reservation.Label==current.Label)continue;
-                bindings.Add((reservation.Unit,null));
-            }
-            float scale=StageBattleHud.UiScale(_panel.rectTransform);
-            int count=bindings.Count;
-            float height=52+(count>0?70:0)+Mathf.Max(0,count-1)*67;
-            UIBuild.Pin(_panel.rectTransform,new Vector2(0,1),new Vector2(94,height),new Vector2(24*scale,-100*scale));
-            _panel.rectTransform.localScale=Vector3.one*scale;
-            _panel.sprite=UIShapes.RoundedRect(14,Color.white);_panel.type=Image.Type.Sliced;_panel.color=StageBattleHud.Glass;
-            var caption=_panel.transform.Find("Caption").GetComponent<TMP_Text>();StageBattleHud.TextSize(caption,13);caption.color=StageBattleHud.Muted;
-            UIBuild.Pin(caption.rectTransform,new Vector2(.5f,1),new Vector2(82,15),new Vector2(0,-12));caption.alignment=TextAlignmentOptions.Center;
-            for(int i=0;i<_stageSlots.Count;i++)
-                if(i<count)_stageSlots[i].Bind(bindings[i].unit,bindings[i].action,i);else _stageSlots[i].Hide();
-        }
-
-        // 표시 전용이다. AV·예약 순서·판정은 기존 ForecastOrderCached와 행동 이벤트가 소유한다.
-        private sealed class StageSlot
-        {
-            private readonly Image _face,_portrait,_side,_detail;
-            private readonly TMP_Text _name,_kind,_label,_summon;
-            private readonly StageUnitFocus _focus;
-            public StageSlot(Transform parent)
-            {
-                _face=UIBuild.Solid("OrderSlot",parent,Color.white);_face.preserveAspect=true;
-                _focus=StageUnitFocus.Attach(_face);
-                var crop=UIBuild.Solid("FaceCrop",_face.transform,Color.white);crop.sprite=UIShapes.RoundedRect(10,Color.white);crop.type=Image.Type.Sliced;
-                crop.gameObject.AddComponent<Mask>().showMaskGraphic=false;UIBuild.Stretch(crop.rectTransform,2,2);
-                _portrait=UIBuild.Solid("Portrait",crop.transform,Color.white);UIBuild.Stretch(_portrait.rectTransform);_portrait.raycastTarget=false;
-                _side=UIBuild.Solid("TeamLine",_face.transform,Color.white);_side.raycastTarget=false;
-                _detail=UIBuild.Solid("InsertedAction",_face.transform,Color.white);_detail.sprite=UIShapes.RoundedRect(14,Color.white);_detail.type=Image.Type.Sliced;_detail.raycastTarget=false;
-                _name=UIBuild.Text("Unit",_detail.transform,"",19,StageBattleHud.Ink);
-                _kind=UIBuild.Text("Kind",_detail.transform,"",11,Color.white);
-                _label=UIBuild.Text("Action",_detail.transform,"",14,StageBattleHud.Muted);
-                _summon=UIBuild.Text("SummonOwnerChip",_face.transform,"",11,StageBattleHud.Ink);
-                foreach(var text in new[]{_name,_kind,_label,_summon}){text.raycastTarget=false;text.enableAutoSizing=false;text.textWrappingMode=TextWrappingModes.NoWrap;text.overflowMode=TextOverflowModes.Overflow;}
-                _name.fontSize=19;_name.fontStyle=FontStyles.Bold;_kind.fontSize=11;_label.fontSize=14;_summon.fontSize=11;
-            }
-            public void Hide(){_focus.Bind(null);_face.gameObject.SetActive(false);}
-            public void Bind(Unit unit,StageAction action,int index)
-            {
-                if(unit==null){Hide();return;}
-                _face.gameObject.SetActive(true);_focus.Bind(unit);
-                bool summon=unit.IsSummon;
-                float size=index==0?70:58;
-                UIBuild.Pin(_face.rectTransform,new Vector2(.5f,1),new Vector2(size,size),new Vector2(0,-38-(index==0?0:79+(index-1)*67)));
-                _face.rectTransform.pivot=new Vector2(.5f,1);
-                _face.sprite=UIShapes.RoundedRect(index==0?12:10,new Color(22f/255f,34f/255f,60f/255f),Effects.Vfx.ElementPalette.ColorFor(unit.Element),index==0?2:0);
-                _face.type=Image.Type.Sliced;
-                _portrait.sprite=UIPortraitCrop.Face(SpriteResource.LoadPortrait(unit.PortraitPath));
-                UIBuild.Pin(_side.rectTransform,new Vector2(.5f,0),new Vector2(size-16,3),new Vector2(0,0));
-                _side.color=unit.IsEnemy?new Color(240f/255f,107f/255f,120f/255f):new Color(143f/255f,180f/255f,1);
-                _detail.gameObject.SetActive(action!=null);
-                if(action!=null)
-                {
-                    _detail.color=new Color(247f/255f,250f/255f,253f/255f,.95f);
-                    float width=Mathf.Clamp(Mathf.Max(_name.GetPreferredValues(unit.UnitName).x,_label.GetPreferredValues(action.Label??"").x+84)+40,200,440);
-                    UIBuild.Pin(_detail.rectTransform,new Vector2(0,1),new Vector2(width,62),new Vector2(82,-4));
-                    _name.text=unit.UnitName;_kind.text=action.KindLabel;_label.text=action.Label;
-                    UIBuild.Pin(_name.rectTransform,new Vector2(0,1),new Vector2(width-40,22),new Vector2(18,-8));
-                    UIBuild.Pin(_kind.rectTransform,new Vector2(0,1),new Vector2(66,20),new Vector2(18,-34));
-                    _kind.color=Effects.Vfx.ElementPalette.ColorFor(unit.Element);
-                    UIBuild.Pin(_label.rectTransform,new Vector2(0,1),new Vector2(width-114,20),new Vector2(92,-34));
-                    _name.ForceMeshUpdate();
-                }
-                _summon.gameObject.SetActive(summon);
-                if(summon)
-                {
-                    _face.rectTransform.sizeDelta=new Vector2(36,36);
-                    _face.rectTransform.anchoredPosition+=new Vector2(-18,0);
-                    _summon.text=unit.SummonOwner.UnitName+" · "+unit.UnitName;
-                    UIBuild.Pin(_summon.rectTransform,new Vector2(1,.5f),new Vector2(46,36),new Vector2(4,0));_summon.rectTransform.pivot=new Vector2(0,.5f);
-                    _summon.textWrappingMode=TextWrappingModes.Normal;
-                }
-            }
-        }
-
+        private static bool Horizontal => VisualModeState.Current == VisualMode.Stage;
+        private static float _currentSummonExtra;
+        private static readonly float[] _summonColumnOffsets=new float[8];
+        private static float _summonColumnsExtra;
+        private static float QueueX(int row, int expanded) => 18f + Mathf.Min(row, expanded) * 196f + Mathf.Max(0, row-expanded) * 61f+(row>expanded?_currentSummonExtra:0f)+_summonColumnOffsets[Mathf.Clamp(row-expanded,0,7)];
         private static float RowY(int index) => -HeaderHeight - 8f - index * RowStep;
 
         private static float Damp(float current, float target, float sharpness)
-            => Mathf.Lerp(current, target, 1f - Mathf.Exp(-sharpness * Time.unscaledDeltaTime));
+            => Mathf.Lerp(current, target, 1f - Mathf.Exp(-sharpness * Effects.Vfx.VfxTiming.ReadableDeltaTime));
 
         private static void FitOneLine(TextMeshProUGUI text, float minimum, float maximum)
         {
             text.enableAutoSizing = true;
             text.fontSizeMin = minimum;
             text.fontSizeMax = maximum;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Ellipsis;
         }
 
@@ -363,6 +272,7 @@ namespace Managers.UI.HUD
         /// <summary>실행 중 사건은 초상 슬롯이 가로로 열리며 내용을 보여 주고, 닫힐 때 아래 서열이 올라온다.</summary>
         private sealed class InsertedSlot
         {
+            private TextMeshProUGUI[] _detailTexts;
             private readonly StageUnitFocus _stageFocus;
             private const float OpenSeconds = 0.18f;
             private const float HoldSeconds = 2.8f;
@@ -391,7 +301,7 @@ namespace Managers.UI.HUD
             {
                 Unit = announcement.Unit;
                 _followsAction = announcement.FollowsAction;
-                Color team = UITheme.Accent;
+                Color team = announcement.IsEnemy ? new Color(.94f,.42f,.47f) : UITheme.Accent;
                 Color fill = UITheme.SurfaceRaised;
                 fill.a = 0.98f;
                 _frame = UIBuild.Panel("InsertedAction", parent, fill,
@@ -458,7 +368,7 @@ namespace Managers.UI.HUD
 
             public bool Tick(int index)
             {
-                if(Time.timeScale>0) _age += Time.unscaledDeltaTime * BattleHud.EffectSpeedMultiplier;
+                if(Time.timeScale>0) _age += Effects.Vfx.VfxTiming.ReadableDeltaTime * BattleHud.EffectSpeedMultiplier;
                 // 실행 시간으로 수명을 정한다. 선제 개입이 끝나도 부모 행동은 자기 종료를 기다린다.
                 if (WaitingForAction && _age > OpenSeconds &&
                     GameManager.Instance?.ActionScheduler?.PreviewUnit != Unit) FinishAction();
@@ -467,19 +377,33 @@ namespace Managers.UI.HUD
                 float total = OpenSeconds + HoldSeconds + CloseSeconds;
                 if (age >= total) return false;
 
-                _y = Damp(_y, RowY(index), 15f);
+                _y = RowY(index);
                 float open = age < OpenSeconds
                     ? Mathf.SmoothStep(0f, 1f, age / OpenSeconds)
                     : age < OpenSeconds + HoldSeconds
                         ? 1f
                         : 1f - Mathf.SmoothStep(0f, 1f, (age - OpenSeconds - HoldSeconds) / CloseSeconds);
-                // 완료 뒤에는 내용과 면을 함께 지운다. 글자만 먼저 사라진 큰 빈 판을 남기지 않는다.
-                bool closing = age >= OpenSeconds + HoldSeconds;
-                _frame.rectTransform.sizeDelta = new Vector2(closing ? ExpandedWidth : Mathf.Lerp(SlotSize, ExpandedWidth, open), ExpandedHeight);
-                _frame.rectTransform.anchoredPosition = new Vector2(18f, _y);
+                // 내용과 면을 같은 alpha로 열고 닫아, 전환 중에도 빈 확장 판이 남지 않게 한다.
+                _frame.rectTransform.sizeDelta = new Vector2(Horizontal ? 186f : ExpandedWidth, Horizontal ? 80f : ExpandedHeight);
+                _frame.rectTransform.anchoredPosition = Horizontal ? new Vector2(QueueX(index,index),-8f) : new Vector2(18f, _y);
+                if (Horizontal)
+                {
+                    var portraitRing=_frame.transform.Find("PortraitRing").GetComponent<RectTransform>();
+                    portraitRing.sizeDelta=new Vector2(62f,62f);
+                    var image=portraitRing.GetComponent<Image>();image.sprite=UIShapes.GradientRect(62,62,10,Color.clear,Color.clear,rim:new Color(.953f,.851f,.561f),rimWidth:1.5f);image.color=Color.white;
+                    _frame.sprite=UIShapes.RoundedRect(10,Color.clear);_frame.color=Color.white;
+                    _detailTexts ??= _details.GetComponentsInChildren<TextMeshProUGUI>(true);
+                    foreach (var text in _detailTexts)
+                    {
+                        text.color=text.name=="Kind"?new Color(.953f,.851f,.561f):Color.white;
+                        text.enableAutoSizing=true;text.fontSizeMin=11;text.fontSizeMax=14;
+                        text.rectTransform.anchorMin=text.rectTransform.anchorMax=text.rectTransform.pivot=new Vector2(0,1);
+                        text.rectTransform.sizeDelta=new Vector2(98,20);
+                        text.rectTransform.anchoredPosition=new Vector2(82,text.name=="Unit"?-3:text.name=="Kind"?-24:-44);
+                    }
+                }
                 _group.alpha = Mathf.Clamp01(open * 1.25f);
-                // 폭이 충분히 열린 뒤에만 세부 글자를 보여 중간 프레임에서도 서로 겹치지 않는다.
-                _details.alpha = closing ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.95f, 0.99f, open));
+                _details.alpha = 1f;
                 return true;
             }
 
@@ -499,11 +423,16 @@ namespace Managers.UI.HUD
             private readonly TextMeshProUGUI _queueMark;
             private readonly TextMeshProUGUI _adjustmentMark;
             private readonly TextMeshProUGUI _summonCaption;
+            private readonly TextMeshProUGUI _stageName;
+            private readonly Image _teamBand;
             private readonly CanvasGroup _group;
             private string _portraitPath;
-            private float _targetY;
+            private float _targetY, _targetX, _x;
             private float _y;
             private bool _summonChip;
+            private string _stageNameFitText;
+            private (bool,string,string)? _summonCaptionState;
+            private float _stageNameMinimumWidth;
 
             public string Key { get; private set; }
             public bool Active => _frame.gameObject.activeSelf;
@@ -543,7 +472,14 @@ namespace Managers.UI.HUD
                     UITheme.TextPrimary, TextAlignmentOptions.MidlineLeft);
                 UIBuild.Pin(_summonCaption.rectTransform, new Vector2(0, .5f), new Vector2(38, 40), new Vector2(43, 0));
                 _summonCaption.raycastTarget = false;
+                _summonCaption.enableAutoSizing = true;
+                _summonCaption.fontSizeMin = _summonCaption.fontSizeMax = 11;
+                _summonCaption.textWrappingMode = TextWrappingModes.NoWrap;
+                _summonCaption.overflowMode = TextOverflowModes.Overflow;
 
+                _stageName=UIBuild.Text("StageOrderName",_frame.transform,"",11,Color.white,TextAlignmentOptions.Center);
+                _stageName.gameObject.SetActive(false);
+                _teamBand=UIBuild.Solid("StageTeamBand",_ring.transform,Color.white);_teamBand.gameObject.SetActive(false);
                 _group = UIBuild.Group(_frame.gameObject);
                 _group.blocksRaycasts = false;
                 _frame.gameObject.SetActive(false);
@@ -552,7 +488,7 @@ namespace Managers.UI.HUD
 
             public void BeginLayout() => Claimed = false;
 
-            public void Bind(ActionScheduler.Reservation reservation, int row, bool current, AdjustmentCue cue)
+            public void Bind(ActionScheduler.Reservation reservation, int row, bool current, AdjustmentCue cue, int expanded)
             {
                 Unit unit = reservation.Unit;
                 _stageFocus.Bind(unit);
@@ -565,35 +501,74 @@ namespace Managers.UI.HUD
                 bool newlyBound = Key != reservation.StableKey || !Active;
                 Key = reservation.StableKey;
                 Claimed = true;
-                _targetY = RowY(row);
+                _targetY = Horizontal ? -8f : RowY(row);
+                _targetX = Horizontal ? QueueX(row, expanded) : 18f;
                 if (newlyBound)
                 {
-                    _y = _targetY - 20f;
+                    _y = _targetY - 20f; _x = _targetX;
                     _group.alpha = 0f;
                     _frame.gameObject.SetActive(true);
                 }
 
-                Color team = UITheme.Accent;
+                Color team = Horizontal ? (unit.IsEnemy ? new Color(224f/255,90f/255,104f/255) : new Color(40f/255,199f/255,174f/255)) : unit.IsEnemy ? new Color(.94f,.42f,.47f) : UITheme.Accent;
                 Color border = current || reservation.IsQueued ? team : UITheme.MetalSilver;
                 _frame.sprite = UIShapes.Surface(9, UITheme.SurfaceRaised, UIShapes.Corner.Diagonal,
                     border, current || reservation.IsQueued ? 1 : 0);
                 _ring.sprite = UIShapes.Surface(8, Color.clear, UIShapes.Corner.Diagonal, team, 1);
-                _frame.rectTransform.localScale = Vector3.one * (current ? 1.06f : 1f);
+                _frame.rectTransform.localScale = Vector3.one * (current ? (Horizontal ? 1.3f : 1.06f) : 1f);
                 bool summonChip = VisualModeState.Current == VisualMode.Stage && unit.IsSummon;
                 _summonChip = summonChip;
-                _frame.rectTransform.sizeDelta = summonChip ? new Vector2(80, 48) : new Vector2(SlotSize, SlotSize);
-                _summonCaption.text = summonChip ? unit.SummonOwner.UnitName + "\n" + unit.UnitName : "";
+                _frame.rectTransform.sizeDelta = summonChip ? (current?new Vector2(96,62):new Vector2(80,48)) : new Vector2(SlotSize, SlotSize);
+                _summonCaption.color=Horizontal?Color.white:UITheme.TextPrimary;
+                string summonName = unit.UnitName == "날개의 수호령" ? "수호령" : unit.UnitName;
+                var captionState=(summonChip,summonChip?unit.SummonOwner.UnitName:null,summonName);
+                if(_summonCaptionState!=captionState)
+                {
+                    _summonCaptionState=captionState;
+                    _summonCaption.text=summonChip?unit.SummonOwner.UnitName+"\n"+summonName:"";
+                }
+                if(summonChip)UIBuild.Pin(_summonCaption.rectTransform,new Vector2(0,.5f),new Vector2(36,40),new Vector2(current?70:54,0));
                 if (summonChip)
                 {
                     var ring = _ring.rectTransform;
                     ring.anchorMin = ring.anchorMax = ring.pivot = new Vector2(0, .5f);
-                    ring.sizeDelta = new Vector2(36, 36); ring.anchoredPosition = new Vector2(4, 0);
+                    ring.sizeDelta = current ? new Vector2(54,54) : new Vector2(36, 36); ring.anchoredPosition = new Vector2(4, 0);
                 }
                 else UIBuild.Stretch(_ring.rectTransform, 4, 4);
                 _queueMark.text = reservation.IsQueued ? QueueMark(reservation.Kind) : string.Empty;
-                _queueMark.color = team;
+                _queueMark.color = Horizontal?new Color(.953f,.851f,.561f):team;
                 _adjustmentMark.text = cue.Visible ? cue.Advanced ? "↑" : "↓" : string.Empty;
                 _adjustmentMark.color = UITheme.Accent;
+                if(Horizontal)
+                {
+                    _frame.sprite=UIShapes.RoundedRect(8,Color.clear);_frame.color=Color.white;
+                    _frame.rectTransform.localScale=Vector3.one;
+                    _frame.rectTransform.sizeDelta=summonChip?new Vector2(current?110:96,80):new Vector2(current?62:46,92);
+                    var rr=_ring.rectTransform;
+                    UIBuild.Pin(rr,new Vector2(0,1),new Vector2(current?62:46,current?62:46),new Vector2(0,-(current?0:16)));rr.pivot=new Vector2(0,1);
+                    _ring.sprite=UIShapes.GradientRect(current?62:46,current?62:46,8,Color.clear,Color.clear,rim:current?new Color(.953f,.851f,.561f):new Color(1,1,1,.22f),rimWidth:current?1.5f:1);_ring.type=Image.Type.Simple;_ring.color=Color.white;
+                    UIBuild.Stretch(_portrait.rectTransform,1.5f,1.5f);
+                    _stageName.gameObject.SetActive(!summonChip);_stageName.text=unit.UnitName;
+                    UIBuild.Pin(_stageName.rectTransform,new Vector2(0,0),new Vector2(current?60:46,24),new Vector2(0,4));_stageName.rectTransform.pivot=Vector2.zero;
+                    if(!current)
+                    {
+                        if(_stageNameFitText!=unit.UnitName)
+                        {
+                            _stageNameFitText=unit.UnitName;
+                            _stageName.enableAutoSizing=false;_stageName.fontSize=9;
+                            _stageName.textWrappingMode=TextWrappingModes.NoWrap;
+                            _stageNameMinimumWidth=_stageName.GetPreferredValues(unit.UnitName,float.PositiveInfinity,float.PositiveInfinity).x;
+                        }
+                        _stageName.enableAutoSizing=true;_stageName.fontSizeMin=9;_stageName.fontSizeMax=11;
+                        _stageName.textWrappingMode=_stageNameMinimumWidth>46?TextWrappingModes.Normal:TextWrappingModes.NoWrap;
+                        _stageName.alignment=_stageNameMinimumWidth>46?TextAlignmentOptions.Top:TextAlignmentOptions.Baseline;
+                        _stageName.overflowMode=TextOverflowModes.Overflow;
+                    }
+                    else {_stageName.alignment=TextAlignmentOptions.Baseline;_stageName.enableAutoSizing=false;_stageName.fontSize=11;_stageName.textWrappingMode=TextWrappingModes.NoWrap;}
+                    _teamBand.gameObject.SetActive(!current);_teamBand.color=team;
+                    UIBuild.Pin(_teamBand.rectTransform,new Vector2(.5f,0),new Vector2(46,3),Vector2.zero);
+                }
+                else {_stageName.gameObject.SetActive(false);_teamBand.gameObject.SetActive(false);}
                 LoadPortrait(unit);
             }
 
@@ -615,7 +590,8 @@ namespace Managers.UI.HUD
 
                 _y = Damp(_y, _targetY, 16f);
                 _group.alpha = Damp(_group.alpha, 1f, 18f);
-                _frame.rectTransform.anchoredPosition = new Vector2(_summonChip ? 36f : 18f, _y);
+                _x = Damp(_x, _targetX, 16f);
+                _frame.rectTransform.anchoredPosition = new Vector2(_x, _y);
             }
 
             public void Reset()

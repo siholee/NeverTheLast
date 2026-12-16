@@ -73,10 +73,14 @@ namespace Managers.UI.DevTools
                     RuiCheck("혼합 잔고 가용 소비 잔상", "기존 가용3~4만·예약6없음", availableEcho.enabled.ToString(), availableEcho.enabled && root.Find("TreasuryEcho4").GetComponent<Image>().enabled && !wrongEcho.enabled && availableEcho.color.b > availableEcho.color.r);
                     yield return CaptureStill("treasury_mixed_spend");
                     yield return WaitUnscaled(.40f);
+                    var shotPause=UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="BattlePauseButton");
+                    bool shotWasPaused=BattleHud.IsPaused;
+                    if(!shotWasPaused)shotPause.onClick.Invoke();
                     mixed.SpendOne(); yield return null;
                     var reservedEcho = root.Find("TreasuryEcho5").GetComponent<Image>();
                     RuiCheck("혼합 잔고 예약 발사 잔상 색", "기존 예약5·금색", reservedEcho.enabled.ToString(), reservedEcho.enabled && reservedEcho.color.r > reservedEcho.color.b);
                     yield return CaptureStill("treasury_mixed_shot");
+                    if(!shotWasPaused)shotPause.onClick.Invoke();
                 }
                 foreach (var text in root.GetComponentsInChildren<TextMeshProUGUI>())
                 {

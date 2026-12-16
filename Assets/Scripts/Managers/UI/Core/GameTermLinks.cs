@@ -15,12 +15,16 @@ namespace Managers.UI.Core
         private Camera _camera;
         private float _since;
         private bool _preferParentClick;
-        public static void Attach(TextMeshProUGUI text, bool preferParentClick = false)
+        private string _linkColor;
+        private bool _hideUnderline;
+        public static void Attach(TextMeshProUGUI text, bool preferParentClick = false, Color? linkColor = null, bool hideUnderline = false)
         {
             if (text == null) return;
             var links = text.GetComponent<GameTermLinks>() ?? text.gameObject.AddComponent<GameTermLinks>();
             links._text = text;
             links._preferParentClick |= preferParentClick;
+            links._hideUnderline |= hideUnderline;
+            if (linkColor.HasValue) links._linkColor = ColorUtility.ToHtmlStringRGB(linkColor.Value);
         }
         private void LateUpdate()
         {
@@ -28,6 +32,8 @@ namespace Managers.UI.Core
             if (_text.text != _rendered)
             {
                 _rendered = GameGuideCatalog.LinkTerms(_text.text);
+                if (_hideUnderline) _rendered = _rendered.Replace("<u>", "").Replace("</u>", "");
+                if (_linkColor != null) _rendered = _rendered.Replace("#21365C", "#" + _linkColor);
                 _text.text = _rendered;
                 bool links = _rendered.Contains("<link=");
                 if (links) _text.richText = true;

@@ -12,12 +12,12 @@ namespace Managers.UI.DevTools
     {
         // 해당 조합 직전에 존재했던 렌더러는 제외한다. 이전 잔광·상시 오라는 통과 근거가 아니다.
         // 같은 시각 두 렌더에서 수신자의 원화 영역만 비교하는 빈 효과 방지 검사다(미술 합격 아님).
-        private float VfxPixelCoverage(ISet<int> previousRenderers, IReadOnlyList<Unit> receivers, bool support=false, bool casterSignal=false)
+        private float VfxPixelCoverage(ISet<ulong> previousRenderers, IReadOnlyList<Unit> receivers, bool support=false, bool casterSignal=false)
         {
             Camera camera=Camera.main;
             if(camera==null)return 0;
             Renderer[] effects=FindObjectsByType<Renderer>(FindObjectsSortMode.None)
-                .Where(r=>r.enabled&&r.sortingLayerID==VfxSpace.SortingLayer(null)&&!previousRenderers.Contains(r.GetInstanceID())).ToArray();
+                .Where(r=>r.enabled&&r.sortingLayerID==VfxSpace.SortingLayer(null)&&!previousRenderers.Contains(EntityId.ToULong(r.GetEntityId()))).ToArray();
             if(effects.Length==0)return 0;
             Rect[] regions=receivers.Where(u=>u!=null).Select(u=>CardMotion.ViewOf(u))
                 .Where(view=>view!=null).Select(view=>
@@ -64,7 +64,7 @@ namespace Managers.UI.DevTools
                 RenderTexture.ReleaseTemporary(output);Destroy(read);
             }
         }
-        private IEnumerator VerifiedVfxSamples(string tag,ISet<int> previousRenderers,IReadOnlyList<Unit> receivers,bool support,Action<float> coverage,bool casterSignal=false)
+        private IEnumerator VerifiedVfxSamples(string tag,ISet<ulong> previousRenderers,IReadOnlyList<Unit> receivers,bool support,Action<float> coverage,bool casterSignal=false)
         {
             float last=0f;
             foreach(float at in new[]{.03f,.06f,.10f,.18f,.30f,.45f,.70f,1.05f})

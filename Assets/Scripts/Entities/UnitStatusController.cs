@@ -1,4 +1,5 @@
-﻿using System;
+using Helpers;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using BaseClasses;
@@ -59,6 +60,36 @@ namespace Entities
             }
         }
 
+        public float SumActionAttackBonus(Unit unit)
+        {
+            float bonus = 0f;
+            for (int i = 0; i < _statuses.Count; i++)
+            {
+                var effects = _statuses[i].Effects;
+                for (int j = 0; j < effects.Count; j++)
+                {
+                    if (effects[j].EffectObject != null)
+                        bonus += effects[j].EffectObject.ActionAttackBonus(unit);
+                }
+            }
+            return bonus;
+        }
+
+        public int SumTargetPriorityModifier(Unit unit)
+        {
+            int modifier = 0;
+            for (int i = 0; i < _statuses.Count; i++)
+            {
+                var effects = _statuses[i].Effects;
+                for (int j = 0; j < effects.Count; j++)
+                {
+                    if (effects[j].EffectObject != null)
+                        modifier = checked(modifier + effects[j].EffectObject.TargetPriorityAdditiveModifier(unit));
+                }
+            }
+            return modifier;
+        }
+
         private void BeginBatch() => _batchDepth++;
 
         private void EndBatch()
@@ -96,6 +127,7 @@ namespace Entities
         {
             if (status == null) return;
             status.ApplicationSucceeded = false;
+            if (_owner.IsLegionCommander && !status.IsBattleRule) return;
             if (_clearing) return;
             status.Owner = _owner;
             PrepareEffects(status);
@@ -107,14 +139,14 @@ namespace Entities
             if (hostile && harmful && !status.SkipEffectHitRoll &&
                 !Combat.DamageMitigation.RollEffectHit(status.Caster, _owner))
             {
-                Debug.Log($"[효과 저항] {_owner.UnitName}이(가) '{status.StatusName}'을(를) 저항했습니다.");
+                DevLog.Log($"[효과 저항] {BaseClasses.KoreanParticle.With(_owner.UnitName, "이", "가")} {BaseClasses.KoreanParticle.With($"'{status.StatusName}'", "을", "를")} 저항했습니다.");
                 Effects.CombatFeedback.PlayEffectResisted(_owner);
                 return;
             }
             if (hostile && harmful && !status.SkipStatusResistanceRoll &&
                 _owner.ResistsNegativeStatus(status))
             {
-                Debug.Log($"[상태 저항] {_owner.UnitName}이(가) '{status.StatusName}' 상태를 저항했습니다.");
+                DevLog.Log($"[상태 저항] {BaseClasses.KoreanParticle.With(_owner.UnitName, "이", "가")} '{status.StatusName}' 상태를 저항했습니다.");
                 Effects.CombatFeedback.PlayEffectResisted(_owner);
                 return;
             }
@@ -151,7 +183,7 @@ namespace Entities
                 case BaseEnums.StatusStackPolicy.Stack:
                     // 중첩 허용 - 그대로 추가
                     AddInternal(status);
-                    Debug.Log($"[Status-Stack] {_owner.UnitName}에게 {status.StatusName} 추가 (중첩, 총 {_statuses.Count}개)");
+                    DevLog.Log($"[Status-Stack] {_owner.UnitName}에게 {status.StatusName} 추가 (중첩, 총 {_statuses.Count}개)");
                     break;
 
                 case BaseEnums.StatusStackPolicy.ExtendDuration:
@@ -167,12 +199,12 @@ namespace Entities
                         {
                             _notifyNegative?.Invoke(status.Caster, existing);
                         }
-                        Debug.Log($"[Status-Extend] {_owner.UnitName}의 {status.StatusName} 지속 연장: {oldRemaining}턴 → {existing.RemainingTurns}턴");
+                        DevLog.Log($"[Status-Extend] {_owner.UnitName}의 {status.StatusName} 지속 연장: {oldRemaining}턴 → {existing.RemainingTurns}턴");
                     }
                     else
                     {
                         AddInternal(status);
-                        Debug.Log($"[Status-Extend] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
+                        DevLog.Log($"[Status-Extend] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
                     }
                     break;
 
@@ -192,17 +224,17 @@ namespace Entities
                         {
                             RemoveAt(_statuses.IndexOf(existingStrong));
                             AddInternal(status);
-                            Debug.Log($"[Status-Replace] {_owner.UnitName}의 {status.StatusName} 교체 (계수: {existingAvgCoeff:F1} → {newAvgCoeff:F1})");
+                            DevLog.Log($"[Status-Replace] {_owner.UnitName}의 {status.StatusName} 교체 (계수: {existingAvgCoeff:F1} → {newAvgCoeff:F1})");
                         }
                         else
                         {
-                            Debug.Log($"[Status-Replace] {_owner.UnitName}의 기존 {status.StatusName}이 더 강함 - 무시");
+                            DevLog.Log($"[Status-Replace] {_owner.UnitName}의 기존 {status.StatusName}이 더 강함 - 무시");
                         }
                     }
                     else
                     {
                         AddInternal(status);
-                        Debug.Log($"[Status-Replace] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
+                        DevLog.Log($"[Status-Replace] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
                     }
                     break;
 
@@ -220,12 +252,12 @@ namespace Entities
                     // 중복 무시 - 기존 것 있으면 추가 안 함
                     if (_statuses.Any(s => s.Key == status.Key))
                     {
-                        Debug.Log($"[Status-Ignore] {_owner.UnitName}에게 이미 {status.StatusName} 존재 - 무시");
+                        DevLog.Log($"[Status-Ignore] {_owner.UnitName}에게 이미 {status.StatusName} 존재 - 무시");
                     }
                     else
                     {
                         AddInternal(status);
-                        Debug.Log($"[Status-Ignore] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
+                        DevLog.Log($"[Status-Ignore] {_owner.UnitName}에게 {status.StatusName} 최초 적용");
                     }
                     break;
             }
@@ -273,18 +305,19 @@ namespace Entities
             StatusAffectedVfx.Play(_owner, status);
         }
 
-        private void RemoveAt(int index)
+        private void RemoveAt(int index, bool battleRuleCleanup = false)
         {
             if (index >= 0 && index < _statuses.Count)
             {
                 var status = _statuses[index];
-                status.OnRemove();
+                if (status.IsBattleRule && !battleRuleCleanup) return;
                 _statuses.RemoveAt(index);
                 _pendingChanges.Add((status, false));
+                status.OnRemove();
                 // 스탯 질의 훅 해제 반영
                 _onChanged?.Invoke();
 
-                Debug.Log($"[Status] {_owner.UnitName}의 {status.StatusName} 제거 (남은 상태: {_statuses.Count}개)");
+                DevLog.Log($"[Status] {_owner.UnitName}의 {status.StatusName} 제거 (남은 상태: {_statuses.Count}개)");
             }
         }
 
@@ -321,13 +354,27 @@ namespace Entities
             BeginBatch();
             try
             {
+                var matching = new List<UnitStatus>();
                 for (int i = _statuses.Count - 1; i >= 0; i--)
                 {
-                    if (_statuses[i].Key == key)
-                    {
-                        RemoveAt(i);
-                    }
+                    if (_statuses[i].Key == key) matching.Add(_statuses[i]);
                 }
+                foreach (UnitStatus status in matching)
+                {
+                    int index = _statuses.IndexOf(status);
+                    if (index >= 0) RemoveAt(index);
+                }
+            }
+            finally { EndBatch(); }
+        }
+
+        internal void RemoveBattleRule(string key)
+        {
+            BeginBatch();
+            try
+            {
+                for (int i = _statuses.Count - 1; i >= 0; i--)
+                    if (_statuses[i].Key == key && _statuses[i].IsBattleRule) RemoveAt(i, true);
             }
             finally { EndBatch(); }
         }
@@ -360,9 +407,15 @@ namespace Entities
                     if (_statuses.Contains(status) && !status.NormalActionDuration) status.OnOwnerTurn();
                 }
 
+                var expired = new List<UnitStatus>();
                 for (int i = _statuses.Count - 1; i >= 0; i--)
                 {
-                    if (_statuses[i].IsExpired()) RemoveAt(i);
+                    if (_statuses[i].IsExpired()) expired.Add(_statuses[i]);
+                }
+                foreach (UnitStatus status in expired)
+                {
+                    int index = _statuses.IndexOf(status);
+                    if (index >= 0) RemoveAt(index);
                 }
             }
             finally { EndBatch(); }

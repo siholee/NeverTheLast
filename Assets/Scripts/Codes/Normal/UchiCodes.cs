@@ -12,7 +12,7 @@ using Random = Combat.CombatRandom;
 namespace Codes.Normal
 {
     /// <summary>
-    /// 우치 — 일반행동 「분신술」(Detail_08 §10.3). 분신 1기를 만든다. 우치 자신은 때리지 않는다.
+    /// 우치 — 일반행동 「분신술」(Detail_08 §10.3). 분신 2기를 만든다. 우치 자신은 때리지 않는다.
     /// 일반행동이므로 마나 +20을 받는다(행동 해결 알림).
     /// </summary>
     public sealed class UchiCloneArt : NormalCode
@@ -29,7 +29,7 @@ namespace Codes.Normal
         {
             if (Caster == null) return;
             AudioManager.PlayAction(Caster, SfxActionSlot.Normal, SfxCuePhase.Cast, CodeName);
-            Summons.Create(Caster);
+            for (int i = 0; i < 2; i++) Summons.Create(Caster);
             Caster.Invoke(BaseEnums.UnitEventType.OnNormalActionResolved, new EventContext(Caster));
             Caster.isCasting = true;
             CurrSkillCoroutine = Caster.StartCoroutine(ShowCreation());
@@ -118,7 +118,7 @@ namespace Codes.Normal
                 multiplier = owner.CritMultiplierCurr + converted;
             }
             int damage = Mathf.Max(1, Mathf.RoundToInt(owner.StatValue(BaseEnums.StatType.Attack) * attackRatio * multiplier));
-            var context = new DamageContext(owner, damage, codeType, tags, crit) { AppliesElement = applyWind };
+            var context = new DamageContext(owner, damage, codeType, tags, crit) { AppliesElement = applyWind, SummonActor = actor };
             command?.Stamp(context);
             if (!CommandedAttackScope.TryAdmit(context)) return false;
             target.TakeDamage(context);

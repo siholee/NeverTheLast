@@ -33,6 +33,7 @@ namespace Effects.Base
         public Unit Target { get; set; }
 
         /// <summary>이로운 효과 여부 (OnBeneficialEffectReceived 이벤트 발행 판정)</summary>
+        public virtual bool IsEvasionBuff => false;
         public virtual bool IsBeneficial => false;
 
         protected BaseEffect(int effectId, float coefficient = 100f)
@@ -44,6 +45,9 @@ namespace Effects.Base
         // ===== 생명주기 =====
 
         public virtual void OnApply() { }
+
+        /// <summary>유닛의 짧은 휴식 주문 슬롯 회복량에 더한다.</summary>
+        public virtual int ShortRestSpellSlotRecoveryBonus(Unit unit) => 0;
 
         /// <summary>
         /// <b>이 효과를 가진 유닛의 턴이 시작될 때</b> 호출된다.

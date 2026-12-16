@@ -65,13 +65,16 @@ namespace Managers
         // 소환수 SD가 승인·등록되기 전 사용하는 비변형 원화. 5프레임이 등록되면 sd 블록만 교체한다.
         public string fallbackSprite;
         public bool downFade;
+        public bool approach = true;
+        public float scale = 1f;
         public float feetY = float.NaN, faceX = float.NaN, topY = float.NaN;
         public float crownY = float.NaN;
         public SdAnchorData head, chest, hand;
 
         public void Validate()
         {
-            if (string.IsNullOrWhiteSpace(prefix) || !(topY >= 0 && feetY > topY && feetY <= 1280 && faceX > 0 && faceX < 1024) ||
+            if (string.IsNullOrWhiteSpace(prefix) || !(scale > 0f) || float.IsInfinity(scale) ||
+                !(topY >= 0 && feetY > topY && feetY <= 1280 && faceX > 0 && faceX < 1024) ||
                 (!float.IsNaN(crownY) && !(crownY >= topY && crownY < feetY)) ||
                 head == null || chest == null || hand == null || (facing != "left" && facing != "right"))
                 throw new InvalidOperationException("SD 프레임 접두어/발/얼굴/앵커 누락");

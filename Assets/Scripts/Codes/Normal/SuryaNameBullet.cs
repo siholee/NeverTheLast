@@ -9,8 +9,8 @@ namespace Codes.Normal
     /// <summary>두 번의 일반 사격이 표식을 남기고, 세 번째 사격은 종언탄으로 바뀐다.</summary>
     public sealed class SuryaNameBullet : BaseNormalCode
     {
-        public const float AttackRatio = 1.40f;
-        public const float FinaleRatio = 6.00f;
+        public const float AttackRatio = 1.80f;
+        public const float FinaleRatio = 7.50f;
         public const float DefenseMultiplier = .75f;
         private bool _finale;
         protected override bool AppliesElementTo(Unit target) => Passive?.Marks(target) >= 2;

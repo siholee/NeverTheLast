@@ -51,7 +51,7 @@ namespace Managers.UI.DevTools
             var scheduler = game.ActionScheduler;
             scheduler.BeginRound();
             float before = scheduler.ActionProgress(enemy);
-            Check("명중한 적 AV20% 선행", AstolfoProvokingHorn.Apply(astolfo, enemy) && Near(scheduler.ActionProgress(enemy) - before, .20f));
+            Check("명중한 적 AV30% 선행", AstolfoProvokingHorn.Apply(astolfo, enemy) && Near(scheduler.ActionProgress(enemy) - before, .30f));
             scheduler.EndRound();
             var good = BuffStatus.Create(99871, "astolfo_test_good", "검증 강화", enemy, enemy,
                 new StatModifierEffect(BaseEnums.StatType.Attack, .2f, true), isBeneficial: true);

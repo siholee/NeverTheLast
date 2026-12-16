@@ -49,7 +49,7 @@ namespace Codes.Ultimate
     {
         public NephthysClosedGarden(UltimateCodeContext context) : base(context, "닫히는 정원", "nephthys.ultimate", .80f) { }
         protected override void AfterHit(Unit target)
-        { foreach (var passive in Caster.ActivePassiveCodes.OfType<NephthysPoisonGarden>()) passive.ApplyPoisonAndEye(target); }
+        { foreach (var passive in Caster.ActivePassiveCodes.OfType<NephthysPoisonGarden>()) passive.ApplyPoisonAndEye(target, 2); }
     }
     public sealed class AtalanteHuntingSeason : DotRosterAreaUltimate
     {
@@ -116,10 +116,10 @@ namespace Codes.Ultimate
             if (!DirectAttack.CasterCanContinue(Caster, true)) yield break;
             foreach (Unit ally in CombatTargets.AliveAlliesIncludingSelf(Caster))
             {
-                ally.Heal(Mathf.Max(1, Mathf.RoundToInt(Caster.HpMax * PartyHealRatio)), Caster);
+                ally.Heal(Mathf.Max(1, Mathf.RoundToInt(Caster.HpMax * PartyHealRatio)), Caster, ultimateCoefficient: true);
                 MarkEffectApplied(); // Heal의 실제 회복 표시를 중복 재생하지 않는다.
             }
-            Caster.Heal(Mathf.Max(1, Mathf.RoundToInt(Caster.HpMax * SelfHealRatio)), Caster);
+            Caster.Heal(Mathf.Max(1, Mathf.RoundToInt(Caster.HpMax * SelfHealRatio)), Caster, ultimateCoefficient: true);
             yield return Effects.Vfx.LokapalaFx.Area("ereshkigal.ultimate", Caster, AliveEnemies(), () =>
             {
                 if (!DirectAttack.CasterCanContinue(Caster, true)) return;

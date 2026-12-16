@@ -9,6 +9,7 @@ using Effects.Vfx;
 using Entities;
 using Managers.UI.Core;
 using Managers.UI.HUD;
+using Managers.Stage;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -18,6 +19,392 @@ namespace Managers.UI.DevTools
 {
     public sealed partial class VerifyHarnessRunner
     {
+        private IEnumerator ScenarioStageContactApproach(VerifyScenarioRequest config)
+        {
+            if (VisualModeState.Current != VisualMode.Stage)
+            { FailCurrent("stage_contact_approach는 Stage로 실행한다."); yield break; }
+            _yvFailures.Clear();
+            bool gameEnabled = true;
+            yield return YvPrepareScene(config, value => gameEnabled = value);
+            ConfigureStageHudEnemies(config);
+            foreach (Unit unit in AliveAllies().Concat(AliveEnemies())) YvBoostEnemy(unit);
+            yield return GridManager.Instance.WaitForFieldLayoutSettled();
+            Unit actor = AliveAllies().First();
+            Unit target = AliveEnemies().First();
+            var view = CardMotion.ViewOf(actor);
+            var victim = CardMotion.ViewOf(target);
+            var game = GameManager.Instance;
+            float previousSpeed = Time.timeScale;
+            float previousDisplayedSpeed = BattleHud.CurrentSpeedMultiplier;
+            float previousCaptureDelta = Time.captureDeltaTime;
+            bool previousAllyInvincible = DebugMode.AllyInvincible;
+            bool previousEnemyInvincible = DebugMode.EnemyInvincible;
+            DebugMode.AllyInvincible = DebugMode.EnemyInvincible = false;
+            try
+            {
+                if (config.trigger == "root_photos")
+                {
+                    DebugMode.SetTimeScale(1f);
+                    Time.captureDeltaTime = 0f;
+                    Unit marksman = AliveEnemies().Single(unit => unit.ID == 11102);
+                    var marksmanView = CardMotion.ViewOf(marksman);
+                    Vector3 marksmanHome = marksmanView.transform.position;
+                    Vector3 marksmanLogicalHome = marksman.transform.position;
+                    int rangedHits = 0;
+                    bool impactPending = false, impactCaptured = false;
+                    bool rangedContact = false;
+                    float rangedMovement = 0f, rangedLogicalMovement = 0f;
+                    void ObserveRanged(Unit recipient, BaseClasses.DamageContext context)
+                    {
+                        if (context.Attacker != marksman || context.CodeType != BaseClasses.BaseEnums.CodeType.Normal ||
+                            context.HasTag(BaseClasses.DamageTag.PassiveAttack) || context.HasTag(BaseClasses.DamageTag.BonusDamage)) return;
+                        rangedHits++;
+                        impactPending = true;
+                    }
+                    Unit.AnyDamageIncoming += ObserveRanged;
+                    try
+                    {
+                        marksman.ActiveNormalCode.CastCode();
+                        float deadline = Time.realtimeSinceStartup + 12f;
+                        do
+                        {
+                            yield return EndOfFrame;
+                            rangedMovement = Mathf.Max(rangedMovement, Vector3.Distance(marksmanHome, marksmanView.transform.position));
+                            rangedLogicalMovement = Mathf.Max(rangedLogicalMovement, Vector3.Distance(marksmanLogicalHome, marksman.transform.position));
+                            rangedContact |= marksmanView.IsContactMotion;
+                            if (impactPending && !impactCaptured)
+                            {
+                                Capture("root_marksman_impact_11102_1");
+                                impactCaptured = true;
+                            }
+                        } while (marksman.isCasting && Time.realtimeSinceStartup < deadline);
+                    }
+                    finally { Unit.AnyDamageIncoming -= ObserveRanged; }
+                    var marksmanKit = Codes.Restored.RestoredEnemyKit.Find(marksman);
+                    int expectedHits = Mathf.Max(1, marksmanKit.normalTargets);
+                    // 기존 발사 반동은 표시 루트를 움직인다. 접촉 접근 여부와 논리 위치·최종 복원을 별도로 확인한다.
+                    float rangedReturnError = Vector3.Distance(marksmanHome, marksmanView.transform.position);
+                    YvCheck("사수 대조 촬영", "기존 일반 타수·종료·접촉 접근 없음·논리 위치/복귀 오차 ≤0.001·임팩트 촬영",
+                        rangedHits + "/" + expectedHits + "/recoil=" + rangedMovement + "/logical=" + rangedLogicalMovement +
+                        "/return=" + rangedReturnError + "/contact=" + rangedContact,
+                        rangedHits == expectedHits && !marksman.isCasting && !rangedContact &&
+                        rangedLogicalMovement <= .001f && rangedReturnError <= .001f && impactCaptured);
+
+                    Unit prism = AliveEnemies().Single(unit => unit.ID == 11062);
+                    var prismRig = CardMotion.ViewOf(prism).StageProxy.Frames;
+                    prism.TakeDamage(new BaseClasses.DamageContext(actor, prism.HpMax * 10,
+                        BaseClasses.BaseEnums.CodeType.Normal, new List<int> { BaseClasses.DamageTag.TrueDamage }, false));
+                    yield return EndOfFrame;
+                    Capture("root_prism_down_11062_1");
+                    YvCheck("프리즘 DOWN 촬영", "실제 치사 피해 뒤 DOWN·비활성",
+                        prismRig.CurrentPose.ToString(), !prism.isActive && prismRig.CurrentPose == Entities.View.SdFrameRig.Pose.DOWN);
+                    if (_yvFailures.Count > 0) throw new InvalidOperationException(string.Join(" / ", _yvFailures));
+                    yield break;
+                }
+
+                bool contactProbe = config.trigger is "contact_r4_probe" or "contact_r4_probe_clean";
+                // 매 프레임 PNG·UI rect 수집이 다음 프레임의 게임 시간을 늘린다.
+                // 예산은 같은 Time.time/1.8초로 측정하고 촬영은 아래 실제 행동 검사와 복귀 스틸에서 수행한다.
+                // 기존 촬영 부하의 대조 실험만 명시적으로 켠다.
+                bool captureProbe = config.trigger == "contact_r4_probe";
+                int contactSample = 0;
+                RecordMechanic("contact_r4_environment", "열린 에디터·실제 프로젝트·실시간 게임 시계", Application.dataPath + "|" + Application.unityVersion, true);
+                foreach (float speed in contactProbe ? new[] { 1f, 5f, 5f, 5f, 5f, 5f } : new[] { 1f, 5f })
+                {
+                    DebugMode.SetTimeScale(speed);
+                    Time.captureDeltaTime = 0f;
+                    Vector3 home = view.transform.position;
+                    Vector3 destination = view.ContactDestination(new[] { target }, false);
+                    int hits = 0;
+                    float arrivalError = float.PositiveInfinity;
+                    bool sameArrivalFrame = false;
+                    float started = Time.time;
+                    float realStarted = Time.realtimeSinceStartup;
+                    int startFrame = Time.frameCount, gcStarted = GC.CollectionCount(0);
+                    float maxFrame = 0f, captureMs = 0f, completed = 0f, realCompleted = 0f;
+                    bool chargeDone = false;
+                    IEnumerator ChargeWithCapture()
+                    {
+                        yield return CardMotion.Charge(actor, target, (point, direction) =>
+                        {
+                            hits++;
+                            arrivalError = Vector3.Distance(view.transform.position, destination);
+                            sameArrivalFrame = view.ContactArrivalFrame == Time.frameCount;
+                        });
+                        completed = Time.time - started;
+                        realCompleted = Time.realtimeSinceStartup - realStarted;
+                        chargeDone = true;
+                    }
+                    StartCoroutine(ChargeWithCapture());
+                    float chargeDeadline = Time.realtimeSinceStartup + 5f;
+                    do
+                    {
+                        yield return EndOfFrame;
+                        maxFrame = Mathf.Max(maxFrame, Time.unscaledDeltaTime);
+                        float beforeCapture = Time.realtimeSinceStartup;
+                        if (captureProbe) Capture(hits == 0 ? "contact_approach_" + speed : "contact_impact_return_" + speed);
+                        captureMs += (Time.realtimeSinceStartup - beforeCapture) * 1000f;
+                    }
+                    while (!chargeDone && Time.realtimeSinceStartup < chargeDeadline);
+                    YvCheck("접촉 도착 " + speed, "임팩트와 같은 도착 프레임·목표 앞 오차 ≤0.02 world",
+                        arrivalError.ToString("F5") + "/" + sameArrivalFrame, arrivalError <= .02f && sameArrivalFrame);
+                    YvCheck("접촉 거리 " + speed, "대상 앞 0.1~1.3 몸높이", Vector3.Distance(view.transform.position + destination - home, victim.transform.position).ToString("F4"),
+                        Vector3.Distance(destination, victim.transform.position) >= Entities.View.StageFigure.BaseWorldHeight * .1f &&
+                        Vector3.Distance(destination, victim.transform.position) <= Entities.View.StageFigure.BaseWorldHeight * 1.3f);
+                    YvCheck("복귀·콜백 " + speed, "원점 오차 ≤0.001·콜백 1·모션 해제", hits + "/" + view.ContactOffset,
+                        chargeDone && hits == 1 && !view.IsContactMotion && Vector3.Distance(view.transform.position, home) <= .001f);
+                    YvCheck("왕복 이동 예산 " + speed, "이동 합계 0.45~0.60초·연출 유한 종료", (Time.time - started).ToString("F4"),
+                        Entities.View.UnitCardView.ContactApproachSeconds + Entities.View.UnitCardView.ContactReturnSeconds >= .45f &&
+                        Entities.View.UnitCardView.ContactApproachSeconds + Entities.View.UnitCardView.ContactReturnSeconds <= .6f && Time.time - started < 1.8f);
+                    RecordMechanic("contact_r4_sample_" + ++contactSample, "접촉 시계·촬영·프레임·GC 관측(예산 판정과 별도)",
+                        $"speed={speed:R}; capture={captureProbe}; actor={actor.ID}; target={target.ID}; home={home:R}; destination={destination:R}; victim={victim.transform.position:R}; distance={Vector3.Distance(home,destination):R}; game={Time.time-started:R}; real={Time.realtimeSinceStartup-realStarted:R}; completedGame={completed:R}; completedReal={realCompleted:R}; frames={Time.frameCount-startFrame}; maxFrame={maxFrame:R}; gc0={GC.CollectionCount(0)-gcStarted}; captureMs={captureMs:R}", true);
+                    yield return CaptureStill("contact_return_" + speed);
+                    if (contactProbe) continue;
+
+                    // 같은 일반행동을 실제 CastCode로 실행해 표현 계층 연결과 판정 횟수를 함께 확인한다.
+                    foreach (Unit unit in AliveAllies().Concat(AliveEnemies()).ToList())
+                    {
+                        var kit = Codes.Restored.RestoredEnemyKit.Find(unit);
+                        bool contact = unit.ID is 3 or 7 or 21 or 62 or 81 or 121 or 122 or 123 ||
+                            kit?.contact == true && !Codes.Restored.RestoredEnemyKit.Support(kit.normalMode);
+                        if (!contact || unit.ActiveNormalCode == null) continue;
+                        var activeView = CardMotion.ViewOf(unit);
+                        Vector3 activeHome = activeView.transform.position;
+                        int actualHits = 0;
+                        bool atContact = true;
+                        Vector3? firstContact = null;
+                        void Observe(Unit recipient, BaseClasses.DamageContext context)
+                        {
+                            if (context.Attacker != unit || context.CodeType != BaseClasses.BaseEnums.CodeType.Normal ||
+                                context.HasTag(BaseClasses.DamageTag.PassiveAttack) || context.HasTag(BaseClasses.DamageTag.BonusDamage)) return;
+                            actualHits++;
+                            if (firstContact == null)
+                                firstContact = activeView.ContactDestination(
+                                    kit?.normalMode == "Area" ? AliveAllies() : new List<Unit> { recipient }, kit?.normalMode == "Area");
+                            atContact &= activeView.IsContactMotion && Vector3.Distance(activeView.transform.position, firstContact.Value) < .15f;
+                            if (actualHits == 1) atContact &= activeView.ContactArrivalFrame == Time.frameCount;
+                            Capture("contact_actual_" + unit.ID + "_" + speed);
+                        }
+                        Unit.AnyDamageIncoming += Observe;
+                        try
+                        {
+                            unit.ActiveNormalCode.CastCode();
+                            float deadline = Time.realtimeSinceStartup + 12f;
+                            do { yield return EndOfFrame; Capture("contact_action_" + unit.ID + "_" + speed); }
+                            while (unit.isCasting && Time.realtimeSinceStartup < deadline);
+                        }
+                        finally { Unit.AnyDamageIncoming -= Observe; }
+                        int expected = kit == null ? 1 : kit.normalMode == "Area" ? AliveAllies().Count : Mathf.Max(1, kit.normalTargets);
+                        YvCheck("실제 일반 접촉 " + unit.ID + "/" + speed, "접점에서 기존 타수·완료 뒤 복귀",
+                            actualHits + "/" + expected + "/" + atContact,
+                            actualHits == expected && atContact && !unit.isCasting && !activeView.IsContactMotion &&
+                            Vector3.Distance(activeView.transform.position, activeHome) <= .001f);
+                    }
+
+                    foreach (Unit unit in AliveEnemies().ToList())
+                    {
+                        var kit = Codes.Restored.RestoredEnemyKit.Find(unit);
+                        if (kit == null || !kit.contact || Codes.Restored.RestoredEnemyKit.Support(kit.ultimateMode) ||
+                            unit.VfxClass is "archer" or "mage" || unit.ActiveUltimateCode == null) continue;
+                        var activeView = CardMotion.ViewOf(unit);
+                        Vector3 activeHome = activeView.transform.position;
+                        int actualHits = 0;
+                        bool atContact = true;
+                        Vector3? firstContact = null;
+                        void Observe(Unit recipient, BaseClasses.DamageContext context)
+                        {
+                            if (context.Attacker != unit || context.CodeType != BaseClasses.BaseEnums.CodeType.Ultimate) return;
+                            actualHits++;
+                            if (firstContact == null)
+                                firstContact = activeView.ContactDestination(
+                                    kit.ultimateMode == "Area" ? AliveAllies() : new List<Unit> { recipient }, kit.ultimateMode == "Area");
+                            atContact &= activeView.IsContactMotion && Vector3.Distance(activeView.transform.position, firstContact.Value) < .15f;
+                            if (actualHits == 1) atContact &= activeView.ContactArrivalFrame == Time.frameCount;
+                        }
+                        Unit.AnyDamageIncoming += Observe;
+                        try
+                        {
+                            unit.ActiveUltimateCode.CastCode();
+                            float deadline = Time.realtimeSinceStartup + 12f;
+                            do { yield return EndOfFrame; Capture("contact_ultimate_" + unit.ID + "_" + speed); }
+                            while (unit.isCasting && Time.realtimeSinceStartup < deadline);
+                        }
+                        finally { Unit.AnyDamageIncoming -= Observe; }
+                        int expected = kit.ultimateHits * (kit.ultimateMode == "Area" ? AliveAllies().Count : Mathf.Min(kit.ultimateTargets, AliveAllies().Count));
+                        YvCheck("실제 초월 접촉 " + unit.ID + "/" + speed, "접점에서 기존 타수·전체 완료 뒤 복귀",
+                            actualHits + "/" + expected + "/" + atContact,
+                            actualHits == expected && atContact && !unit.isCasting && !activeView.IsContactMotion &&
+                            Vector3.Distance(activeView.transform.position, activeHome) <= .001f);
+                    }
+
+                    // 다타 묶음은 같은 접점에서 끝나며 중첩 Charge가 별도 왕복을 열지 않는다.
+                    hits = 0;
+                    Vector3 firstHit = Vector3.zero;
+                    bool stationary = true;
+                    IEnumerator MultiHit()
+                    {
+                        for (int index = 0; index < 2; index++)
+                        {
+                            yield return CardMotion.Charge(actor, target, (point, direction) =>
+                            {
+                                if (hits == 0) firstHit = view.transform.position;
+                                stationary &= Vector3.Distance(firstHit, view.transform.position) < .001f;
+                                hits++;
+                            });
+                        }
+                    }
+                    yield return CardMotion.ContactSequence(actor, target, MultiHit());
+                    YvCheck("다타 접점 " + speed, "콜백 2·동일 위치·최종 복귀", hits + "/" + stationary,
+                        hits == 2 && stationary && view.ContactOffset.sqrMagnitude < .000001f);
+
+                    // 실제 일반행동 입구. 원거리의 몸체 반동과 루트 이동을 구분한다.
+                    var ranged = AliveAllies().FirstOrDefault(unit => unit.ID == 1);
+                    YvCheck("원거리 검사 편성", "세이(ID 1) 포함", ranged?.UnitName ?? "없음", ranged != null);
+                    if (ranged != null)
+                    {
+                        var rangedView = CardMotion.ViewOf(ranged);
+                        Vector3 rangedHome = rangedView.transform.position;
+                        float maxMovement = 0f;
+                        ranged.ActiveNormalCode.CastCode();
+                        float deadline = Time.realtimeSinceStartup + 12f;
+                        do
+                        {
+                            maxMovement = Mathf.Max(maxMovement, Vector3.Distance(rangedHome, rangedView.transform.position));
+                            yield return EndOfFrame;
+                            Capture("contact_ranged_" + speed);
+                        } while (ranged.isCasting && Time.realtimeSinceStartup < deadline);
+                        YvCheck("원거리 불이동 " + speed, "종료·루트 오차 ≤0.001", maxMovement.ToString("F6"),
+                            !ranged.isCasting && maxMovement <= .001f);
+                    }
+
+                    foreach (string boundary in new[] { "control", "cancel", "round", "disable", "target_death", "caster_death" })
+                    {
+                        actor.isCasting = true;
+                        bool done = false;
+                        int callbackCount = 0;
+                        IEnumerator Interrupted()
+                        {
+                            yield return CardMotion.Charge(actor, target, (point, direction) => callbackCount++);
+                            done = true;
+                        }
+                        Coroutine running = StartCoroutine(Interrupted());
+                        yield return new WaitForSeconds(.10f);
+                        if (boundary == "control") actor.isControlled = true;
+                        if (boundary == "cancel") { StopCoroutine(running); actor.isCasting = false; }
+                        if (boundary == "round") game.gameState = BaseClasses.BaseEnums.GameState.Preparation;
+                        if (boundary == "disable") view.gameObject.SetActive(false);
+                        // 전투 판정의 사망 효과는 기존 하네스가 검사한다. 이 검사는 사망 직후의 뷰 수명 플래그를 주입한다.
+                        if (boundary == "target_death") target.isActive = false;
+                        if (boundary == "caster_death") actor.isActive = false;
+                        float until = Time.realtimeSinceStartup + 4f;
+                        while (!done && boundary != "cancel" && Time.realtimeSinceStartup < until) yield return null;
+                        yield return null;
+                        YvCheck("접촉 경계 " + boundary + "/" + speed, "원점·수명 해제·중복 콜백 없음",
+                            callbackCount + "/" + view.ContactOffset,
+                            view.ContactOffset.sqrMagnitude < .000001f && !view.IsContactMotion && callbackCount <= 1 && (done || boundary == "cancel"));
+                        actor.isActive = target.isActive = true;
+                        actor.isControlled = actor.isCasting = false;
+                        game.gameState = BaseClasses.BaseEnums.GameState.RoundInProgress;
+                        view.gameObject.SetActive(true);
+                        yield return CaptureStill("contact_boundary_" + boundary + "_" + speed);
+                    }
+
+                    // 일시정지는 이동과 판정 모두 정지시킨다.
+                    actor.isCasting = true;
+                    bool pausedDone = false;
+                    IEnumerator PausedAttack()
+                    {
+                        yield return CardMotion.Charge(actor, target, (point, direction) => pausedDone = true);
+                    }
+                    StartCoroutine(PausedAttack());
+                    yield return new WaitForSeconds(.10f);
+                    Time.timeScale = 0f;
+                    Vector3 pausedAt = view.transform.position;
+                    yield return WaitUnscaled(.2f);
+                    YvCheck("접촉 일시정지 " + speed, "위치·판정 정지", view.transform.position.ToString(),
+                        !pausedDone && Vector3.Distance(pausedAt, view.transform.position) <= .000001f);
+                    DebugMode.SetTimeScale(speed);
+                    float pauseDeadline = Time.realtimeSinceStartup + 4f;
+                    while (view.IsContactMotion && Time.realtimeSinceStartup < pauseDeadline) yield return null;
+                    YvCheck("정지 해제 뒤 복귀 " + speed, "제한 시간 내 완료", view.IsContactMotion.ToString(), !view.IsContactMotion);
+                    actor.isCasting = false;
+                }
+
+                // 테세우스는 비접촉 판정의 단일 베기만 이동하고, 전체 파장은 복귀 뒤 제자리에서 나간다.
+                // 실제 스케줄러 라운드를 열고 닫으므로 위의 직접 CastCode 검사가 모두 끝난 뒤에 실행한다.
+                Unit theseus = AliveAllies().FirstOrDefault(unit => unit.ID == 21);
+                if (theseus != null)
+                {
+                    var theseusView = CardMotion.ViewOf(theseus);
+                    foreach (float speed in new[] { 1f, 5f })
+                    {
+                        DebugMode.SetTimeScale(speed);
+                        Time.captureDeltaTime = 0f;
+                        Vector3 theseusHome = theseusView.transform.position;
+                        int ultimateHits = 0, waveHits = 0;
+                        bool ultimateAtContact = true, waveAtHome = true, recording = true;
+                        void ObserveTheseus(Unit recipient, BaseClasses.DamageContext context)
+                        {
+                            if (context.Attacker != theseus) return;
+                            if (context.CodeType == BaseClasses.BaseEnums.CodeType.Ultimate)
+                            {
+                                ultimateHits++;
+                                ultimateAtContact &= theseusView.IsContactMotion && theseusView.ContactArrivalFrame == Time.frameCount &&
+                                    context.HasTag(BaseClasses.DamageTag.NonContactAttack);
+                            }
+                            else if (context.HasTag(BaseClasses.DamageTag.AllTarget))
+                            {
+                                waveHits++;
+                                waveAtHome &= !theseusView.IsContactMotion && Vector3.Distance(theseusView.transform.position, theseusHome) <= .001f;
+                            }
+                        }
+                        IEnumerator RecordTheseus(string tag)
+                        {
+                            while (recording) { yield return EndOfFrame; Capture(tag); }
+                        }
+                        void SilenceOthers()
+                        {
+                            foreach (Unit other in AliveAllies().Concat(AliveEnemies())) if (other != theseus) other.ClearUltimateResource();
+                        }
+                        int enemyCount = AliveEnemies().Count;
+                        Unit.AnyDamageIncoming += ObserveTheseus;
+                        Coroutine recorder = StartCoroutine(RecordTheseus("contact_theseus_ultimate_" + speed));
+                        try
+                        {
+                            yield return NordAction(theseus, ActionScheduler.ActionKind.Ultimate, _ => { SilenceOthers(); theseus.FillUltimateResource(); });
+                            YvCheck("테세우스 초월 접촉 " + speed, "접점 임팩트 1타·비접촉 태그 유지·완료 뒤 복귀",
+                                ultimateHits + "/" + ultimateAtContact, ultimateHits == 1 && ultimateAtContact && !theseusView.IsContactMotion &&
+                                Vector3.Distance(theseusView.transform.position, theseusHome) <= .001f);
+                            for (int wave = 1; wave <= 2; wave++)
+                            {
+                                waveHits = 0;
+                                yield return NordAction(theseus, ActionScheduler.ActionKind.Normal, scheduler => { SilenceOthers(); scheduler.AdvanceAction(theseus, 1); });
+                                YvCheck("테세우스 파장 제자리 " + wave + "/" + speed, "본타 복귀 뒤 전체 파장·이동 없음",
+                                    waveHits + "/" + enemyCount + "/" + waveAtHome, waveHits == enemyCount && waveAtHome && !theseusView.IsContactMotion);
+                            }
+                        }
+                        finally { Unit.AnyDamageIncoming -= ObserveTheseus; recording = false; }
+                        yield return recorder;
+                    }
+                }
+
+                int missingViewCallbacks = 0;
+                yield return CardMotion.Charge(null, target, (point, direction) => missingViewCallbacks++);
+                YvCheck("뷰 없는 접촉", "콜백 1", missingViewCallbacks.ToString(), missingViewCallbacks == 1);
+            }
+            finally
+            {
+                actor.isCasting = actor.isControlled = false;
+                DebugMode.SetTimeScale(previousDisplayedSpeed);
+                Time.timeScale = previousSpeed;
+                Time.captureDeltaTime = previousCaptureDelta;
+                DebugMode.AllyInvincible = previousAllyInvincible;
+                DebugMode.EnemyInvincible = previousEnemyInvincible;
+                game.enabled = gameEnabled;
+            }
+            if (_yvFailures.Count > 0) throw new InvalidOperationException(string.Join(" / ", _yvFailures));
+        }
+
         private IEnumerator PresentationFrames(string tag, float seconds)
         {
             float until=Time.time+seconds;

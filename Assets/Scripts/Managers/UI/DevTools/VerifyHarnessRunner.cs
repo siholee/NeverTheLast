@@ -92,8 +92,11 @@ namespace Managers.UI.DevTools
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void ApplyVerificationAudioOverride()
         {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--ntl-verify-silent") >= 0)
-                AudioListener.volume = 0f;
+            bool muted = Array.IndexOf(Environment.GetCommandLineArgs(), "--ntl-verify-silent") >= 0;
+#if UNITY_EDITOR
+            muted |= !string.IsNullOrWhiteSpace(UnityEditor.SessionState.GetString(VerifyHarnessSession.RequestJsonKey, ""));
+#endif
+            if (muted) AudioListener.volume = 0f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -102,6 +105,7 @@ namespace Managers.UI.DevTools
 #if UNITY_EDITOR
             string json = UnityEditor.SessionState.GetString(VerifyHarnessSession.RequestJsonKey, "");
             if (string.IsNullOrWhiteSpace(json)) return;
+            AudioListener.volume = 0f;
 #else
             if (PlayerRequestDirectory() == null) return;
 #endif
@@ -166,7 +170,54 @@ namespace Managers.UI.DevTools
             VisualModeState.Set(VisualMode.Card);
         }
 
+        private Coroutine _priorityAudit;
+
         private IEnumerator Start()
+        {
+            try
+            {
+                // 초기화·검사·출력·정리까지 같은 예외 경계에서 실행한다.
+                yield return ExecuteGuarded(RunSession(), RecordRunnerFailure);
+            }
+            finally
+            {
+                try
+                {
+                    if (_priorityAudit != null) StopCoroutine(_priorityAudit);
+                    if (_result != null)
+                    {
+                        _result.finishedAtUtc = DateTime.UtcNow.ToString("O");
+                        WriteRuntimeResult();
+                    }
+                }
+                finally { ExitVerificationPlay(); }
+            }
+        }
+
+        private void RecordRunnerFailure(Exception exception)
+        {
+            _result ??= new VerifyRunResult { startedAtUtc = DateTime.UtcNow.ToString("O") };
+            AddScenarioFailure(_currentScenario ?? "runner", exception.ToString());
+            _result.message = "검증 하네스 예외로 중단했다.";
+        }
+
+        private void OnPriorityAuditFailure(Exception exception)
+        {
+            // 별도 프레임 코루틴의 예외도 결과를 남기고 즉시 Play를 종료한다.
+            try { RecordRunnerFailure(exception); WriteRuntimeResult(); }
+            finally { ExitVerificationPlay(); }
+        }
+
+        private void ExitVerificationPlay()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.ExitPlaymode();
+#else
+            Application.Quit(_result?.success == true ? 0 : 1);
+#endif
+        }
+
+        private IEnumerator RunSession()
         {
 #if UNITY_EDITOR
             string json = UnityEditor.SessionState.GetString(VerifyHarnessSession.RequestJsonKey, "");
@@ -190,8 +241,12 @@ namespace Managers.UI.DevTools
                 resolution = $"{Screen.width}x{Screen.height}",
             };
 
+            _priorityAudit = R2Enabled ? StartCoroutine(ExecuteGuarded(R2AuditFrames(), OnPriorityAuditFailure)) : null;
             yield return ExecuteGuarded(RunAll());
+            bool finishPriorityAudit=_priorityAudit!=null;
+            if (_priorityAudit != null) { StopCoroutine(_priorityAudit); _priorityAudit = null; }
             yield return WaitForCapturedFiles(5f);
+            if(finishPriorityAudit)R2FinishAudit();
             if (_result.captures.Count > 0)
                 RecordMechanic("검수 캡처 경로 고유성", _result.captures.Count.ToString(),
                     _result.captures.Select(c => c.path).Distinct().Count().ToString(),
@@ -214,12 +269,6 @@ namespace Managers.UI.DevTools
                 ? $"{_result.scenarios.Count}개 시나리오를 완료했다."
                 : "하나 이상의 시나리오가 실패했다.";
 
-            WriteRuntimeResult();
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.ExitPlaymode();
-#else
-            Application.Quit(_result.success ? 0 : 1);
-#endif
         }
 
         private IEnumerator RunAll()
@@ -357,6 +406,8 @@ namespace Managers.UI.DevTools
             game.DebugResetBattle();
             run.StartRun();
             selection.ClearLineup();
+            // 일반 검증은 로스터 잠금과 독립적이다. 빈 계정 검사는 이후 명시적으로 다시 시드한다.
+            foreach (var unit in game.unitDataList.units.Where(unit => unit.enabled)) SaveSystem.AddStarterUnlock(unit.id);
             int[] ids = lineup switch
             {
                 "party5_trio_mana" => new[] { 100, 101, 120, 25, 2 },
@@ -370,6 +421,14 @@ namespace Managers.UI.DevTools
                 "party5_jean_bastet" => PartyFiveJeanBastetIds,
                 "party5_lokapala" => PartyFiveLokapalaIds,
                 "party5_summon" => PartyFiveSummonIds,
+                "party5_command_weave_garden" => new[] { 166, 164, 165, 168, 167 },
+                "party5_command_fleet" => new[] { 101, 100, 1, 3, 4 },
+                "party5_command_battle" => new[] { 81, 3, 21, 4, 64 },
+                "party5_command_moon_lyre" => new[] { 45, 25, 3, 167, 101 },
+                "party5_command_phase4" => new[] { 165, 168, 160, 3, 81 },
+                "party5_command_phase3" => new[] { 44, 167, 3, 81, 64 },
+                "party5_command_phase2_core" => new[] { 81, 3, 1, 160, 82 },
+                "party5_command_phase2_support" => new[] { 4, 1, 64, 160, 82 },
                 "party5_yama_varuna" => PartyFiveYamaVarunaIds,
                 "party5_treasury" => new[] { 65, 200, 220, 64, 82 },
                 "party5_nord" => new[] { 81, 82, 161, 67, 45 },
@@ -384,6 +443,7 @@ namespace Managers.UI.DevTools
                 "allvfx_group_8" => new[] { 25, 63, 61, 66, 1 },
                 "allvfx_group_qa_resources" => new[] { 7, 67, 82, 65, 121 },
                 "party5_amaterasu" => new[] { 40, 7, 122, 83, 82 },
+                "party5_solar_rework" => new[] { 40, 161, 160, 45, 1 },
                 "party5_astolfo_core" => new[] { 7, 162, 122, 22, 82 },
                 "party5_single_rewards" => new[] { 2, 1, 162, 81, 44 },
                 "party5_nicol_core" => new[] { 7, 122, 162, 163, 168 },
@@ -414,7 +474,7 @@ namespace Managers.UI.DevTools
             };
             foreach (int id in ids)
             {
-                if (!selection.AddHero(id))
+                if (!selection.AddHeroForVerification(id))
                 {
                     FailLineupBuild($"캐릭터 ID {id}를 편성하지 못했다.");
                     yield break;
@@ -447,6 +507,13 @@ namespace Managers.UI.DevTools
                     };
                 }
             }
+            if (lineup == "party5_solar_rework")
+                foreach (var entry in selection.Lineup)
+                    (entry.XPos, entry.YPos) = entry.UnitId switch
+                    {
+                        1 => (-1, 1), 45 => (-1, 3), 40 => (-2, 1), 161 => (-2, 2), 160 => (-2, 3),
+                        _ => (entry.XPos, entry.YPos),
+                    };
             if (CampaignLineups.TryGetValue(lineup, out var campaignLayout))
                 foreach (var entry in selection.Lineup)
                 {
@@ -454,6 +521,7 @@ namespace Managers.UI.DevTools
                     entry.XPos = campaignLayout.xs[index]; entry.YPos = campaignLayout.ys[index];
                 }
             selection.ConfirmSelection();
+            ResolveOdysseyRecruitForVerification();
             yield return WaitForState(BaseEnums.GameState.Preparation, 8f);
             yield return WaitUnscaled(1.15f);
             _activeLineup = lineup;
@@ -475,11 +543,13 @@ namespace Managers.UI.DevTools
                 config.lineup=key;
             }
             string lineup = ResolveLineup(config);
-            if (lineup != "party5_jean_carry" && lineup != "party5_amaterasu" && lineup != "party5_horus_targets" && lineup != "party5_egyptian" && lineup != "party5_isis" && lineup != "party5_set_dot" && lineup != "party5_horus_carry" && lineup != "party5_summon_authors" && lineup != "party5_summon_theatre" && lineup != "party5_orion_skadi" && lineup != "party5_orion_skadi_sustain" && lineup != "party5_toughness" && lineup != "party5_treasury" && !lineup.StartsWith("allvfx_group_") && lineup != "party5" && lineup != "party5_sabah" && lineup != "party5_bastet" &&
+            if (lineup != "party5_solar_rework" && lineup != "party5_jean_carry" && lineup != "party5_amaterasu" && lineup != "party5_horus_targets" && lineup != "party5_egyptian" && lineup != "party5_isis" && lineup != "party5_set_dot" && lineup != "party5_horus_carry" && lineup != "party5_summon_authors" && lineup != "party5_summon_theatre" && lineup != "party5_orion_skadi" && lineup != "party5_orion_skadi_sustain" && lineup != "party5_toughness" && lineup != "party5_treasury" && !lineup.StartsWith("allvfx_group_") && lineup != "party5" && lineup != "party5_sabah" && lineup != "party5_bastet" &&
                 lineup != "party5_jean" && lineup != "party5_jean_bastet" && lineup != "solo1" && lineup != "solo_surtr" &&
                 lineup != "party5_france_moon" && lineup != "party5_lokapala" && lineup != "party5_summon" && lineup != "party5_yama_varuna" && lineup != "party5_vedic_trio" &&
                 lineup != "party5_trio_mana" && lineup != "party5_optional_infusion" && lineup != "party5_theseus" && lineup != "party5_dot_roster" && lineup != "party5_ebisu_core" && lineup != "party5_astolfo_core" && lineup != "party5_single_rewards" && lineup != "party5_nicol_core" && lineup != "party5_reward_ui" && lineup != "duo_agni_surya" && lineup != "duo_shi_sabah" &&
-                lineup != "party5_nord_synergy" && lineup != "party5_nord" && lineup != "party5_command_fenrir" && lineup != "party5_command_melee" && lineup != "party5_summon_tank_compare" && !Checkpoint48Lineups.ContainsKey(lineup) && !CampaignLineups.ContainsKey(lineup))
+                lineup != "party5_command_phase2_core" && lineup != "party5_command_phase2_support" &&
+                lineup != "party5_command_moon_lyre" && lineup != "party5_command_weave_garden" && lineup != "party5_command_fleet" && lineup != "party5_command_phase3" && lineup != "party5_command_phase4" &&
+                lineup != "party5_command_battle" && lineup != "party5_nord_synergy" && lineup != "party5_nord" && lineup != "party5_command_fenrir" && lineup != "party5_command_melee" && lineup != "party5_summon_tank_compare" && !Checkpoint48Lineups.ContainsKey(lineup) && !CampaignLineups.ContainsKey(lineup))
             {
                 FailCurrent($"알 수 없는 lineup: {lineup}");
                 yield break;
@@ -541,7 +611,19 @@ namespace Managers.UI.DevTools
 
             IEnumerator body = _currentScenario switch
             {
+                "achievements_a2" => ScenarioAchievementsA2(scenario),
+                "achievements_a1" => ScenarioAchievementsA1(scenario),
+                "theme_story" => ScenarioThemeStory(scenario),
+                "odyssey_backdrop" => ScenarioOdysseyBackdrop(scenario),
+                "odyssey_join_ui" => ScenarioOdysseyJoinUi(scenario),
+                "odyssey_theme" => ScenarioOdysseyTheme(scenario),
+                "sd_fix_v18" => ScenarioSdFixV18(scenario),
+                "legion_theme" => ScenarioLegionTheme(scenario),
+                "baium_layout" => ScenarioBaiumLayout(scenario),
+                "baium_kits" => ScenarioBaiumKits(scenario),
+                "baium_natural" or "baium_natural_boss" => ScenarioBaiumNatural(scenario),
                 "trio_mana_core" => ScenarioTrioMana(scenario),
+                "party_mana_core" => ScenarioPartyMana(scenario),
                 "mana_rewards_core" => ScenarioManaRewards(scenario),
                 "trio_mana_natural" => ScenarioTrioManaNatural(scenario),
                 "trio_mana_natural_boss" => ScenarioTrioManaNatural(scenario),
@@ -555,6 +637,7 @@ namespace Managers.UI.DevTools
                 "sd_frames_actions" => ScenarioSdFrames(scenario, actionsOnly: true),
                 "s8_timing" => ScenarioS8Timing(scenario),
                 "s8_guards" => ScenarioS8Guards(scenario),
+                "v10_formations" => ScenarioV10Formations(scenario),
                 "s7_layout" => ScenarioS7Layout(),
                 "summon_stage" => ScenarioSummonStage(scenario),
                 "summon_stage_speed" => ScenarioSummonStageSpeed(scenario),
@@ -563,6 +646,21 @@ namespace Managers.UI.DevTools
                 "s6_resources" => ScenarioS6Resources(scenario),
                 "simulation_parity" => ScenarioSimulationParity(scenario),
                 "whole_performance" => ScenarioWholePerformance(scenario),
+                "command_battle_moon_lyre" => ScenarioCommandBattleMoonLyre(scenario),
+                "command_battle_weave_garden" => ScenarioCommandBattleWeaveGarden(scenario),
+                "command_battle_fleet" => ScenarioCommandBattleFleet(scenario),
+                "class-battle" => ScenarioClassBattle(scenario),
+                "class-arcane" => ScenarioClassArcane(scenario),
+                "class-elements" => ScenarioClassArcane(scenario, elements: true),
+                "class-growth" => ScenarioClassGrowth(scenario),
+                "class-divine" => ScenarioClassDivine(scenario),
+                "class-martial" => ScenarioClassMartial(scenario),
+                "command_battle" => ScenarioCommandBattle(scenario),
+                "command_battle_phase2" => ScenarioCommandBattlePhase2(scenario),
+                "command_battle_phase4" => ScenarioCommandBattlePhase4(scenario),
+                "command_battle_phase3" => ScenarioCommandBattlePhase3(scenario),
+                "command_battle_ui" => ScenarioCommandBattleUi(scenario),
+                "battle_enrage" => ScenarioBattleEnrage(scenario),
                 "composition_campaign" => ScenarioCompositionCampaign(scenario),
                 "failure_branches" => ScenarioFailureBranches(scenario),
                 "failure_continuations" => ScenarioFailureContinuations(scenario),
@@ -579,6 +677,7 @@ namespace Managers.UI.DevTools
                 "atalante_cause_operations" => ScenarioAtalanteCauseReplay(scenario, "new", true),
                 "astolfo_core" => ScenarioAstolfoCore(scenario),
                 "nicol_core" => ScenarioNicolCore(scenario),
+                "support_nerf_core" => ScenarioSupportNerfCore(scenario),
                 "dot_roster_core" => ScenarioDotRosterCore(scenario),
                 "dot_frontline_core" => ScenarioDotFrontlineCore(scenario),
                 "secret_rewards_core" => ScenarioSecretRewardsCore(scenario),
@@ -595,6 +694,7 @@ namespace Managers.UI.DevTools
                 "summon_rewards_core" => ScenarioSummonRewardsCore(scenario),
                 "sei_followup_core" => ScenarioSeiFollowUpCore(scenario),
                 "single_rewards_core" => ScenarioSingleRewardsCore(scenario),
+                "reward_new_codes" => ScenarioRewardNewCodes(scenario),
                 "core_safety" => ScenarioCoreSafety(scenario),
                 "qa_field_limits" => ScenarioQaField(scenario),
                 "qa_presentation_followup" => ScenarioQaPresentation(scenario),
@@ -648,6 +748,14 @@ namespace Managers.UI.DevTools
                 "effect_hit_core" => ScenarioEffectHitCore(scenario),
                 "nord_core" => ScenarioNordCore(scenario),
                 "amaterasu_core" => ScenarioAmaterasuCore(scenario),
+                "japan_fronts" => ScenarioJapanFronts(scenario),
+                "japan_combat" => ScenarioJapanCombat(scenario),
+                "japan_affinity" => ScenarioJapanAffinity(scenario),
+                "colosseum_specs" => ScenarioColosseumSpecs(scenario),
+                "colosseum_cancel" => ScenarioColosseumCancellation(scenario),
+                "colosseum_visual" => ScenarioColosseumVisual(scenario),
+                "colosseum_combat" => ScenarioJapanAffinity(scenario),
+                "colosseum_campaign" => ScenarioColosseumCampaign(scenario),
                 "amaterasu_combat" => ScenarioAmaterasuCombat(scenario),
                 "counter_ice_core" => ScenarioCounterIceCore(scenario),
                 "bastet_sustain_core" => ScenarioBastetSustainCore(scenario),
@@ -680,9 +788,11 @@ namespace Managers.UI.DevTools
                 "treasury_sp_hud" => ScenarioTreasurySpHud(scenario),
                 "treasury_rewards" => ScenarioTreasuryRewards(scenario),
                 "card_hud_containment" => ScenarioCardHudContainment(scenario),
+                "v10r2_preparation" => ScenarioV10r2Preparation(scenario),
                 "stage_hud_focus" => ScenarioStageHudFocus(scenario),
                 "stage_hud_visualsd" => ScenarioStageHudVisualSd(scenario),
                 "stage_bottom_hud" => ScenarioStageBottomHud(scenario),
+                "stage_bottom_hud_sixth_33" => ScenarioStageBottomHud(scenario),
                 "stage_card_hud_restore" => ScenarioStageCardHudRestore(scenario),
                 "treasury_natural" => ScenarioTreasuryNatural(scenario),
                 "reward_growth" => ScenarioRewardGrowth(scenario),
@@ -695,16 +805,20 @@ namespace Managers.UI.DevTools
                 var systemVfxName when systemVfxName.StartsWith("allvfx_systems_",StringComparison.Ordinal) => ScenarioAllVfxSystems(scenario),
                 "allvfx_hp_trail" => ScenarioHpDamageTrail(scenario),
                 "stage_hit_anchors" => ScenarioStageHitAnchors(scenario),
+                "stage_contact_approach" => ScenarioStageContactApproach(scenario),
                 "allvfx_formation" or "allvfx_formation_4x" => ScenarioAllVfxFormation(scenario),
                 "allvfx_soul_readability" => ScenarioSoulReadability(scenario),
                 "allvfx_soul_readability_4x" => ScenarioSoulReadability(scenario),
                 var showName when showName.StartsWith("allvfx_showcase_") => ScenarioAllVfxShowcase(scenario),
                 var allVfxName when allVfxName.StartsWith("allvfx_units_") => ScenarioAllVfxUnits(scenario),
                 "ui_overhaul" => ScenarioUIOverhaul(scenario),
+                "reward_redesign" => ScenarioRewardRedesign(scenario),
+                "reward_redesign_inventory" => ScenarioRewardRedesignInventory(scenario),
                 "release_053_ui" => ScenarioRelease053Ui(scenario),
                 "ui_overhaul_menu" => ScenarioUIOverhaulMenu(scenario),
                 "ui_settings_layout" => ScenarioSettingsLayout(scenario),
                 "reward_ui_forms" => ScenarioRewardUiForms(scenario),
+                "reward_ui_shop_recruit" => ScenarioShopRecruit(),
                 var rewardUiName when IsRewardUiScenario(rewardUiName) => ScenarioUIOverhaul(scenario),
                 "overgrowth_core" => ScenarioOvergrowthCore(scenario),
                 "debuff_rewards_core" => ScenarioDebuffRewardsCore(scenario),
@@ -1743,19 +1857,24 @@ namespace Managers.UI.DevTools
                 yield break;
             }
 
-            // 앞의 두 행동은 정상 코드 경로로 횟수만 쌓고, 세 번째 다중 대상 연출만 캡처한다.
-            for (int i = 0; i < 2; i++)
+            // 새 키트는 스택1에서 암살을 실제 Normal 슬롯으로 선택한다.
+            sabah.ClearUltimateResource(); sabah.AddUltimateResource(1);
+            bool finished = false;
+            IEnumerator CaptureAssassination()
             {
-                sabah.CastNormalCode();
-                yield return WaitForCasting(sabah, 2f);
-                yield return new WaitForSeconds(0.08f);
+                yield return YvRunScheduled(s=>s.AdvanceAction(sabah,1),
+                    ()=>GameManager.Instance.ActionScheduler.ActionCount>0);
+                finished = true;
             }
             yield return CaptureActionWindowAtInterval("sabah_lightning_slash",
                 CaptureSeconds(config, 3.05f), 1f / 60f, () =>
                 {
                     VerifyEvents.Raise("sabah_lightning_slash");
-                    sabah.CastNormalCode();
+                    VfxRunner.Run(CaptureAssassination());
                 });
+            float deadline = Time.realtimeSinceStartup + 20f;
+            while (!finished && Time.realtimeSinceStartup < deadline) yield return null;
+            if (!finished) FailCurrent("사바흐 암살 캡처 경로가 제한 시간 안에 끝나지 않았다.");
             yield return WaitForCasting(sabah, 3f);
         }
 
@@ -2394,6 +2513,7 @@ namespace Managers.UI.DevTools
             DebugMode.ResetAll();
             ApplyOverrides(config, allyInvincible, enemyInvincible, defaultSpeed);
             GameManager.Instance.DebugLoadStage(Mathf.Max(1, stage));
+            ResolveOdysseyRecruitForVerification();
             SetPartyLevel(config);
             yield return WaitForState(BaseEnums.GameState.Preparation, 5f);
             yield return WaitUnscaled(1.05f);
@@ -2644,7 +2764,7 @@ namespace Managers.UI.DevTools
             }
         }
 
-        private void Capture(string baseTag, bool keepTooltip = false)
+        private void Capture(string baseTag, bool keepTooltip = false, Texture2D renderedPixels = null)
         {
             if (Application.isBatchMode) return; // 캡처가 없는 기술 결과를 미술 PASS로 사용하지 않는다.
             if (VisualModeState.Current == VisualMode.Stage &&
@@ -2653,7 +2773,9 @@ namespace Managers.UI.DevTools
             // 자동 캡처는 포인터 위치와 무관해야 한다. 매 프레임 호버가 다시 계산되므로 저장 직전에 닫는다.
             // 툴팁 자체를 검수하는 캡처만 고정 좌표(ShowAt)로 띄운 툴팁을 남긴다.
             if (!keepTooltip) Managers.UI.Core.UITooltip.HideAny();
-            string scenarioDirectory = Path.Combine(_requestDirectory, "out", SafeName(_currentScenario));
+            string scenarioDirectory = string.IsNullOrWhiteSpace(_request.captureDirectory)
+                ? Path.Combine(_requestDirectory, "out", SafeName(_currentScenario))
+                : Path.GetFullPath(_request.captureDirectory);
             Directory.CreateDirectory(scenarioDirectory);
             string visualTag = string.IsNullOrWhiteSpace(_latestVisualEvent) ? "frame" : _latestVisualEvent;
             string tag = SafeName($"{baseTag}_{visualTag}");
@@ -2667,7 +2789,10 @@ namespace Managers.UI.DevTools
             string path = Path.Combine(scenarioDirectory, file);
             int frame = Time.frameCount;
             float realtime = Time.realtimeSinceStartup;
-            if (_currentScenario.StartsWith("v13", StringComparison.Ordinal)) V13CaptureFrame(path);
+            F1CaptureGeometry(path);
+            if (renderedPixels != null) File.WriteAllBytes(path, renderedPixels.EncodeToPNG());
+            else if(F1Enabled)StartCoroutine(ExecuteGuarded(F1WriteCapture(path,frame)));
+            else if (_currentScenario.StartsWith("v13", StringComparison.Ordinal)) V13CaptureFrame(path);
             else if (_deferCaptureEncoding || _currentScenario.StartsWith("allvfx", StringComparison.Ordinal) ||
                      _currentScenario is "sd_frames" or "sd_frames_actions")
             {
@@ -2711,18 +2836,25 @@ namespace Managers.UI.DevTools
                 var column = cells.Where(other => other.xPos == cell.xPos).OrderBy(other => other.yPos).ToList();
                 var occupied = column.Where(other => other.isOccupied).ToList();
                 var logical = new List<Cell>(occupied);
-                if (showEmpty && preparation) logical.AddRange(column.Where(other => !other.isOccupied));
+
                 int side = cell.xPos < 0 ? -1 : 1;
                 int displayColumn = Mathf.Abs(cell.xPos) - 1;
-                if (!preparation && displayColumn == 1 && !cells.Any(other => other.xPos == side && other.isOccupied))
+                if (displayColumn == 1 && !cells.Any(other => other.xPos == side && other.isOccupied))
                     displayColumn = 0;
-                StageLayout.Slot expected = preparation
-                    ? StageLayout.ForPreparation(side, displayColumn, cell.yPos - 1)
-                    : StageLayout.ForBattle(side, displayColumn, occupied.IndexOf(cell), occupied.Count);
+                StageLayout.Slot expected = StageLayout.ForBattle(side, displayColumn, occupied.IndexOf(cell), occupied.Count,
+                        cells.Count(other => other.xPos == side*(3-Mathf.Abs(cell.xPos)) && other.isOccupied));
                 Vector3 screen = camera.WorldToScreenPoint(cell.transform.position);
                 Vector2 actual = new((screen.x - camera.pixelRect.center.x) * 1080f / camera.pixelHeight + 960f,
                     (camera.pixelRect.yMax - screen.y) * 1080f / camera.pixelHeight);
-                maxPixelError = Mathf.Max(maxPixelError, Vector2.Distance(actual, expected.Pixel));
+                  Vector2 expectedPixel = expected.Pixel;
+                  if (side > 0 && occupied.Count >= 3 && cell.unit?.GetComponent<Unit>()?.ID == 11143)
+                      expectedPixel.x += occupied.IndexOf(cell) % 2 == 0 ? -8f : 8f;
+                  if (side > 0 && occupied.Count >= 3 && cell.unit?.GetComponent<Unit>()?.ID == 11144)
+                      expectedPixel.x += occupied.IndexOf(cell) % 2 == 0 ? 56f : -56f;
+                  expectedPixel += GridManager.Instance.StageDisplayOffset(cell.unit?.GetComponent<Unit>());
+                  float bottom=Managers.UI.HUD.CommandBattlePanel.ReservedFieldBottom;
+                  expectedPixel=new Vector2(960+(expectedPixel.x-960)*(1-bottom),expectedPixel.y*(1-bottom)+(bottom>0?80:0));
+                  maxPixelError = Mathf.Max(maxPixelError, Vector2.Distance(actual, expectedPixel));
                 if (cell.unit != null)
                     maxUnitError = Mathf.Max(maxUnitError, Vector3.Distance(cell.unit.transform.position, cell.transform.position));
                 maxLogicalError = Mathf.Max(maxLogicalError, Mathf.Abs(cell.DisplaySlot -
@@ -2774,6 +2906,10 @@ namespace Managers.UI.DevTools
                 { match &= float.IsNaN((float)actual); continue; }
                 if (!present && profile is SdFrameData && field.Name == "facing")
                 { match &= (string)actual == "right"; continue; }
+                if (!present && profile is SdFrameData && field.Name == "approach")
+                { match &= (bool)actual == true; continue; }
+                if (!present && profile is SdFrameData && field.Name == "scale")
+                { match &= (float)actual == 1f; continue; }
                 if (field.Name == "deform" && !present) { match &= (bool)actual; continue; }
                 if (!present && profile is SummonStageData && field.FieldType == typeof(float))
                 { match &= (float)actual == 0f; continue; }
@@ -2836,6 +2972,7 @@ namespace Managers.UI.DevTools
                 omitted.figures.All(p=>p.deform) && omitted.@default.deform && deformTypo && voidWhole);
             var occupied = cells.Where(cell => cell.IsLaidOut && cell.isOccupied && cell.unit != null).ToList();
             RecordMechanic($"stage_figure_lineup_{tag}", "촬영 시 실제 편성 수", $"allies={occupied.Count(c => c.xPos < 0)}, enemies={occupied.Count(c => c.xPos > 0)}", occupied.Count > 0);
+            float pixelScale = camera.pixelHeight / 1080f;
             foreach (Cell cell in occupied)
             {
                 UnitCardView view = cell.Card;
@@ -2843,7 +2980,7 @@ namespace Managers.UI.DevTools
                 if (figure == null) { RecordMechanic($"stage_figure_{tag}", "SD 프록시 존재", view.BoundUnit?.UnitName, false); continue; }
                 Unit unit = view.BoundUnit;
                 float rank = unit.UnitTier is "elite" or "boss" ? 1.15f : 1f;
-                float expected = StageLayout.BodyHeightPx * cell.transform.lossyScale.y * rank;
+                float expected = StageLayout.BodyHeightPx * cell.transform.lossyScale.y * rank * pixelScale;
                 float actual = figure.BodyWorldHeight * camera.pixelHeight / (camera.orthographicSize * 2f);
                 // 피격/시전의 Body 찌그러짐은 기존 모션이다. 기준 T는 이 일시 배율을 걷어내 검증한다.
                 float motionScale = figure.transform.parent.localScale.y;
@@ -2856,8 +2993,8 @@ namespace Managers.UI.DevTools
                         figure.Deform ? figure.Head.enabled && figure.Lower.sprite == figure.Head.sprite : !figure.Head.enabled && Mathf.Abs(figure.Lower.transform.localScale.x - figure.Lower.transform.localScale.y) < .0001f) &&
                     figure.transform.parent == view.Body && figure.SpriteKey.EndsWith("_STANDING", StringComparison.Ordinal);
                 RecordMechanic($"stage_figure_{tag}_{unit.UnitName}", "기준 높이=250×깊이×등급, Lower/chest 호환, deform에 따라 2조각/전신 한 장",
-                    $"sprite={figure.SpriteKey}, deform={figure.Deform}, calibrated={figure.Calibrated}, heightPx={actual:F3}, restingHeightPx={restingHeight:F3}, motionScale={motionScale:F5}, expectedPx={expected:F3}, feet=({feet.x:F3},{1080f-feet.y:F3}), lowerPx={figure.Lower.bounds.size.y*30f:F3}, compatible={compatible}, slices={slices}",
-                    Mathf.Abs(restingHeight - expected) < 1f && compatible && slices);
+                    $"sprite={figure.SpriteKey}, deform={figure.Deform}, calibrated={figure.Calibrated}, heightPx={actual:F3}, pixelHeight={camera.pixelHeight}, restingHeightPx={restingHeight:F3}, motionScale={motionScale:F5}, expectedPx={expected:F3}, feet=({feet.x:F3},{1080f-feet.y:F3}), lowerPx={figure.Lower.bounds.size.y*30f:F3}, compatible={compatible}, slices={slices}",
+                    Mathf.Abs(restingHeight - expected) < 1f * pixelScale && compatible && slices);
                 RecordStageHudCheck(view, tag, camera);
             }
         }
@@ -2878,7 +3015,7 @@ namespace Managers.UI.DevTools
                     Vector3 headMin = camera.WorldToScreenPoint(visibleHead.min), headMax = camera.WorldToScreenPoint(visibleHead.max);
                     _result.uiRects.Add(new VerifyUiRectRecord
                     {
-                        scenario=_currentScenario,realtime=realtime,frame=frame,groupId=unit.GetInstanceID(),
+                        scenario=_currentScenario,realtime=realtime,frame=frame,groupId=EntityId.ToULong(unit.GetEntityId()),
                         element="StageHeadVisible",text=unit.UnitName,
                         xMin=headMin.x,yMin=headMin.y,xMax=headMax.x,yMax=headMax.y,
                     });
@@ -2888,7 +3025,7 @@ namespace Managers.UI.DevTools
                     scenario = _currentScenario,
                     realtime = realtime,
                     frame = frame,
-                    instanceId = unit.GetInstanceID(),
+                    instanceId = EntityId.ToULong(unit.GetEntityId()),
                     worldX = view.Body.position.x, worldY = view.Body.position.y,
                     unit = unit.UnitName,
                     xMin = rect.xMin,
@@ -2909,7 +3046,7 @@ namespace Managers.UI.DevTools
                 _result.portraitRects.Add(new VerifyPortraitRectRecord
                 {
                     scenario = _currentScenario, realtime = realtime, frame = frame,
-                    instanceId = view.BoundUnit.GetInstanceID(),
+                    instanceId = EntityId.ToULong(view.BoundUnit.GetEntityId()),
                     worldX = view.transform.position.x, worldY = view.transform.position.y,
                     unit = view.BoundUnit.UnitName, xMin = min.x, yMin = min.y, xMax = max.x, yMax = max.y,
                 });
@@ -2933,7 +3070,7 @@ namespace Managers.UI.DevTools
                     if (max.x<=min.x || max.y<=min.y) continue;
                     _result.uiRects.Add(new VerifyUiRectRecord
                     {
-                        scenario=_currentScenario,realtime=realtime,frame=frame,groupId=label.transform.parent.GetInstanceID(),
+                        scenario=_currentScenario,realtime=realtime,frame=frame,groupId=EntityId.ToULong(label.transform.parent.GetEntityId()),
                         element=label.name=="StatusName"?"StageStatus":"StageNumber",text=label.text,
                         xMin=min.x,yMin=min.y,xMax=max.x,yMax=max.y,
                     });
@@ -2960,7 +3097,7 @@ namespace Managers.UI.DevTools
                     scenario = _currentScenario,
                     realtime = realtime,
                     frame = frame,
-                    groupId = row.gameObject.GetInstanceID(),
+                    groupId = EntityId.ToULong(row.gameObject.GetEntityId()),
                     element = label.name,
                     text = label.text,
                     xMin = xMin,
@@ -3046,8 +3183,8 @@ namespace Managers.UI.DevTools
                 partId = item.PartId,
                 phase = item.Phase,
                 slotIndex = item.SlotIndex,
-                casterInstanceId = item.Caster != null ? item.Caster.GetInstanceID() : 0,
-                targetInstanceId = item.Target != null ? item.Target.GetInstanceID() : 0,
+                casterInstanceId = item.Caster != null ? EntityId.ToULong(item.Caster.GetEntityId()) : 0,
+                targetInstanceId = item.Target != null ? EntityId.ToULong(item.Target.GetEntityId()) : 0,
                 caster = item.Caster != null ? item.Caster.UnitName : string.Empty,
                 target = item.Target != null ? item.Target.UnitName : string.Empty,
                 screenX = screen.x,

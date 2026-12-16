@@ -8,6 +8,9 @@ namespace Effects.Vfx
     public static class BastetFx
     {
         public static IEnumerator CatPunch(Unit caster, Unit target, bool additional, Action onImpact)
+            => CardMotion.ContactSequence(caster, new[] { target }, CatPunchCore(caster, target, additional, onImpact), area: false, enabled: true);
+
+        private static IEnumerator CatPunchCore(Unit caster, Unit target, bool additional, Action onImpact)
         {
             // U122는 별도 기술이 아니라 냥냥펀치를 한 번 더 수행하는 추가행동이다.
             // 행동서열 종류만 Additional로 남기고, 시전·피격·박자는 일반행동과 완전히 공유한다.
@@ -45,7 +48,7 @@ namespace Effects.Vfx
             {
                 cuePlayed = true;
                 VfxComposer.PlayAffectedSlot("bastet.guard", 0, bastet, guard);
-            });
+            }, approach: false);
             if (!cuePlayed) VfxComposer.PlayAffectedSlot("bastet.guard", 0, bastet, guard);
         }
 

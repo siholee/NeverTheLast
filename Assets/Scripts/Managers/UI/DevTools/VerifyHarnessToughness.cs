@@ -30,7 +30,7 @@ namespace Managers.UI.DevTools
             void Check(string name, bool ok, string actual = "") => RuiCheck(name, "사양 일치", actual, ok);
             Check("부여자 없는 준비 화면 강인도 없음", enemies.All(u => u.ToughnessMax == 0));
             Check("오르페우스 기존 원화·팩토리", orpheus.currentCell.portraitRenderer.sprite != null &&
-                orpheus.ActiveNormalCode is OrpheusMelody && orpheus.ActiveUltimateCode is OrpheusLament);
+                orpheus.ActiveNormalCode is Codes.Command.CatalogNormal && orpheus.ActiveUltimateCode is Codes.Command.CatalogUltimate);
             foreach (int id in new[] { 633, 731, 717, 822, 823 })
                 Check("보상 " + id + " 등록·티어", Codes.Passive.Reward.RewardCodeFactory.IsImplemented(id) &&
                     RewardCodeCatalog.Find(id)?.tier == (id == 633 ? 2 : id == 731 ? 3 : 4));
@@ -60,7 +60,7 @@ namespace Managers.UI.DevTools
             enemy.TakeDamage(Attack(shi));
             Check("허허실실25% 삭감 증가", enemy.ToughnessCurr == t - 38, enemy.ToughnessCurr.ToString());
             // 실제 초월기 연출과 정점 콜백을 통과한다.
-            var ultimate = (OrpheusLament)orpheus.ActiveUltimateCode;
+            var ultimate = (BaseUltimateCode)orpheus.ActiveUltimateCode;
             ultimate.CastCode();
             float until = Time.realtimeSinceStartup + 8f;
             while (orpheus.isCasting && Time.realtimeSinceStartup < until) yield return null;

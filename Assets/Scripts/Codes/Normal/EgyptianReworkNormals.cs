@@ -38,7 +38,7 @@ namespace Codes.Normal
         {
             var owner=DamageOwner;if(owner==null||!owner.IsOnField)yield break;
             bool crit=RollCriticalFor(owner,Caster,target,BaseEnums.CodeType.Normal,out float multiplier);
-            var context=new DamageContext(owner,Mathf.Max(1,Mathf.RoundToInt(BaseDamage(target)*multiplier)),BaseEnums.CodeType.Normal,GetDamageTags(),crit) { AppliesElement = true };
+            var context=new DamageContext(owner,Mathf.Max(1,Mathf.RoundToInt(BaseDamage(target)*multiplier)),BaseEnums.CodeType.Normal,GetDamageTags(),crit) { AppliesElement = true, SummonActor = Caster };
             StampCommand(context);
             yield return DirectAttack.HitOne("isis.guardian",Caster,target,()=>Hit(target,context),
                 presentation:impact=>ProjectileFx.Fly(Caster,target,OrionSkadiFx.Arrow(false,.85f),impact));
@@ -48,7 +48,7 @@ namespace Codes.Normal
     }
     public sealed class IsisWovenShield:NormalCode
     {
-        public override int BaseShieldAmount=>StatDamage(0,BaseEnums.StatType.Defense,2.70f);
+        public override int BaseShieldAmount=>StatDamage(0,BaseEnums.StatType.Defense,2.00f);
         public IsisWovenShield(NormalCodeContext context):base(context){CodeName="수호의 매듭";CodeType=BaseEnums.CodeType.Normal;}
         public override bool HasValidTarget()=>Caster!=null&&Caster.IsOnField;
         public override void CastCode(){if(!HasValidTarget())return;Caster.isCasting=true;CurrSkillCoroutine=Caster.StartCoroutine(Resolve());}
@@ -57,7 +57,7 @@ namespace Codes.Normal
             AudioManager.PlayAction(Caster,SfxActionSlot.Normal,SfxCuePhase.Cast,CodeName);
             yield return EgyptianReworkFx.Chant(Caster,false);
             if(!HasValidTarget()||Caster.isControlled){StopCode();yield break;}
-            int amount=Mathf.RoundToInt(Caster.DefCurr*2.70f);
+            int amount=BaseShieldAmount;
             foreach(var ally in SummonSupportCombat.Allies(Caster,true))if(!ally.IsSummon||!ally.IsUntargetable)
             {
                 int before=ally.ShieldCurr;ally.AddShield(amount,Caster);

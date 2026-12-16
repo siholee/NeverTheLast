@@ -42,7 +42,7 @@ namespace Codes.Passive
 
     public sealed class NephthysPoisonGarden : DotRosterPassive
     {
-        public const float RuptureRatio = 2.50f;
+        public const float RuptureRatio = 2.7f;
         private readonly HashSet<Unit> _marked = new();
         public string MarkKey => "nephthys_eye_" + Caster.GetEntityId();
         public NephthysPoisonGarden(PassiveCodeContext context) : base(context) => CodeName = "죽음의 개화";
@@ -55,13 +55,13 @@ namespace Codes.Passive
         }
         public long Eyes(Unit target) => target?.GetAllStatuses().Where(s => s.Key == MarkKey)
             .SelectMany(s => s.Effects).Select(e => e.EffectObject).OfType<EyeEffect>().Select(e => e.Stacks).FirstOrDefault() ?? 0;
-        public bool ApplyPoisonAndEye(Unit target)
+        public bool ApplyPoisonAndEye(Unit target, int eyes = 1)
         {
             if (!Working || !ActionDot.Apply(Caster, target, ActionDotKind.Poison)) return false;
-            long count = Eyes(target) + 1;
+            long count = Eyes(target) + eyes;
             var status = BuffStatus.Create(71640, MarkKey, "독안", Caster, target, new EyeEffect(count),
                 category: BaseEnums.StatusCategory.Neutral,
-                description: $"독안 {count}중첩. 맹독 자연 발동에 전부 소비, 중첩당 특공250% 파열. 정화·강화 해제 불가.");
+                description: $"독안 {count}중첩. 맹독 자연 발동에 전부 소비, 중첩당 특공{RuptureRatio * 100:0}% 파열. 정화·강화 해제 불가.");
             target.AddStatus(status); _marked.Add(target); return true;
         }
         private void OnNaturalTick(ActionDot.NaturalDotTickContext tick)
@@ -114,7 +114,7 @@ namespace Codes.Passive
             float bonus = GridManager.Instance.heroList.Concat(GridManager.Instance.enemyList)
                 .Where(u => u != null && u.IsOnField && u.IsEnemy == context.Attacker.IsEnemy)
                 .SelectMany(u => u.ActivePassiveCodes.OfType<AtalantePoisonHunt>()).Where(p => p.Working)
-                .Select(p => .35f + .20f * p.Caster.StatValue(BaseEnums.StatType.SpecialAttack) /
+                .Select(p => .50f + .20f * p.Caster.StatValue(BaseEnums.StatType.SpecialAttack) /
                     (p.Caster.StatValue(BaseEnums.StatType.SpecialAttack) + UnitStats.ArmorConstant(p.Caster.Level))).DefaultIfEmpty(0).Max();
             return 1f + bonus;
         }

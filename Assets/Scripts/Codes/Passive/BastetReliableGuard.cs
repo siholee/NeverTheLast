@@ -32,7 +32,7 @@ namespace Codes.Passive
             if (context.SelectedTargets.Any(unit => unit != Caster && IsEligible(unit))) return null;
 
             Unit guard = allies.Where(IsEligible)
-                .OrderByDescending(unit => unit.HasArchetypeTag("Counter"))
+                .OrderByDescending(HasCounter)
                 .ThenByDescending(unit => unit.Priority)
                 .ThenByDescending(IsFront)
                 .ThenByDescending(unit => unit.HpMax > 0 ? unit.HpCurr / (float)unit.HpMax : 0f)
@@ -55,7 +55,10 @@ namespace Codes.Passive
         private bool IsEligible(Unit unit)
             => unit != null && unit != Caster && unit.isActive && unit.IsOnField && !unit.IsUntargetable &&
                unit.IsEnemy == Caster.IsEnemy &&
-               (unit.HasArchetypeTag("Sturdy") || unit.HasArchetypeTag("Counter"));
+               (unit.HasArchetypeTag("Sturdy") || HasCounter(unit));
+
+        // 반격은 전투 판정으로 남고 태그만 연타으로 합쳐졌다. 잔 · 오리온 · 세트가 반격 보유자다.
+        private static bool HasCounter(Unit unit) => unit != null && unit.ID is 7 or 22 or 123;
 
         private static bool IsFront(Unit unit)
             => unit?.currentCell != null && unit.currentCell.yPos > 0 && Math.Abs(unit.currentCell.xPos) == 1;

@@ -26,7 +26,7 @@ namespace Codes.Passive
         public Unit Scribe => Caster == null ? null : Summons.Of(Caster).FirstOrDefault(x => x.SummonKind == Kind);
         public int Remaining => Scribe != null ? _remaining : 0;
         public int OwnerCount => Working ? SummonSupportCombat.Allies(Caster).Count(x => x.CountsAsSummon || Summons.Of(x).Count > 0) : 0;
-        public float DamageBonus => Working ? Mathf.Min(.45f, OwnerCount * Mathf.Min(.12f, .06f + .04f * SummonSupportCombat.PowerRatio(Caster))) : 0;
+        public float DamageBonus => Working ? Mathf.Min(.45f, OwnerCount * Mathf.Min(.12f, .09f + .04f * SummonSupportCombat.PowerRatio(Caster))) : 0;
         public SummonStyle Style => SummonStyle.Companion;
         public int Cap => 1;
         public SummonSpec Spec => new()
@@ -58,7 +58,7 @@ namespace Codes.Passive
             {
                 if (ally.HasStatusKey(AuraKey)) continue;
                 ally.AddStatus(BuffStatus.Create(73124, AuraKey, CodeName, Caster, ally, new RecordsEffect(this),
-                    duration: 0, isBeneficial: true, description: "소환수를 보유한 아군 본체 수와 토트의 특공에 비례해 소환 피해 증가(최대45%). 서기관이 있으면 받는 피해24% 감소."));
+                    duration: 0, isBeneficial: true, description: "소환수를 보유한 아군 본체 수와 토트의 특공에 비례해 소환 피해 증가(명당 최대12%, 총 최대45%). 서기관이 있으면 받는 피해18% 감소."));
                 if (!_holders.Contains(ally)) _holders.Add(ally);
             }
         }
@@ -117,7 +117,7 @@ namespace Codes.Passive
             public override float OutgoingDamageModifier(Unit attacker, Unit target, DamageContext context)
                 => attacker == Target && SummonSupportCombat.IsSummonDamage(context) ? 1 + _source.DamageBonus : 1;
             public override float ReceivingDamageModifier(Unit unit, DamageContext context)
-                => unit == Target && _source.Working && _source.Scribe != null ? .76f : 1;
+                => unit == Target && _source.Working && _source.Scribe != null ? .82f : 1;
         }
     }
 }

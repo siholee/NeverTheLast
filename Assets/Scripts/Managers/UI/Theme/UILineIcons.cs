@@ -1,9 +1,9 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Managers.UI.Theme
 {
-    public enum UIIcon { Party, Shop, Supply, Rest, Menu, Guide, Close, Play, Arrow, Heart, Coin, Route, Check, Battle, Boss, Event, Elite, Swift, Burst, Precision, Support, Control, Shield, Infusion, Armor, Counter, Summon, Growth, Flame, Dot, Pause, Lexicon, FastForward, Flask }
+    public enum UIIcon { Party, Shop, Supply, Rest, Menu, Guide, Close, Play, Arrow, Heart, Coin, Route, Check, Battle, Boss, Event, Elite, Swift, Burst, Precision, Support, Control, Shield, Infusion, Armor, Counter, Summon, Growth, Flame, Dot, Pause, Lexicon, FastForward, Flask, DamageMeter, HudMenu, AutoBattle, ManaDrop }
 
     /// <summary>한 가지 획 폭을 사용하는 작은 기능 아이콘. 캐시된 스프라이트를 재사용한다.</summary>
     public static class UILineIcons
@@ -32,6 +32,10 @@ namespace Managers.UI.Theme
             }
             switch (icon)
             {
+                case UIIcon.ManaDrop: Path(16,29,9,19,6,13,6,9,9,5,13,3,19,3,23,5,26,9,26,13,23,19,16,29);break;
+                case UIIcon.AutoBattle: Path(26,20,23,25,16,27,9,25,5,20); Path(5,20,5,27);Path(5,20,12,20);Path(6,12,9,7,16,5,23,7,27,12);Path(27,12,27,5);Path(27,12,20,12);break;
+                case UIIcon.DamageMeter: Path(6,5,6,14,10,14,10,5,6,5);Path(14,5,14,26,18,26,18,5,14,5);Path(22,5,22,20,26,20,26,5,22,5);break;
+                case UIIcon.HudMenu: Path(5,24,27,24);Path(5,16,27,16);Path(5,8,27,8);break;
                 case UIIcon.Party: Circle(12, 19, 4); Circle(23, 18, 3); Path(4,5,4,8,6,12,12,14,18,12,20,8,20,5); Path(22,12,27,10,28,7,28,5); break;
                 case UIIcon.Shop: Path(5,18,5,5,27,5,27,18); Path(3,18,7,26,25,26,29,18,3,18); Path(12,5,12,13,20,13,20,5); Path(10,26,9,18); Path(22,26,23,18); break;
                 case UIIcon.Supply: Path(5,8,5,24,27,24,27,8,5,8); Path(3,8,29,8,29,4,3,4,3,8); Path(12,24,12,17,20,17,20,24); break;

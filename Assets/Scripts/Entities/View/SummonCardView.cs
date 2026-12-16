@@ -84,9 +84,9 @@ namespace Entities.View
                 if (HasHealthDisplay)
                 {
                     DisplayedHealthRatio = Mathf.Clamp01(_unit.HpCurr / (float)Mathf.Max(1, _unit.HpMax));
-                    float px = Managers.Stage.StageLayout.WorldHeight / 1080f * StageVisual.Depth;
-                    float stageBarWidth = 52f * px, stageBarHeight = 3f * px;
-                    Vector3 top = StageVisual.Feet + Vector3.up * (StageVisual.Height + 8f * px);
+                    float px = Managers.Stage.StageLayout.WorldHeight / 1080f;
+                    float stageBarWidth = 56f * px, stageBarHeight = 6f * px;
+                    Vector3 top = StageVisual.Feet + Vector3.down * (5f * px);
                     _healthTrack.transform.position = top;
                     _healthFill.transform.position = top + Vector3.left * (stageBarWidth * (1 - DisplayedHealthRatio) * .5f);
                     _healthTrack.transform.localScale = new Vector3(stageBarWidth / _healthTrack.sprite.bounds.size.x, stageBarHeight / _healthTrack.sprite.bounds.size.y, 1);
@@ -201,7 +201,7 @@ namespace Entities.View
         private void Trace(string tag)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Core.VerifyEvents.Raise(FormattableString.Invariant($"{tag}|{_unit.GetInstanceID()}|{transform.position.x:F5}|{transform.position.y:F5}"));
+            Core.VerifyEvents.Raise(FormattableString.Invariant($"{tag}|{EntityId.ToULong(_unit.GetEntityId())}|{transform.position.x:F5}|{transform.position.y:F5}"));
 #endif
         }
     }

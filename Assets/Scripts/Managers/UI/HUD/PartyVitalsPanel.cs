@@ -63,7 +63,7 @@ namespace Managers.UI.HUD
             {
                 _nextRosterCheck = Time.unscaledTime + .25f;
                 List<Unit> roster = CodexScreen.PartyMembers();
-                int hash = 17; foreach (Unit unit in roster) hash = hash * 31 + unit.GetInstanceID();
+                int hash = 17; foreach (Unit unit in roster) hash = hash * 31 + unit.GetEntityId().GetHashCode();
                 // HUD 크기·해상도가 바뀌면 같은 로스터도 새 가로 공간에 맞춘다.
                 hash = hash * 31 + Mathf.RoundToInt(((RectTransform)_root.parent).rect.width);
                 if (hash != _hash) { _hash = hash; Rebuild(roster); }
@@ -199,7 +199,7 @@ namespace Managers.UI.HUD
             e.Energy.fillAmount=passive ? 0 : energy; e.Ring.fillAmount=passive ? 1 : energy;
             e.Resource.text=passive ? "상시" : unit.UltimateResourceType == BaseEnums.UltimateResourceType.Stack ? $"{unit.ManaCurr}/{unit.ManaMax}" : $"{energy*100:0}%";
             // 프레이아는 마나가 아닌 저장 온기가 핵심이므로 기존 자원 링에 실제 비율을 표시한다.
-            if(unit.ID==82 && unit.GetCombatResourceMaximum(Codes.Ultimate.FreyaBrisingamen.Resource)>0)
+            if(passive && unit.ID==82 && unit.GetCombatResourceMaximum(Codes.Ultimate.FreyaBrisingamen.Resource)>0)
             {
                 int capacity=unit.GetCombatResourceMaximum(Codes.Ultimate.FreyaBrisingamen.Resource);
                 float warmth=unit.GetCombatResource(Codes.Ultimate.FreyaBrisingamen.Resource)/(float)capacity;
@@ -210,6 +210,7 @@ namespace Managers.UI.HUD
             e.Focus.enabled=acting;
             e.Root.anchoredPosition=new Vector2(e.Root.anchoredPosition.x, acting ? 7 : 0);
             var unique = new List<string>();
+            if(unit.SpellSlotsMax>0) unique.Add($"슬롯 {unit.SpellSlotsRemaining}/{unit.SpellSlotsMax}");
             foreach(string id in unit.CombatResourceIds)
             {
                 int max=unit.GetCombatResourceMaximum(id); if(max<=0)continue;

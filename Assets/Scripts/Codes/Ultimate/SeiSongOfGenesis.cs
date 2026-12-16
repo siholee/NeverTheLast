@@ -31,6 +31,8 @@ namespace Codes.Ultimate
         private const float ShieldFlat = 1200f;
         private const float ShieldPerLevel = 48f;
         private const float ShieldDefenseRatio = 7.2f;
+        public const float SelfDamageReduction = .15f;
+        public const float AllyDamageReduction = .25f;
         public override int BaseShieldAmount => StatDamage(ShieldFlat + ShieldPerLevel * (Caster?.Level ?? 0), BaseEnums.StatType.Defense, ShieldDefenseRatio);
 
         private bool _listening;
@@ -54,7 +56,7 @@ namespace Codes.Ultimate
                 if (!DirectAttack.CasterCanContinue(Caster, true) || !Concentration.IsActive(Caster, ConcentrationKey)) return;
                 ApplyBuff(ally);
                 if (ally == null || !ally.isActive) return;
-                ally.AddShield(shield, Caster);
+                ally.AddShield(shield, Caster, ultimateCoefficient: true);
                 // 기본 화풍은 창세의 노래 affected가 버프와 보호막을 한 번에 보여 준다.
                 // Legacy만 기존 결정 보호막을 별도로 유지한다.
                 GeoFx.StoneShield(ally, 1.5f, null);
@@ -87,7 +89,7 @@ namespace Codes.Ultimate
             ally.AddStatus(blessing);
             var status = BuffStatus.Create(BuffStatusId, BuffKey, "창세의 노래", Caster, ally,
                 new SongOfGenesisEffect(), duration: 0, isBeneficial: true,
-                description: $"받는 피해 -25%. 피해를 가할 때마다 세이 방어력의 {BonusDefenseRatio * 100f:0}% 고정 피해를 더한다. " +
+                description: $"받는 피해 -{(ally == Caster ? SelfDamageReduction : AllyDamageReduction) * 100f:0}%. 피해를 가할 때마다 세이 방어력의 {BonusDefenseRatio * 100f:0}% 고정 피해를 더한다. " +
                              "(집중 — 세이가 행동불능이 되면 풀린다)");
             status.AffectedVfxPartId = StatusAffectedVfx.SuppressPartId;
             ally.AddStatus(status);
@@ -149,7 +151,8 @@ namespace Codes.Ultimate
             public override bool IsBeneficial => true;
 
             public override float ReceivingDamageModifier(Unit unit, DamageContext context)
-                => unit == Target && Concentration.IsActive(Caster, ConcentrationKey) ? .75f : 1f;
+                => unit == Target && Concentration.IsActive(Caster, ConcentrationKey)
+                    ? 1f - (unit == Caster ? SelfDamageReduction : AllyDamageReduction) : 1f;
 
             public CardAuraStyle AuraStyle => CardAuraStyle.Glow;
             public Color AuraColor => new(1f, 0.82f, 0.36f, 0.75f);
